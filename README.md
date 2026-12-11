@@ -3,39 +3,42 @@
 A third-person **soulslike roguelike** dungeon crawler built on [miniGameEngine](https://github.com/Mozcko/miniGameEngine)
 (C++17, SDL3 GPU), with [KayKit](https://kaylousberg.itch.io/) models by Kay Lousberg (CC0).
 
-Descend nine procedurally generated floors in three acts. Every third floor a Warden guards the way down.
-Combat is stamina-driven: light and heavy attacks, a shield block that can be broken, a dodge roll with
-invulnerability frames, and a few healing flasks. Death is permanent: the run ends and the souls you carried stay
-behind as an **echo** on the floor where you fell. Reach that depth in your next run to take them back.
+Descend nine procedurally generated floors in three acts. Like The Binding of Isaac, every floor ends in a boss
+room: its gates close behind you, and when the boss falls a trapdoor opens in the middle of the room (marked on the
+minimap and by a column of blue light). Combat is stamina-driven: light combos, heavies, shield blocks and parries
+with ripostes, backstabs, a dodge roll with invulnerability frames, a few healing flasks. Death is permanent.
+Nothing carries over between runs except *options*: new classes and later starting acts.
 
 ## Features
 
-- **Procedural floors** (`src/game/Dungeon.*`): rooms and corridors on a 4 m grid (KayKit tile size), the start room
-  with a bonfire, the exit farthest away, a 4×4 arena for the boss floors, pillars, props, torches and banners,
-  a collision mesh and a navmesh, all deterministic from the run seed.
-- **Combat and AI** (`src/game/Game.*`): headless and deterministic at 60 Hz. Skeleton minions, warriors (with poise),
-  rogues, mages that keep their distance and cast bolts you can roll through, and the Hollow Warden (combos).
-  Enemies notice you by sight and sound, alert their friends, chase along the navmesh and go home when they
-  lose you.
-- **The run**: one rest per floor at the bonfire (full heal, flasks refilled), level ups with souls (Vigor, Endurance,
-  Strength), chests with relics (Ember Heart, Whetstone, Iron Skin, Swift Boots, Blood Fang, Soul Siphon,
-  Deep Flask, Feather Step), enemy scaling with depth.
-- **Meta progress** (`src/game/Progress.*`): runs, best depth, victories, kills, and the echo, in a checksummed save file.
-- **View** (`src/app/`): KayKit Knight and skeletons with their own animations (crossfades, weapons on the hand
-  bones), third-person camera with lock-on, sun shadows, torch and bonfire lights, particles, ACES/bloom/vignette
-  post-processing, synthesized sounds, HUD, boss bar, menus.
+- **Floors** (`src/game/Dungeon.*`): rooms and corridors on a 4 m grid (the KayKit tile size); a bonfire room, a
+  treasure room (golden chest), sometimes a shrine (cursed relics), a 4×4 boss room with gates; spike traps,
+  breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
+- **Combat** (`src/game/Game.*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
+  hitstop and knockback, parries that open enemies to a riposte, backstabs, roll-cancels, guard breaks.
+- **Classes**: Knight (sword and shield), Barbarian (greataxe, unstoppable heavies), Rogue (daggers, cheap rolls,
+  deadly backstabs, bare-handed parries), Mage (staff: bolts and fire novas). Seven weapons, two slots.
+- **Enemies**: skeleton minions, warriors, rogues and mages; elites (burning, armored, swift, explosive); four
+  bosses (Bone Brute, Grave Hexer, Shade Stalker, the Hollow Warden with a second phase).
+- **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from.
+- **Unlocks** (`src/game/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
+  starting in an act you have cleared.
+- **View** (`src/app/`): KayKit characters with their animations and weapons, third-person camera with lock-on,
+  attack tells, sun shadows, torch lights, particles, post-processing, synthesized sounds, HUD, minimap, menus.
 
 ## Controls
 
 | Action | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Move / look | WASD / mouse | Left / right stick |
-| Light / heavy attack | LMB / RMB (J / K) | RB / RT |
-| Block (hold) | Left Shift (L) | LB |
+| Light attack (combo) / heavy | LMB / RMB (J / K) | RB / RT |
+| Block / parry (hold / tap just before a hit) | Left Shift (L) | LB |
 | Roll | Space | B / East |
 | Drink a flask | R | X / West |
-| Interact (bonfire, chest, descend) | E | A / South |
+| Interact (bonfire, chest, weapon, trapdoor) | E | A / South |
+| Swap weapon | F | Y / North |
 | Lock-on | Q / MMB | R3 |
+| Map | M / Tab | Back |
 | Pause | Esc | Start |
 
 ## Build and run
@@ -52,7 +55,7 @@ ctest --preset dev            # rules tests (headless) + a 120-frame smoke test
 
 To build against a local engine checkout: `cmake --preset dev -DFETCHCONTENT_SOURCE_DIR_MGE=/path/to/miniGameEngine`.
 
-Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CAPTURE=shot.png`
+Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CLASS=0..3`, `HD_CAPTURE=shot.png`
 with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
 
 ## Layout

@@ -3,7 +3,35 @@
 #include <mge/core/Random.h>
 #include <mge/core/serial/SaveFile.h>
 
+#include <algorithm>
+
 namespace hd {
+
+    const char* Progress::unlockHint(PlayerClass c) {
+        switch (c) {
+        case PlayerClass::Knight: return "";
+        case PlayerClass::Barbarian: return "Defeat the Warden of Act I";
+        case PlayerClass::Rogue: return "Reach depth 5";
+        case PlayerClass::Mage: return "Defeat the Warden of Act II";
+        default: return "";
+        }
+    }
+
+    std::uint32_t Progress::onBossDefeated(int depth) {
+        const std::uint32_t before = classes;
+        if (depth % kFloorsPerAct == 0) {
+            const int act = actOf(depth);
+            actsUnlocked = std::min(kActs, std::max(actsUnlocked, act + 2));
+            if (act == 0) classes |= 1u << unsigned(PlayerClass::Barbarian);
+            if (act == 1) classes |= 1u << unsigned(PlayerClass::Mage);
+        }
+        return classes & ~before;
+    }
+
+    void Progress::onDepthReached(int depth) {
+        bestDepth = std::max(bestDepth, depth);
+        if (depth >= 5) classes |= 1u << unsigned(PlayerClass::Rogue);
+    }
 
     mge::json::Value Progress::toJson() const {
         mge::json::Value::Object o;
@@ -11,10 +39,8 @@ namespace hd {
         o["victories"] = victories;
         o["bestDepth"] = bestDepth;
         o["totalKills"] = totalKills;
-        mge::json::Value::Object e;
-        e["depth"] = echo.depth;
-        e["souls"] = echo.souls;
-        o["echo"] = std::move(e);
+        o["classes"] = int(classes);
+        o["actsUnlocked"] = actsUnlocked;
         return o;
     }
 
@@ -25,8 +51,8 @@ namespace hd {
         p.victories = value.integer("victories");
         p.bestDepth = value.integer("bestDepth");
         p.totalKills = value.integer("totalKills");
-        p.echo.depth = value["echo"].integer("depth");
-        p.echo.souls = value["echo"].integer("souls");
+        p.classes = std::uint32_t(value.integer("classes")) | 1u;
+        p.actsUnlocked = std::clamp(value.integer("actsUnlocked"), 1, kActs);
         out = p;
         return true;
     }
@@ -36,7 +62,14 @@ namespace hd {
     }
 
     bool Progress::load(const std::filesystem::path& file, Progress& out, std::string* error) {
-        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion);
+        // Version 1 saves (with the old soul echo) still carry the records
+        const mge::SaveMigration fromV1{1, [](mge::json::Value& v) {
+                                            v.object().erase("echo");
+                                            v.object()["classes"] = 1;
+                                            v.object()["actsUnlocked"] = 1;
+                                            return true;
+                                        }};
+        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion, {fromV1});
         if (!read) {
             if (error) *error = read.error;
             return false;

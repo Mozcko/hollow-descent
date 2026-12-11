@@ -1,12 +1,15 @@
 // Hollow Descent: the playable view. The rules live in hd::Game (headless, tested); this file draws them with
-// KayKit models – the dungeon pieces, the Knight and the skeletons with their animations – a third-person
-// camera with lock-on, torches and a bonfire, post-processing, synthesized sounds, the HUD and the menus.
+// KayKit models – the dungeon pieces, the four classes and the skeletons with their animations – a
+// third-person camera with lock-on, torches, a bonfire and the trapdoor's beacon, post-processing,
+// synthesized sounds, the HUD with an Isaac-style minimap, and the menus (class select, relic choice,
+// bonfire).
 //
-// Keyboard + mouse: WASD move, mouse look, LMB light attack, RMB heavy attack, Shift (hold) block, Space
-// roll, R drink a flask, E interact (bonfire, chest, the way down), Q / MMB lock-on, Esc pause. Gamepad: left
-// stick move, right stick look, RB light, RT heavy, LB block, East roll, West flask, South interact, R3
-// lock-on, Start pause. Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME
-// (default 90) and quits; HD_DEPTH=n starts the run on floor n.
+// Keyboard + mouse: WASD move, mouse look, LMB light (combo), RMB heavy, Shift block / parry, Space roll,
+// R flask, E interact, F swap weapon, Q / MMB lock-on, M map, Esc pause.
+// Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, B roll, X flask, A interact,
+// Y swap, R3 lock-on, Back map, Start pause.
+// Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits;
+// HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class.
 #include "app/Actor.h"
 #include "app/Kit.h"
 #include "game/Game.h"
@@ -27,6 +30,7 @@
 
 namespace {
 
+    using hd::Ability;
     using hd::EnemyKind;
     using hd::EnemyState;
     using hd::EventKind;
@@ -36,10 +40,12 @@ namespace {
 
     enum class Screen : std::uint8_t {
         Title,
+        ClassSelect,
         Game,
         Pause,
         Settings,
         Bonfire,
+        Relic,
         Dead,
         Victory
     };
@@ -48,6 +54,9 @@ namespace {
         hd::Actor actor;
         float runTime = 0.0f;
         float idleOffset = 0.0f;
+        int glintedAttack = -1;
+        bool aura = false;
+        mge::ParticleEmitter auraEmitter;
     };
 
     struct Torch {
@@ -55,18 +64,61 @@ namespace {
         mge::ParticleEmitter fire;
     };
 
-    // Clips of the KayKit rigs (looked up by name once per model)
-    struct PlayerClips {
-        int idle, run, walkBack, strafeLeft, strafeRight, block, roll, light, heavy, hit, blockHit, drink,
-            death, interact;
+    struct WeaponView {
+        hd::WeaponId shown = hd::WeaponId::Count;
+        std::vector<mge::Entity> entities;
+        mge::Entity holder{};
     };
-    struct EnemyClips {
-        int idle, combatIdle, walk, run, back, attack, hit, death;
+
+    // Clips of the hero rig that depend on the weapon in hand
+    struct GripClips {
+        int idle = -1, block = -1, heavy = -1, riposte = -1;
+        int combo[3] = {-1, -1, -1};
+    };
+    struct HeroClips {
+        int run, walkBack, strafeLeft, strafeRight, roll, hit, blockHit, drink, death;
     };
 
     std::string actName(int depth) {
         static const char* names[] = {"The Ossuary", "The Sunken Halls", "The Hollow Throne"};
         return names[std::clamp(hd::actOf(depth), 0, 2)];
+    }
+    const char* romanAct(int act) {
+        static const char* roman[] = {"I", "II", "III"};
+        return roman[std::clamp(act, 0, 2)];
+    }
+    const char* rarityName(hd::Rarity r) {
+        switch (r) {
+        case hd::Rarity::Common: return "common";
+        case hd::Rarity::Rare: return "rare";
+        case hd::Rarity::Cursed: return "CURSED";
+        }
+        return "";
+    }
+    const std::vector<std::string_view>& heroWeaponNodes() {
+        // Every weapon baked into the Adventurers models: the game attaches its own
+        static const std::vector<std::string_view> nodes{"1H_Sword_Offhand",
+                                                         "Badge_Shield",
+                                                         "Rectangle_Shield",
+                                                         "Round_Shield",
+                                                         "Spike_Shield",
+                                                         "1H_Sword",
+                                                         "2H_Sword",
+                                                         "1H_Axe_Offhand",
+                                                         "Barbarian_Round_Shield",
+                                                         "1H_Axe",
+                                                         "2H_Axe",
+                                                         "Mug",
+                                                         "Knife_Offhand",
+                                                         "1H_Crossbow",
+                                                         "2H_Crossbow",
+                                                         "Knife",
+                                                         "Throwable",
+                                                         "Spellbook",
+                                                         "Spellbook_open",
+                                                         "1H_Wand",
+                                                         "2H_Staff"};
+        return nodes;
     }
 
     class HollowDescentApp : public mge::Application {
@@ -89,7 +141,9 @@ namespace {
             if (const char* capture = std::getenv("HD_CAPTURE")) m_capturePath = capture;
             if (const char* frame = std::getenv("HD_CAPTURE_FRAME")) m_captureFrame = std::atoi(frame);
             if (const char* depth = std::getenv("HD_DEPTH"))
-                m_startDepth = std::clamp(std::atoi(depth), 1, 9);
+                m_startDepth = std::clamp(std::atoi(depth), 1, hd::kFinalDepth);
+            if (const char* cls = std::getenv("HD_CLASS"))
+                m_class = hd::PlayerClass(std::clamp(std::atoi(cls), 0, hd::kClassCount - 1));
             m_headless = m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
 
             m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
@@ -98,9 +152,8 @@ namespace {
             mge::GpuDevice& device = m_gpu->device();
             const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
             m_post = std::make_unique<mge::PostProcess>(device, format);
-            const SDL_GPUTextureFormat sceneFormat =
-                m_post->valid() ? mge::PostProcess::kSceneFormat : format;
             if (!m_post->valid()) m_post.reset();
+            const SDL_GPUTextureFormat sceneFormat = m_post ? mge::PostProcess::kSceneFormat : format;
             m_renderer = std::make_unique<mge::MeshRenderer>(device, sceneFormat);
             m_particles = std::make_unique<mge::ParticleRenderer>(device, sceneFormat);
             m_ui2d = std::make_unique<mge::Renderer2D>(device, format);
@@ -136,7 +189,11 @@ namespace {
             }
             m_bonfireMesh = device.uploadMesh(bonfireMesh());
             m_boltMesh = device.uploadMesh(mge::primitives::uvSphere(0.22f, 12, 8, {0.6f, 0.4f, 1.0f, 1.0f}));
-            m_echoMesh = device.uploadMesh(mge::primitives::uvSphere(0.3f, 16, 10, {0.5f, 0.9f, 1.0f, 1.0f}));
+            m_playerBoltMesh =
+                device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.6f, 0.2f, 1.0f}));
+            m_soulMesh = device.uploadMesh(mge::primitives::uvSphere(0.18f, 12, 8, {0.5f, 0.9f, 1.0f, 1.0f}));
+            m_healMesh =
+                device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.25f, 0.25f, 1.0f}));
 
             mge::ThirdPersonCameraConfig cameraConfig;
             cameraConfig.distance = 5.5f;
@@ -150,42 +207,15 @@ namespace {
                     return hit->distance;
                 return std::nullopt;
             });
-
-            m_fire = mge::ParticleEmitter(mge::particles::fire());
-            m_sparks = mge::ParticleEmitter(mge::particles::sparks());
-            mge::ParticleEmitterDesc wisps = mge::particles::fire();
-            wisps.rate = 14.0f;
-            wisps.colorOverLife =
-                mge::ParticleGradient::fade({0.5f, 0.9f, 1.0f, 0.9f}, {0.2f, 0.4f, 1.0f, 0.0f});
-            m_echoWisps = mge::ParticleEmitter(wisps);
-            mge::ParticleEmitterDesc trail = mge::particles::sparks();
-            trail.rate = 0.0f;
-            trail.gravity = {0.0f, 0.5f, 0.0f};
-            trail.colorOverLife =
-                mge::ParticleGradient::fade({0.7f, 0.5f, 1.0f, 1.0f}, {0.3f, 0.1f, 0.8f, 0.0f});
-            m_boltTrail = mge::ParticleEmitter(trail);
-            mge::ParticleEmitterDesc dust = mge::particles::smoke();
-            dust.rate = 0.0f;
-            dust.colorOverLife =
-                mge::ParticleGradient::fade({0.8f, 0.75f, 0.65f, 0.5f}, {0.5f, 0.45f, 0.4f, 0.0f});
-            m_dust = mge::ParticleEmitter(dust);
-
-            if (m_audio) {
-                m_sndSwing = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
-                m_sndHit = m_audio->addSfx(mge::sfx::hurt(3));
-                m_sndPlayerHit = m_audio->addSfx(mge::sfx::explosion(5));
-                m_sndBlock = m_audio->addSfx(mge::sfx::mutate(mge::sfx::hurt(8), 0.5f, 2));
-                m_sndRest = m_audio->addSfx(mge::sfx::powerUp(2));
-                m_sndSouls = m_audio->addSfx(mge::sfx::coin(4));
-                m_sndRoll = m_audio->addSfx(mge::sfx::jump(6));
-                m_sndClick = m_audio->addSfx(mge::sfx::click(1));
-                m_sndCast = m_audio->addSfx(mge::sfx::mutate(mge::sfx::powerUp(9), 0.6f, 3));
-                m_sndChest = m_audio->addSfx(mge::sfx::powerUp(5));
-                m_sndDrink = m_audio->addSfx(mge::sfx::mutate(mge::sfx::coin(11), 0.5f, 4));
-            }
+            makeEmitters();
+            makeSounds();
 
             if (m_headless) {
-                newRun();
+                newRun(m_class, std::max(0, hd::actOf(m_startDepth)));
+                if (m_startDepth > 1 && m_game->depth() != m_startDepth) {
+                    m_game->startFloor(m_startDepth);
+                    buildFloor();
+                }
             } else {
                 m_screen = Screen::Title;
                 m_platform->setCursorLocked(false);
@@ -194,7 +224,9 @@ namespace {
         }
 
         void onFixedUpdate(float) override {
-            if (!m_game || m_screen != Screen::Game) return;
+            if (!m_game) return;
+            if (m_screen == Screen::Game && m_game->choosingRelic()) openRelicChoice();
+            if (m_screen != Screen::Game) return;
             hd::Input input = m_demo ? demoInput() : m_pending;
             if (!m_demo) {
                 const glm::vec2 stick(m_platform->axis("MoveX"), m_platform->axis("MoveZ"));
@@ -220,7 +252,7 @@ namespace {
                 if (m_deathTimer > 3.0f && m_screen == Screen::Game) {
                     m_screen = Screen::Dead;
                     m_platform->setCursorLocked(false);
-                    if (m_demo) newRun();
+                    if (m_demo) newRun(m_class, 0);
                 }
             }
             if (m_game->outcome() == hd::RunOutcome::Victory) {
@@ -240,7 +272,9 @@ namespace {
                 else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire)
                     m_screen = Screen::Game;
                 else if (m_screen == Screen::Settings)
-                    m_screen = Screen::Pause;
+                    m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
+                else if (m_screen == Screen::ClassSelect)
+                    m_screen = Screen::Title;
                 m_platform->setCursorLocked(m_screen == Screen::Game && !m_headless);
             }
             if (m_screen == Screen::Game && m_game) {
@@ -252,7 +286,9 @@ namespace {
                 m_pending.roll |= m_platform->wasActionPressed("Roll");
                 m_pending.interact |= m_platform->wasActionPressed("Interact");
                 m_pending.flask |= m_platform->wasActionPressed("Flask");
+                m_pending.swap |= m_platform->wasActionPressed("Swap");
                 if (m_platform->wasActionPressed("LockOn")) toggleLockOn();
+                if (m_platform->wasActionPressed("Map")) m_bigMap = !m_bigMap;
             }
             if (!m_game) return;
             updateLockOn();
@@ -265,26 +301,37 @@ namespace {
             }
             m_camera.config().sensitivity = m_sensitivity;
             m_camera.config().invertY = m_invertY;
-            const bool paused = m_screen == Screen::Pause || m_screen == Screen::Settings;
+            const bool paused =
+                m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
             m_camera.update(paused ? 0.0f : dt, m_game->playerPosition(), look);
 
             const float simDt = paused ? 0.0f : dt;
             m_shake = std::max(0.0f, m_shake - dt * 3.0f);
             m_fade = std::max(0.0f, m_fade - dt * 1.2f);
             m_messageTimer = std::max(0.0f, m_messageTimer - dt);
+            m_bannerTimer = std::max(0.0f, m_bannerTimer - dt);
             m_fire.update(simDt, m_game->dungeon().bonfire() + glm::vec3(0.0f, 0.2f, 0.0f));
             m_sparks.update(simDt);
+            m_glint.update(simDt);
             m_dust.update(simDt);
+            m_ring.update(simDt);
             for (const hd::Bolt& b : m_game->bolts()) m_boltTrail.burst(2, b.position);
             m_boltTrail.update(simDt);
-            const hd::EchoDrop& echo = m_game->echoDrop();
-            if (echo.active != m_echoWisps.emitting()) {
-                if (echo.active)
-                    m_echoWisps.play();
-                else
-                    m_echoWisps.stop();
+            m_emberTick += simDt;
+            if (m_emberTick > 0.05f) {
+                m_emberTick = 0.0f;
+                for (const hd::Hazard& h : m_game->hazards())
+                    m_embers.burst(1, h.position + glm::vec3(0.0f, 0.1f, 0.0f));
             }
-            m_echoWisps.update(simDt, echo.position + glm::vec3(0.0f, 0.3f, 0.0f));
+            m_embers.update(simDt);
+            const bool beacon = !m_game->bossAlive();
+            if (beacon != m_beacon.emitting()) {
+                if (beacon)
+                    m_beacon.play();
+                else
+                    m_beacon.stop();
+            }
+            m_beacon.update(simDt, m_game->dungeon().trapdoor() + glm::vec3(0.0f, 0.1f, 0.0f));
             const glm::vec3 me = m_game->playerPosition();
             for (Torch& t : m_torches)
                 if (glm::length(t.flame - me) < 26.0f) t.fire.update(simDt, t.flame);
@@ -301,11 +348,14 @@ namespace {
 
         void onShutdown() override {
             clearFloor();
+            for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_player.destroy(m_registry);
             m_kit.clear();
             m_bonfireMesh = {};
             m_boltMesh = {};
-            m_echoMesh = {};
+            m_playerBoltMesh = {};
+            m_soulMesh = {};
+            m_healMesh = {};
             m_shadows.reset();
             m_instances.reset();
             m_palette.reset();
@@ -360,44 +410,113 @@ namespace {
             actions.bind("Flask", mge::GamepadButton::West);
             actions.bind("Interact", mge::Key::E);
             actions.bind("Interact", mge::GamepadButton::South);
+            actions.bind("Swap", mge::Key::F);
+            actions.bind("Swap", mge::GamepadButton::North);
             actions.bind("LockOn", mge::Key::Q);
             actions.bind("LockOn", mge::MouseButton::Middle);
             actions.bind("LockOn", mge::GamepadButton::RightStick);
+            actions.bind("Map", mge::Key::M);
+            actions.bind("Map", mge::Key::Tab);
+            actions.bind("Map", mge::GamepadButton::Back);
             actions.bind("Pause", mge::Key::Escape);
             actions.bind("Pause", mge::GamepadButton::Start);
         }
 
+        void makeEmitters() {
+            m_fire = mge::ParticleEmitter(mge::particles::fire());
+            m_sparks = mge::ParticleEmitter(mge::particles::sparks());
+            mge::ParticleEmitterDesc glint = mge::particles::sparks();
+            glint.speedMin = 0.2f;
+            glint.speedMax = 0.8f;
+            glint.gravity = {0.0f, 0.0f, 0.0f};
+            glint.sizeMin = 0.25f;
+            glint.sizeMax = 0.4f;
+            glint.lifeMin = 0.15f;
+            glint.lifeMax = 0.25f;
+            glint.colorOverLife =
+                mge::ParticleGradient::fade({1.0f, 0.95f, 0.6f, 1.0f}, {1.0f, 0.4f, 0.1f, 0.0f});
+            m_glint = mge::ParticleEmitter(glint);
+            mge::ParticleEmitterDesc trail = mge::particles::sparks();
+            trail.rate = 0.0f;
+            trail.gravity = {0.0f, 0.5f, 0.0f};
+            trail.colorOverLife =
+                mge::ParticleGradient::fade({0.7f, 0.5f, 1.0f, 1.0f}, {0.3f, 0.1f, 0.8f, 0.0f});
+            m_boltTrail = mge::ParticleEmitter(trail);
+            mge::ParticleEmitterDesc dust = mge::particles::smoke();
+            dust.rate = 0.0f;
+            dust.colorOverLife =
+                mge::ParticleGradient::fade({0.8f, 0.75f, 0.65f, 0.5f}, {0.5f, 0.45f, 0.4f, 0.0f});
+            m_dust = mge::ParticleEmitter(dust);
+            mge::ParticleEmitterDesc embers = mge::particles::fire();
+            embers.rate = 0.0f;
+            embers.radius = 0.5f;
+            embers.sizeMin = 0.2f;
+            embers.sizeMax = 0.35f;
+            embers.capacity = 512;
+            m_embers = mge::ParticleEmitter(embers);
+            mge::ParticleEmitterDesc ring = mge::particles::explosion();
+            ring.gravity = {0.0f, 0.0f, 0.0f};
+            ring.capacity = 512;
+            m_ring = mge::ParticleEmitter(ring);
+            mge::ParticleEmitterDesc beacon = mge::particles::fire();
+            beacon.rate = 40.0f;
+            beacon.radius = 1.2f;
+            beacon.speedMin = 2.0f;
+            beacon.speedMax = 4.0f;
+            beacon.lifeMin = 1.2f;
+            beacon.lifeMax = 2.0f;
+            beacon.colorOverLife =
+                mge::ParticleGradient::fade({0.5f, 0.9f, 1.0f, 0.9f}, {0.2f, 0.4f, 1.0f, 0.0f});
+            m_beacon = mge::ParticleEmitter(beacon);
+            m_beacon.stop();
+        }
+
+        void makeSounds() {
+            if (!m_audio) return;
+            m_sndSwing = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
+            m_sndHit = m_audio->addSfx(mge::sfx::hurt(3));
+            m_sndPlayerHit = m_audio->addSfx(mge::sfx::explosion(5));
+            m_sndBlock = m_audio->addSfx(mge::sfx::mutate(mge::sfx::hurt(8), 0.5f, 2));
+            m_sndParry = m_audio->addSfx(mge::sfx::mutate(mge::sfx::coin(21), 0.3f, 6));
+            m_sndCrit = m_audio->addSfx(mge::sfx::mutate(mge::sfx::explosion(17), 0.3f, 2));
+            m_sndRest = m_audio->addSfx(mge::sfx::powerUp(2));
+            m_sndSouls = m_audio->addSfx(mge::sfx::coin(4));
+            m_sndRoll = m_audio->addSfx(mge::sfx::jump(6));
+            m_sndClick = m_audio->addSfx(mge::sfx::click(1));
+            m_sndCast = m_audio->addSfx(mge::sfx::mutate(mge::sfx::powerUp(9), 0.6f, 3));
+            m_sndChest = m_audio->addSfx(mge::sfx::powerUp(5));
+            m_sndDrink = m_audio->addSfx(mge::sfx::mutate(mge::sfx::coin(11), 0.5f, 4));
+            m_sndBoom = m_audio->addSfx(mge::sfx::explosion(9));
+            m_sndGate = m_audio->addSfx(mge::sfx::mutate(mge::sfx::explosion(31), 0.6f, 5));
+            m_sndTell = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(3), 0.7f, 8));
+        }
+
         // --- Runs and floors ---
 
-        void newRun() {
+        void newRun(hd::PlayerClass playerClass, int startAct) {
+            m_class = playerClass;
             const std::uint32_t seed = m_progress.nextRunSeed();
             ++m_progress.runs;
             saveProgress();
-            m_game = std::make_unique<hd::Game>(seed, m_progress.echo);
-            if (m_startDepth > 1) m_game->startFloor(m_startDepth);
+            m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct});
             m_deathTimer = 0.0f;
             m_victoryTimer = 0.0f;
             m_lockedEnemy = -1;
             m_camera.clearLockOn();
+            for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_player.destroy(m_registry);
-            m_player.spawn(
-                m_registry, m_kit.knight(),
-                {"1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword"});
+            m_player.spawn(m_registry, m_kit.hero(playerClass), heroWeaponNodes());
             const hd::Actor& p = m_player;
-            m_playerClips = {p.clip("Idle"),
-                             p.clip("Running_A"),
-                             p.clip("Walking_Backwards"),
-                             p.clip("Running_Strafe_Left"),
-                             p.clip("Running_Strafe_Right"),
-                             p.clip("Blocking"),
-                             p.clip("Dodge_Forward"),
-                             p.clip("1H_Melee_Attack_Slice_Diagonal"),
-                             p.clip("1H_Melee_Attack_Chop"),
-                             p.clip("Hit_A"),
-                             p.clip("Block_Hit"),
-                             p.clip("Use_Item"),
-                             p.clip("Death_A"),
-                             p.clip("Interact")};
+            m_heroClips = {p.clip("Running_A"),
+                           p.clip("Walking_Backwards"),
+                           p.clip("Running_Strafe_Left"),
+                           p.clip("Running_Strafe_Right"),
+                           p.clip("Dodge_Forward"),
+                           p.clip("Hit_A"),
+                           p.clip("Block_Hit"),
+                           p.clip("Use_Item"),
+                           p.clip("Death_A")};
+            m_gearWeapon = hd::WeaponId::Count;
             buildFloor();
             m_screen = Screen::Game;
             m_platform->setCursorLocked(!m_headless);
@@ -405,6 +524,73 @@ namespace {
 
         void saveProgress() {
             if (!m_headless) m_progress.save(m_saveFile);
+        }
+
+        // Weapons in the hero's hands follow the rules' weapon slot
+        void refreshPlayerGear() {
+            if (m_gearWeapon == m_game->weapon()) return;
+            m_gearWeapon = m_game->weapon();
+            for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
+            m_playerGear.clear();
+            mge::Transform right;
+            right.position = {0.0f, 0.033f, 0.0f};
+            right.rotation = glm::angleAxis(kPi, glm::vec3(0.0f, 1.0f, 0.0f));
+            m_playerGear.push_back(
+                m_player.attach(m_registry, m_kit.gear(m_gearWeapon), "handslot.r", right));
+            const hd::WeaponDef& w = hd::weaponDef(m_gearWeapon);
+            if (w.grip == hd::Grip::Dual) {
+                mge::Transform left;
+                left.rotation = right.rotation;
+                m_playerGear.push_back(
+                    m_player.attach(m_registry, m_kit.gear(m_gearWeapon), "handslot.l", left));
+            } else if (m_game->canBlock()) {
+                mge::Transform shield;
+                shield.position = {0.0f, 0.017f, 0.156f};
+                m_playerGear.push_back(m_player.attach(m_registry, m_kit.shield(), "handslot.l", shield));
+            }
+            // Clips for this grip
+            const hd::Actor& p = m_player;
+            auto clipOr = [&](const char* name, const char* fallback) {
+                const int c = p.clip(name);
+                return c >= 0 ? c : p.clip(fallback);
+            };
+            GripClips g;
+            g.idle = p.clip("Idle");
+            g.block = p.clip("Blocking");
+            switch (w.grip) {
+            case hd::Grip::OneHanded:
+                g.combo[0] = p.clip("1H_Melee_Attack_Slice_Diagonal");
+                g.combo[1] = p.clip("1H_Melee_Attack_Slice_Horizontal");
+                g.combo[2] = p.clip("1H_Melee_Attack_Stab");
+                g.heavy = p.clip("1H_Melee_Attack_Chop");
+                g.riposte = p.clip("1H_Melee_Attack_Stab");
+                break;
+            case hd::Grip::TwoHanded:
+                g.idle = clipOr("2H_Melee_Idle", "Idle");
+                g.block = g.idle;
+                g.combo[0] = p.clip("2H_Melee_Attack_Slice");
+                g.combo[1] = p.clip(m_gearWeapon == hd::WeaponId::Greatsword ? "2H_Melee_Attack_Stab"
+                                                                             : "2H_Melee_Attack_Slice");
+                g.combo[2] = p.clip("2H_Melee_Attack_Spin");
+                g.heavy = p.clip(m_gearWeapon == hd::WeaponId::Greatsword ? "2H_Melee_Attack_Stab"
+                                                                          : "2H_Melee_Attack_Chop");
+                g.riposte = p.clip("2H_Melee_Attack_Stab");
+                break;
+            case hd::Grip::Dual:
+                g.combo[0] = p.clip("Dualwield_Melee_Attack_Slice");
+                g.combo[1] = p.clip("Dualwield_Melee_Attack_Chop");
+                g.combo[2] = p.clip("Dualwield_Melee_Attack_Stab");
+                g.heavy = p.clip("Dualwield_Melee_Attack_Stab");
+                g.riposte = g.heavy;
+                break;
+            case hd::Grip::Magic:
+                g.combo[0] = g.combo[1] = g.combo[2] = p.clip("Spellcast_Shoot");
+                g.heavy = w.magicHeavy == hd::MagicHeavy::Nova ? p.clip("Spellcast_Long")
+                                                               : p.clip("Spellcast_Raise");
+                g.riposte = p.clip("1H_Melee_Attack_Stab");
+                break;
+            }
+            m_gripClips = g;
         }
 
         void clearFloor() {
@@ -416,24 +602,35 @@ namespace {
             m_chestLids.clear();
             m_chestCoins.clear();
             m_torches.clear();
+            m_props.clear();
+            m_spikes.clear();
+            m_gates.clear();
+            m_weaponViews.clear();
         }
 
-        // A static model at a place; its entities are the floor's (destroyed with it)
-        mge::Entity place(const mge::GpuModel& model, const glm::vec3& position, float yaw,
-                          float scale = 1.0f) {
+        // A static model at a place; its entities are the floor's (destroyed with it). Returns all of them,
+        // the holder first
+        std::vector<mge::Entity> place(const mge::GpuModel& model, const glm::vec3& position, float yaw,
+                                       float scale = 1.0f) {
             const mge::Entity holder = m_registry.create();
             mge::Transform t;
             t.position = position;
             t.rotation = glm::angleAxis(yaw, glm::vec3(0.0f, 1.0f, 0.0f));
             t.scale = glm::vec3(scale);
             m_registry.add<mge::Transform>(holder, t);
-            m_floorEntities.push_back(holder);
             const mge::ModelInstance instance = mge::instantiateModel(m_registry, model);
             for (const mge::Entity e : instance.rootEntities)
                 m_registry.add<mge::Parent>(e, mge::Parent{holder});
-            m_floorEntities.insert(m_floorEntities.end(), instance.entities.begin(), instance.entities.end());
-            m_lastInstance = instance;
-            return holder;
+            std::vector<mge::Entity> all{holder};
+            all.insert(all.end(), instance.entities.begin(), instance.entities.end());
+            m_floorEntities.insert(m_floorEntities.end(), all.begin(), all.end());
+            return all;
+        }
+        static mge::Entity nodeEntity(const mge::GpuModel& model, const std::vector<mge::Entity>& placed,
+                                      std::string_view name) {
+            for (std::size_t i = 0; i < model.nodes.size(); ++i)
+                if (model.nodes[i].name == name) return placed[i + 1];
+            return {};
         }
 
         void buildFloor() {
@@ -462,72 +659,107 @@ namespace {
                 }
             }
             place(m_kit.bonfireSword(), d.bonfire() + glm::vec3(0.0f, 0.15f, 0.0f), 0.6f, 0.8f);
+            // The trapdoor: a shut grate until the boss falls
+            m_grateClosed = place(m_kit.grate(false), d.trapdoor() + glm::vec3(0.0f, 0.01f, 0.0f), 0.0f)[0];
+            m_grateOpen = place(m_kit.grate(true), d.trapdoor() + glm::vec3(0.0f, -6.0f, 0.0f), 0.0f)[0];
+            for (const hd::Gate& g : d.gates())
+                m_gates.push_back(place(m_kit.gate(), g.position + glm::vec3(0, -4.2f, 0), g.yaw)[0]);
+            for (const hd::SpikeTrap& t : d.traps()) {
+                const std::vector<mge::Entity> placed = place(m_kit.spikes(), t.center, 0.0f);
+                m_spikes.push_back(nodeEntity(m_kit.spikes(), placed, "spikes"));
+            }
+            for (const hd::BreakableSpawn& b : d.breakables())
+                m_props.push_back(place(m_kit.breakable(b.kind), b.position, b.yaw));
             for (const hd::Chest& c : m_game->chests()) {
-                place(m_kit.chest(), c.position, c.yaw);
-                mge::Entity lid{};
-                for (std::size_t i = 0; i < m_kit.chest().nodes.size(); ++i)
-                    if (m_kit.chest().nodes[i].name == "chest_lid") lid = m_lastInstance.entities[i];
-                m_chestLids.push_back(lid);
+                if (c.kind == hd::ChestKind::Shrine) {
+                    m_chestLids.push_back({});
+                    m_chestCoins.push_back({});
+                    continue;
+                }
+                const mge::GpuModel& model = m_kit.chest(c.kind);
+                const std::vector<mge::Entity> placed = place(model, c.position, c.yaw);
+                m_chestLids.push_back(nodeEntity(
+                    model, placed, c.kind == hd::ChestKind::Golden ? "chest_gold_lid" : "chest_lid"));
                 m_chestCoins.push_back(mge::Entity{});
             }
-            for (const hd::Enemy& e : m_game->enemies()) {
-                EnemyView v;
-                spawnEnemy(v.actor, e.kind);
-                v.idleOffset = float(m_enemyViews.size()) * 0.37f;
-                m_enemyViews.push_back(std::move(v));
-            }
-            if (!m_enemyViews.empty()) {
-                const hd::Actor& a = m_enemyViews[0].actor;
-                m_enemyClips = {
-                    a.clip("Idle"),      a.clip("Idle_Combat"),       a.clip("Walking_D_Skeletons"),
-                    a.clip("Running_A"), a.clip("Walking_Backwards"), -1,
-                    a.clip("Hit_B"),     a.clip("Death_C_Skeletons")};
-            }
+            for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
             m_lockedEnemy = -1;
             m_camera.clearLockOn();
             m_camera.snap(m_game->playerPosition());
             m_fade = 1.0f;
-            showMessage(d.depth() == 1 ? actName(1)
-                                       : "Depth " + std::to_string(d.depth()) + "  -  " + actName(d.depth()));
-            if (m_progress.bestDepth < d.depth()) {
-                m_progress.bestDepth = d.depth();
-                saveProgress();
-            }
+            showBanner("Depth " + std::to_string(d.depth()), actName(d.depth()));
+            m_progress.onDepthReached(d.depth());
+            saveProgress();
+            refreshPlayerGear();
             MGE_LOG_INFO("HollowDescent", "Depth ", d.depth(), " (seed ", m_game->runSeed(), ")\n",
                          d.toString());
         }
 
-        void spawnEnemy(hd::Actor& actor, EnemyKind kind) {
-            actor.spawn(m_registry, m_kit.skeleton(kind));
+        void addEnemyView() {
+            const hd::Enemy& e = m_game->enemies()[m_enemyViews.size()];
+            EnemyView v;
+            v.actor.spawn(m_registry, m_kit.skeleton(e.kind));
             mge::Transform right;
             right.position = {0.0f, 0.033f, 0.0f};
             right.rotation = glm::angleAxis(kPi, glm::vec3(0.0f, 1.0f, 0.0f));
             mge::Transform left;
             left.position = {0.0f, 0.017f, 0.1f};
-            switch (kind) {
-            case EnemyKind::Minion: actor.attach(m_registry, m_kit.blade(), "handslot.r", right); break;
+            switch (e.kind) {
+            case EnemyKind::Minion: v.actor.attach(m_registry, m_kit.blade(), "handslot.r", right); break;
             case EnemyKind::Warrior:
-                actor.attach(m_registry, m_kit.axe(), "handslot.r", right);
-                actor.attach(m_registry, m_kit.smallShield(), "handslot.l", left);
+                v.actor.attach(m_registry, m_kit.axe(), "handslot.r", right);
+                v.actor.attach(m_registry, m_kit.smallShield(), "handslot.l", left);
                 break;
             case EnemyKind::Rogue:
-                actor.attach(m_registry, m_kit.blade(), "handslot.r", right);
-                actor.attach(m_registry, m_kit.blade(), "handslot.l", right);
+            case EnemyKind::Stalker:
+                v.actor.attach(m_registry, m_kit.blade(), "handslot.r", right);
+                v.actor.attach(m_registry, m_kit.blade(), "handslot.l", right);
                 break;
-            case EnemyKind::Mage: actor.attach(m_registry, m_kit.staff(), "handslot.r", right); break;
-            case EnemyKind::Boss:
-                actor.attach(m_registry, m_kit.axe(), "handslot.r", right);
-                actor.attach(m_registry, m_kit.largeShield(), "handslot.l", left);
+            case EnemyKind::Mage:
+            case EnemyKind::Hexer: v.actor.attach(m_registry, m_kit.staff(), "handslot.r", right); break;
+            case EnemyKind::Brute: v.actor.attach(m_registry, m_kit.axe(), "handslot.r", right); break;
+            case EnemyKind::Warden:
+                v.actor.attach(m_registry, m_kit.axe(), "handslot.r", right);
+                v.actor.attach(m_registry, m_kit.largeShield(), "handslot.l", left);
                 break;
+            default: break;
             }
+            v.idleOffset = float(m_enemyViews.size()) * 0.37f;
+            if (e.elite != hd::Elite::None) {
+                static const glm::vec4 colors[] = {{1, 1, 1, 1},
+                                                   {1.0f, 0.4f, 0.1f, 0.9f},
+                                                   {0.7f, 0.75f, 0.8f, 0.8f},
+                                                   {0.3f, 0.8f, 1.0f, 0.9f},
+                                                   {1.0f, 0.15f, 0.15f, 0.9f}};
+                mge::ParticleEmitterDesc aura = mge::particles::fire();
+                aura.rate = 22.0f;
+                aura.radius = 0.6f;
+                aura.sizeMin = 0.15f;
+                aura.sizeMax = 0.3f;
+                aura.capacity = 96;
+                aura.seed = std::uint64_t(m_enemyViews.size() + 100);
+                const glm::vec4 c = colors[std::size_t(e.elite)];
+                aura.colorOverLife = mge::ParticleGradient::fade(c, glm::vec4(glm::vec3(c) * 0.5f, 0.0f));
+                v.auraEmitter = mge::ParticleEmitter(aura);
+                v.aura = true;
+            }
+            m_enemyViews.push_back(std::move(v));
         }
 
-        int attackClip(const hd::Actor& actor, EnemyKind kind) const {
-            switch (kind) {
+        int attackClip(const hd::Actor& actor, const hd::Enemy& e) const {
+            switch (e.ability) {
+            case Ability::Bolt:
+            case Ability::Volley: return actor.clip("Spellcast_Shoot");
+            case Ability::Summon: return actor.clip("Spellcast_Summon");
+            case Ability::Slam: return actor.clip("1H_Melee_Attack_Jump_Chop");
+            case Ability::Dash: return actor.clip("Dualwield_Melee_Attack_Stab");
+            case Ability::Melee: break;
+            }
+            switch (e.kind) {
             case EnemyKind::Rogue: return actor.clip("Dualwield_Melee_Attack_Stab");
-            case EnemyKind::Mage: return actor.clip("Spellcast_Shoot");
-            case EnemyKind::Warrior: return actor.clip("1H_Melee_Attack_Slice_Horizontal");
-            case EnemyKind::Boss: return actor.clip("1H_Melee_Attack_Jump_Chop");
+            case EnemyKind::Stalker: return actor.clip("Dualwield_Melee_Attack_Slice");
+            case EnemyKind::Warrior:
+            case EnemyKind::Warden: return actor.clip("1H_Melee_Attack_Slice_Horizontal");
             default: return actor.clip("1H_Melee_Attack_Chop");
             }
         }
@@ -537,6 +769,11 @@ namespace {
         void showMessage(const std::string& text, float seconds = 3.5f) {
             m_message = text;
             m_messageTimer = seconds;
+        }
+        void showBanner(const std::string& title, const std::string& subtitle) {
+            m_bannerTitle = title;
+            m_bannerSubtitle = subtitle;
+            m_bannerTimer = 3.0f;
         }
 
         void onEvent(const hd::Event& e) {
@@ -553,6 +790,19 @@ namespace {
                 m_shake = std::max(m_shake, 0.25f);
                 play(m_sndHit, 0.5f);
                 break;
+            case EventKind::Critical:
+                m_sparks.burst(80, e.position);
+                m_glint.burst(20, e.position);
+                m_shake = std::max(m_shake, 0.55f);
+                play(m_sndCrit, 0.7f);
+                showMessage(e.value == 1 ? "RIPOSTE" : "BACKSTAB", 1.0f);
+                break;
+            case EventKind::Parried:
+                m_glint.burst(30, e.position);
+                m_sparks.burst(40, e.position);
+                m_shake = std::max(m_shake, 0.4f);
+                play(m_sndParry, 0.8f);
+                break;
             case EventKind::Blocked:
                 m_sparks.burst(14, chest + glm::vec3(0.0f, 0.2f, 0.0f));
                 play(m_sndBlock, 0.5f);
@@ -565,19 +815,75 @@ namespace {
                 break;
             case EventKind::PlayerHit:
             case EventKind::BoltHit:
+            case EventKind::SpikeHit:
+                if (e.kind == EventKind::BoltHit && e.value == 1) {
+                    m_sparks.burst(16, e.position);
+                    play(m_sndHit, 0.4f);
+                    break;
+                }
                 m_sparks.burst(16, chest);
                 m_shake = 0.6f;
                 play(m_sndPlayerHit, 0.45f);
                 break;
+            case EventKind::SecondWind:
+                showMessage("SECOND WIND", 2.0f);
+                m_restFlash = 1.0f;
+                play(m_sndRest, 0.6f);
+                break;
             case EventKind::EnemyKilled: play(m_sndSouls, 0.45f); break;
-            case EventKind::EnemyCast: play(m_sndCast, 0.35f); break;
+            case EventKind::EnemyCast: play(m_sndCast, e.value == 1 ? 0.25f : 0.35f); break;
             case EventKind::BoltFizzled: m_sparks.burst(10, e.position); break;
-            case EventKind::EchoRecovered:
-                play(m_sndSouls, 0.8f);
-                showMessage("Echo recovered: " + std::to_string(e.value) + " souls");
-                m_progress.echo = {};
+            case EventKind::EnemySlam:
+            case EventKind::Shockwave:
+            case EventKind::Nova:
+            case EventKind::Explosion:
+                m_ring.burst(e.kind == EventKind::Nova ? 120 : 80, e.position + glm::vec3(0.0f, 0.3f, 0.0f));
+                m_dust.burst(20, e.position);
+                m_shake = std::max(m_shake, e.kind == EventKind::Shockwave ? 0.3f : 0.6f);
+                play(m_sndBoom, 0.5f);
+                break;
+            case EventKind::EnemyDash: m_dust.burst(16, e.position + glm::vec3(0, 0.2f, 0)); break;
+            case EventKind::EnemySummoned:
+                m_ring.burst(40, e.position);
+                play(m_sndCast, 0.5f);
+                break;
+            case EventKind::BossAwake: {
+                const auto kind = EnemyKind(e.value);
+                showBanner(std::string(m_game->rules.stats(kind).name), "");
+                break;
+            }
+            case EventKind::BossPhase:
+                showMessage(std::string(m_game->rules.stats(EnemyKind(e.value)).name) + " rages", 2.5f);
+                break;
+            case EventKind::GatesClosed:
+            case EventKind::GatesOpened:
+                play(m_sndGate, 0.6f);
+                m_shake = std::max(m_shake, 0.35f);
+                break;
+            case EventKind::BossDefeated: {
+                m_restFlash = 1.0f;
+                showBanner(e.value >= hd::kFinalDepth ? "THE HOLLOW WARDEN FALLS" : "BOSS FELLED",
+                           e.value >= hd::kFinalDepth ? "" : "The way down is open");
+                const std::uint32_t unlocked = m_progress.onBossDefeated(e.value);
+                for (int c = 0; c < hd::kClassCount; ++c)
+                    if (unlocked & (1u << unsigned(c)))
+                        showMessage("New class unlocked: " +
+                                        std::string(hd::classDef(hd::PlayerClass(c)).name),
+                                    5.0f);
                 saveProgress();
                 break;
+            }
+            case EventKind::PropBroken:
+                if (std::size_t(e.value) < m_props.size()) {
+                    for (const mge::Entity p : m_props[std::size_t(e.value)])
+                        if (m_registry.valid(p)) m_registry.destroy(p);
+                    m_props[std::size_t(e.value)].clear();
+                }
+                m_dust.burst(18, e.position + glm::vec3(0.0f, 0.6f, 0.0f));
+                m_sparks.burst(12, e.position + glm::vec3(0.0f, 0.8f, 0.0f));
+                play(m_sndBlock, 0.4f);
+                break;
+            case EventKind::PickedUp: play(e.value > 0 ? m_sndSouls : m_sndDrink, 0.5f); break;
             case EventKind::Rested:
                 play(m_sndRest, 0.5f);
                 m_restFlash = 1.0f;
@@ -586,35 +892,33 @@ namespace {
                 if (m_demo) m_screen = Screen::Game;
                 break;
             case EventKind::FlaskUsed: play(m_sndDrink, 0.5f); break;
-            case EventKind::FlaskEmpty: showMessage("No flasks left", 1.5f); break;
-            case EventKind::ChestOpened: {
-                play(m_sndChest, 0.6f);
+            case EventKind::FlaskEmpty:
+                showMessage(m_game->maxFlasks() == 0 ? "The Pact forbids flasks" : "No flasks left", 1.5f);
+                break;
+            case EventKind::ChestOpened: play(m_sndChest, 0.6f); break;
+            case EventKind::RelicChosen: {
                 const auto relic = hd::Relic(e.value);
-                if (relic == hd::Relic::Count)
-                    showMessage("A pile of souls");
-                else
-                    showMessage(std::string(hd::relicInfo(relic).name) + ": " +
-                                std::string(hd::relicInfo(relic).description));
+                showMessage(relic == hd::Relic::Count ? "A pile of souls"
+                                                      : std::string(hd::relicInfo(relic).name) + ": " +
+                                                            std::string(hd::relicInfo(relic).description));
+                play(m_sndRest, 0.4f);
                 break;
             }
-            case EventKind::NeedBoss: showMessage("The Warden bars the way down", 2.0f); break;
-            case EventKind::BossDefeated:
-                showMessage(e.value >= hd::kFinalDepth ? "THE HOLLOW WARDEN FALLS" : "WARDEN SLAIN", 4.0f);
-                m_restFlash = 1.0f;
+            case EventKind::WeaponTaken:
+            case EventKind::WeaponSwapped:
+                showMessage(std::string(hd::weaponDef(hd::WeaponId(e.value)).name), 1.5f);
+                play(m_sndClick, 0.5f);
                 break;
-            case EventKind::NotEnoughStamina: break;
-            case EventKind::PlayerDied: {
+            case EventKind::NeedBoss: showMessage("Sealed while the boss lives", 2.0f); break;
+            case EventKind::PlayerDied:
                 m_camera.clearLockOn();
                 m_lockedEnemy = -1;
-                m_progress.echo = m_game->deathEcho();
                 m_progress.totalKills += m_game->kills();
                 saveProgress();
                 break;
-            }
             case EventKind::Victory:
                 ++m_progress.victories;
                 m_progress.totalKills += m_game->kills();
-                m_progress.echo = {};
                 saveProgress();
                 break;
             default: break;
@@ -650,9 +954,14 @@ namespace {
 
         void updateLockOn() {
             if (m_lockedEnemy < 0) return;
+            if (std::size_t(m_lockedEnemy) >= m_game->enemies().size()) {
+                m_lockedEnemy = -1;
+                m_camera.clearLockOn();
+                return;
+            }
             const hd::Enemy& enemy = m_game->enemies()[std::size_t(m_lockedEnemy)];
             if (!enemy.alive() || m_game->dead() ||
-                glm::distance(enemy.position, m_game->playerPosition()) > 20.0f) {
+                glm::distance(enemy.position, m_game->playerPosition()) > 22.0f) {
                 m_lockedEnemy = -1;
                 m_camera.clearLockOn();
             } else {
@@ -661,7 +970,16 @@ namespace {
             }
         }
 
-        // HD_DEMO: fight the nearest skeleton, drink when hurt, open chests, take the way down
+        void openRelicChoice() {
+            if (m_demo) {
+                m_game->chooseRelic(0);
+                return;
+            }
+            m_screen = Screen::Relic;
+            m_platform->setCursorLocked(false);
+        }
+
+        // HD_DEMO: fight the nearest skeleton, open chests, head for the boss and the trapdoor
         hd::Input demoInput() {
             hd::Input input;
             ++m_demoTick;
@@ -671,12 +989,12 @@ namespace {
             for (std::size_t i = 0; i < m_game->enemies().size(); ++i) {
                 const hd::Enemy& e = m_game->enemies()[i];
                 const float d = glm::distance(e.position, me);
-                if (e.alive() && d < best) {
+                if (e.alive() && d < best && (!hd::isBoss(e.kind) || m_game->bossFight())) {
                     best = d;
                     nearest = int(i);
                 }
             }
-            glm::vec3 goal = m_game->dungeon().exit();
+            glm::vec3 goal = m_game->dungeon().trapdoor();
             if (nearest >= 0 && best < 14.0f) goal = m_game->enemies()[std::size_t(nearest)].position;
             const mge::NavPath path = m_game->dungeon().navmesh().findPath(me, goal);
             glm::vec3 next = goal;
@@ -687,21 +1005,24 @@ namespace {
                 }
             glm::vec3 to = next - me;
             to.y = 0.0f;
-            const float distance = glm::length(glm::vec2(goal.x - me.x, goal.z - me.z));
-            if (nearest >= 0 && best < 2.2f) {
+            const float reach =
+                nearest >= 0 ? 2.0f + m_game->rules.stats(m_game->enemies()[std::size_t(nearest)].kind).radius
+                             : 0.0f;
+            if (nearest >= 0 && best < reach) {
                 const glm::vec3 t = m_game->enemies()[std::size_t(nearest)].position - me;
                 input.lockOn = true;
                 input.lockYaw = std::atan2(t.x, t.z);
-                input.light = m_demoTick % 45 == 0;
-                input.heavy = m_demoTick % 160 == 0;
-                input.roll = m_demoTick % 210 == 0;
+                input.light = m_demoTick % 20 == 0;
+                input.heavy = m_demoTick % 170 == 0;
+                input.roll = m_demoTick % 230 == 0;
                 input.block = m_demoTick % 90 > 70;
             } else if (glm::length(to) > 0.2f) {
                 input.move = glm::normalize(glm::vec2(to.x, to.z));
             }
             input.flask = m_game->health() < m_game->maxHealth() * 0.35f && m_demoTick % 60 == 0;
-            input.interact = (m_game->interaction() == hd::Game::Interaction::Chest ||
-                              (m_game->interaction() == hd::Game::Interaction::Descend && distance < 2.0f)) &&
+            const auto interaction = m_game->interaction();
+            input.interact = (interaction == hd::Game::Interaction::Chest ||
+                              interaction == hd::Game::Interaction::Descend) &&
                              m_demoTick % 30 == 0;
             return input;
         }
@@ -709,6 +1030,7 @@ namespace {
         // --- Animation ---
 
         void animate(float dt) {
+            refreshPlayerGear();
             const hd::Rules& rules = m_game->rules;
             const hd::PlayerRules& pr = rules.player;
             const glm::vec3 position = m_game->playerPosition();
@@ -716,10 +1038,11 @@ namespace {
                 glm::vec2(position.x - m_lastPlayer.x, position.z - m_lastPlayer.z) / std::max(dt, 1e-4f);
             m_lastPlayer = position;
             const float speed = dt > 0.0f ? glm::length(velocity) : 0.0f;
-            const PlayerClips& c = m_playerClips;
+            const HeroClips& c = m_heroClips;
+            const GripClips& g = m_gripClips;
             hd::Actor& p = m_player;
             auto normalized = [&](int clip, float t, float duration) {
-                p.play(clip, std::clamp(t / duration, 0.0f, 1.0f) * p.duration(clip), false, 0.1f);
+                p.play(clip, std::clamp(t / duration, 0.0f, 1.0f) * p.duration(clip), false, 0.08f);
             };
             const float t = m_game->actionTime();
             switch (m_game->action()) {
@@ -738,12 +1061,15 @@ namespace {
                     m_runTime += dt * std::clamp(speed / pr.runSpeed, 0.5f, 1.3f);
                     p.play(clip, m_runTime, true, 0.15f);
                 } else {
-                    p.play(m_game->blocking() ? c.block : c.idle, m_clock, true, 0.2f);
+                    p.play(m_game->blocking() ? g.block : g.idle, m_clock, true, 0.2f);
                 }
                 break;
             case PlayerAction::Roll: normalized(c.roll, t, pr.rollTime); break;
-            case PlayerAction::LightAttack: normalized(c.light, t, pr.lightTime); break;
-            case PlayerAction::HeavyAttack: normalized(c.heavy, t, pr.heavyTime); break;
+            case PlayerAction::LightAttack:
+                normalized(g.combo[std::clamp(m_game->comboStep(), 0, 2)], t, m_game->currentAttack().time);
+                break;
+            case PlayerAction::HeavyAttack: normalized(g.heavy, t, m_game->currentAttack().time); break;
+            case PlayerAction::Riposte: normalized(g.riposte, t, pr.riposteTime); break;
             case PlayerAction::Hit: normalized(c.hit, t, pr.hitStunTime); break;
             case PlayerAction::GuardBreak: normalized(c.blockHit, t, pr.guardBreakTime * 0.6f); break;
             case PlayerAction::Flask: normalized(c.drink, t, pr.flaskTime); break;
@@ -751,58 +1077,124 @@ namespace {
             }
             p.update(m_registry, dt, position, m_game->playerYaw());
 
-            for (std::size_t i = 0; i < m_enemyViews.size() && i < m_game->enemies().size(); ++i) {
+            while (m_enemyViews.size() < m_game->enemies().size()) addEnemyView(); // Summoned minions
+            for (std::size_t i = 0; i < m_enemyViews.size(); ++i) {
                 const hd::Enemy& e = m_game->enemies()[i];
                 const hd::EnemyStats& stats = rules.stats(e.kind);
                 EnemyView& v = m_enemyViews[i];
                 hd::Actor& a = v.actor;
-                const int attack = attackClip(a, e.kind);
+                const int attack = attackClip(a, e);
                 const float d = a.duration(attack);
-                const float h = 0.45f; // Where the blow lands in the attack clips
+                const bool dash = e.ability == Ability::Dash;
+                const float h = dash ? 0.3f : 0.45f; // Where the blow lands in the attack clip
                 auto segment = [&](float duration, float from, float to) {
                     const float k = std::clamp(e.timer / std::max(duration, 1e-4f), 0.0f, 1.0f);
                     a.play(attack, (from + (to - from) * k) * d, false, 0.12f);
                 };
+                auto named = [&](const char* clip) { return a.clip(clip); };
                 switch (e.state) {
-                case EnemyState::Idle: a.play(m_enemyClips.idle, m_clock + v.idleOffset, true, 0.3f); break;
-                case EnemyState::Notice: a.play(m_enemyClips.combatIdle, m_clock, true, 0.15f); break;
+                case EnemyState::Idle: a.play(named("Idle"), m_clock + v.idleOffset, true, 0.3f); break;
+                case EnemyState::Notice: a.play(named("Idle_Combat"), m_clock, true, 0.15f); break;
                 case EnemyState::Wander:
                 case EnemyState::Return:
                     v.runTime += dt;
-                    a.play(m_enemyClips.walk, v.runTime, true, 0.25f);
+                    a.play(named("Walking_D_Skeletons"), v.runTime, true, 0.25f);
                     break;
                 case EnemyState::Chase:
                     v.runTime += dt * std::clamp(stats.speed / 3.5f, 0.7f, 1.2f);
-                    a.play(m_enemyClips.run, v.runTime, true, 0.2f);
+                    a.play(named("Running_A"), v.runTime, true, 0.2f);
                     break;
                 case EnemyState::Retreat:
                     v.runTime += dt;
-                    a.play(m_enemyClips.back, v.runTime, true, 0.2f);
+                    a.play(named("Walking_Backwards"), v.runTime, true, 0.2f);
                     break;
-                case EnemyState::Windup:
-                    segment(stats.windup * (e.combo > 0 ? 0.6f : 1.0f), e.combo > 0 ? 0.2f : 0.0f, h);
+                case EnemyState::Windup: {
+                    const float windup = m_game->windupTime(e);
+                    segment(windup, e.combo > 0 ? 0.2f : 0.0f, h);
+                    // The tell: a glint just before the blow
+                    if (windup - e.timer < 0.3f && v.glintedAttack != e.attacks) {
+                        v.glintedAttack = e.attacks;
+                        m_glint.burst(14, e.position + glm::vec3(0.0f, 1.9f * stats.scale, 0.0f) +
+                                              e.forward() * 0.3f);
+                        play(m_sndTell, 0.25f);
+                    }
                     break;
-                case EnemyState::Strike: segment(stats.active, h, h + 0.15f); break;
+                }
+                case EnemyState::Strike:
+                    segment(dash ? 0.45f : stats.active, h, h + (dash ? 0.3f : 0.15f));
+                    break;
                 case EnemyState::Recover: segment(stats.recover, h + 0.15f, 1.0f); break;
                 case EnemyState::Stagger:
-                    a.play(m_enemyClips.hit,
-                           std::clamp(e.timer / stats.stagger, 0.0f, 1.0f) * a.duration(m_enemyClips.hit),
+                    a.play(named("Hit_B"),
+                           std::clamp(e.timer / stats.stagger, 0.0f, 1.0f) * a.duration(named("Hit_B")),
                            false, 0.08f);
                     break;
-                case EnemyState::Dead: a.play(m_enemyClips.death, e.timer, false, 0.1f); break;
+                case EnemyState::Parried:
+                    a.play(named("Hit_A"), std::min(e.timer * 0.4f, a.duration(named("Hit_A")) * 0.6f), false,
+                           0.08f);
+                    break;
+                case EnemyState::Dead: a.play(named("Death_C_Skeletons"), e.timer, false, 0.1f); break;
                 }
                 a.update(m_registry, dt, e.position, e.yaw, stats.scale);
+                if (v.aura) {
+                    if (!e.alive() && v.auraEmitter.emitting()) v.auraEmitter.stop();
+                    v.auraEmitter.update(dt, e.position + glm::vec3(0.0f, 0.8f, 0.0f));
+                }
             }
+            const hd::Dungeon& dungeon = m_game->dungeon();
+            const float k = std::min(1.0f, dt * 6.0f);
             // Opened chests: the lid swings up, coins inside
             for (std::size_t i = 0; i < m_chestLids.size() && i < m_game->chests().size(); ++i) {
-                if (!m_game->chests()[i].opened || !m_registry.valid(m_chestLids[i])) continue;
-                mge::Transform& lid = m_registry.get<mge::Transform>(m_chestLids[i]);
-                const glm::quat open = glm::angleAxis(-1.3f, glm::vec3(1.0f, 0.0f, 0.0f));
-                lid.rotation = glm::slerp(lid.rotation, open, std::min(1.0f, dt * 6.0f));
-                if (m_chestCoins[i].isNull()) {
-                    const hd::Chest& chest = m_game->chests()[i];
-                    m_chestCoins[i] =
-                        place(m_kit.coins(), chest.position + glm::vec3(0.0f, 0.35f, 0.0f), chest.yaw, 0.5f);
+                const hd::Chest& chest = m_game->chests()[i];
+                if (!chest.opened || chest.kind == hd::ChestKind::Shrine) continue;
+                if (m_registry.valid(m_chestLids[i])) {
+                    mge::Transform& lid = m_registry.get<mge::Transform>(m_chestLids[i]);
+                    lid.rotation =
+                        glm::slerp(lid.rotation, glm::angleAxis(-1.3f, glm::vec3(1.0f, 0.0f, 0.0f)), k);
+                }
+                if (m_chestCoins[i].isNull())
+                    m_chestCoins[i] = place(m_kit.coins(), chest.position + glm::vec3(0.0f, 0.35f, 0.0f),
+                                            chest.yaw, 0.5f)[0];
+            }
+            // Spikes rise and sink, gates fall and lift, the trapdoor opens
+            for (std::size_t i = 0; i < m_spikes.size(); ++i) {
+                if (!m_registry.valid(m_spikes[i])) continue;
+                static const float heights[] = {-2.05f, -1.55f, -0.85f};
+                mge::Transform& s = m_registry.get<mge::Transform>(m_spikes[i]);
+                const float target = heights[m_game->trapState(i)];
+                s.position.y +=
+                    (target - s.position.y) * std::min(1.0f, dt * (target > s.position.y ? 30.0f : 6.0f));
+            }
+            for (std::size_t i = 0; i < m_gates.size(); ++i) {
+                mge::Transform& gate = m_registry.get<mge::Transform>(m_gates[i]);
+                const float target = dungeon.gatesClosed() ? 0.0f : -4.2f;
+                gate.position.y += (target - gate.position.y) * std::min(1.0f, dt * 8.0f);
+            }
+            const bool open = !m_game->bossAlive();
+            m_registry.get<mge::Transform>(m_grateClosed).position.y = open ? -6.0f : 0.01f;
+            m_registry.get<mge::Transform>(m_grateOpen).position.y = open ? 0.01f : -6.0f;
+            // Weapons lying on the floor, turning slowly
+            while (m_weaponViews.size() < m_game->weaponPickups().size()) m_weaponViews.push_back({});
+            for (std::size_t i = 0; i < m_weaponViews.size(); ++i) {
+                const hd::WeaponPickup& w = m_game->weaponPickups()[i];
+                WeaponView& view = m_weaponViews[i];
+                const hd::WeaponId shown = w.taken ? hd::WeaponId::Count : w.weapon;
+                if (shown != view.shown) {
+                    for (const mge::Entity e : view.entities)
+                        if (m_registry.valid(e)) m_registry.destroy(e);
+                    view.entities.clear();
+                    view.shown = shown;
+                    if (shown != hd::WeaponId::Count) {
+                        view.entities = place(m_kit.gear(shown), w.position, 0.0f);
+                        view.holder = view.entities[0];
+                    }
+                }
+                if (view.shown != hd::WeaponId::Count && m_registry.valid(view.holder)) {
+                    mge::Transform& tf = m_registry.get<mge::Transform>(view.holder);
+                    tf.position =
+                        w.position + glm::vec3(0.0f, 0.5f + 0.1f * std::sin(m_clock * 2.0f + float(i)), 0.0f);
+                    tf.rotation = glm::angleAxis(m_clock * 1.2f, glm::vec3(0, 1, 0)) *
+                                  glm::angleAxis(0.4f, glm::vec3(0, 0, 1));
                 }
             }
             mge::TransformSystem::update(m_registry);
@@ -831,7 +1223,6 @@ namespace {
         void renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                       std::uint32_t height) {
             if (!m_game) {
-                // Title screen without a run yet: just the menu
                 drawUi(cmd, target, width, height, glm::mat4(1.0f), true);
                 return;
             }
@@ -869,7 +1260,8 @@ namespace {
                 mge::batchQueue(m_queue, m_instances->instances());
             m_instances->upload();
 
-            const glm::vec3 bonfire = m_game->dungeon().bonfire();
+            const hd::Dungeon& dungeon = m_game->dungeon();
+            const glm::vec3 bonfire = dungeon.bonfire();
             if (m_shadows && m_shadowsOn) {
                 const mge::ShadowCascades cascades = mge::computeShadowCascades(
                     view, fovY, aspect, 0.1f, light.sunDirection, m_shadows->settings());
@@ -883,7 +1275,7 @@ namespace {
                 m_renderer->setShadows(nullptr);
             }
 
-            // Lights: bonfire, the nearest torches, the echo, bolts, and a faint lantern on the player
+            // Lights: bonfire, the nearest torches, a faint lantern, bolts, fire, and the trapdoor's beacon
             const glm::vec3 me = m_game->playerPosition();
             const float flicker =
                 0.85f + 0.1f * std::sin(m_clock * 13.0f) + 0.05f * std::sin(m_clock * 31.0f);
@@ -902,12 +1294,13 @@ namespace {
             }
             lights.push_back(
                 mge::LocalLight::point(me + glm::vec3(0.0f, 2.6f, 0.0f), {0.9f, 0.8f, 0.65f}, 0.45f, 7.0f));
-            if (m_game->echoDrop().active)
-                lights.push_back(
-                    mge::LocalLight::point(m_game->echoDrop().position + glm::vec3(0.0f, 0.6f, 0.0f),
-                                           {0.4f, 0.8f, 1.0f}, 1.6f, 4.0f));
+            if (!m_game->bossAlive())
+                lights.push_back(mge::LocalLight::point(dungeon.trapdoor() + glm::vec3(0.0f, 1.5f, 0.0f),
+                                                        {0.4f, 0.8f, 1.0f}, 2.2f * flicker, 12.0f));
             for (const hd::Bolt& b : m_game->bolts())
-                lights.push_back(mge::LocalLight::point(b.position, {0.6f, 0.4f, 1.0f}, 1.5f, 4.0f));
+                lights.push_back(mge::LocalLight::point(
+                    b.position, b.fromPlayer ? glm::vec3(1.0f, 0.6f, 0.2f) : glm::vec3(0.6f, 0.4f, 1.0f),
+                    1.5f, 4.0f));
             m_renderer->setLocalLights(lights);
             m_restFlash = std::max(0.0f, m_restFlash - 0.02f);
 
@@ -915,23 +1308,30 @@ namespace {
                 m_renderer->setCamera(viewProj, eye);
                 m_renderer->submit(batches, *m_instances);
                 m_renderer->draw(m_bonfireMesh, glm::translate(glm::mat4(1.0f), bonfire));
-                if (m_game->echoDrop().active) {
-                    const float bob = 0.5f + 0.12f * std::sin(m_clock * 2.0f);
-                    m_renderer->draw(m_echoMesh, glm::translate(glm::mat4(1.0f), m_game->echoDrop().position +
-                                                                                     glm::vec3(0, bob, 0)));
-                }
                 for (const hd::Bolt& b : m_game->bolts())
-                    m_renderer->draw(m_boltMesh, glm::translate(glm::mat4(1.0f), b.position));
+                    m_renderer->draw(b.fromPlayer ? m_playerBoltMesh : m_boltMesh,
+                                     glm::translate(glm::mat4(1.0f), b.position));
+                for (const hd::Pickup& pk : m_game->pickups()) {
+                    const float bob = 0.15f * std::sin(m_clock * 3.0f + pk.position.x);
+                    m_renderer->draw(
+                        pk.kind == hd::PickupKind::Souls ? m_soulMesh : m_healMesh,
+                        glm::translate(glm::mat4(1.0f), pk.position + glm::vec3(0, 0.3f + bob, 0)));
+                }
                 if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
                 const glm::mat4 inv = glm::inverse(view);
                 const glm::vec3 right(inv[0]), up(inv[1]);
                 m_particles->add(m_fire, eye, right, up);
                 for (const Torch& t : m_torches)
                     if (glm::length(t.flame - me) < 26.0f) m_particles->add(t.fire, eye, right, up);
-                m_particles->add(m_echoWisps, eye, right, up);
+                for (const EnemyView& v : m_enemyViews)
+                    if (v.aura) m_particles->add(v.auraEmitter, eye, right, up);
+                m_particles->add(m_beacon, eye, right, up);
+                m_particles->add(m_embers, eye, right, up);
                 m_particles->add(m_boltTrail, eye, right, up);
                 m_particles->add(m_dust, eye, right, up);
+                m_particles->add(m_ring, eye, right, up);
                 m_particles->add(m_sparks, eye, right, up);
+                m_particles->add(m_glint, eye, right, up);
                 m_particles->flush(*m_renderer);
                 m_renderer->end();
             }
@@ -949,71 +1349,133 @@ namespace {
             if (!titleOnly && m_game) hud(viewProj, screen);
             switch (m_screen) {
             case Screen::Title: titleMenu(); break;
+            case Screen::ClassSelect: classMenu(); break;
             case Screen::Pause: pauseMenu(); break;
             case Screen::Settings: settingsMenu(); break;
             case Screen::Bonfire: bonfireMenu(); break;
+            case Screen::Relic: relicMenu(); break;
             case Screen::Dead: deathMenu(); break;
             case Screen::Victory: victoryMenu(); break;
             case Screen::Game: break;
             }
             m_ui.end();
             m_ui2d->begin(width, height, 1);
-            if (titleOnly) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
+            if (titleOnly || !m_game) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
+            if (m_game && !titleOnly) minimap(screen);
             if (m_fade > 0.0f) m_ui2d->rect({0, 0}, screen, {0, 0, 0, std::min(1.0f, m_fade)});
+            if (m_game && m_bannerTimer > 0.0f && m_screen == Screen::Game) {
+                const float a = std::min(1.0f, m_bannerTimer);
+                centeredText(screen, m_bannerTitle, screen.y * 0.22f, 4.0f, {0.9f, 0.8f, 0.6f, a});
+                if (!m_bannerSubtitle.empty())
+                    centeredText(screen, m_bannerSubtitle, screen.y * 0.22f + 44.0f, 2.0f,
+                                 {0.8f, 0.75f, 0.7f, a});
+            }
             if (m_game && m_game->dead())
                 bigText(screen, "YOU DIED", {0.75f, 0.1f, 0.08f}, m_deathTimer / 1.5f);
             if (m_game && m_game->outcome() == hd::RunOutcome::Victory)
                 bigText(screen, "LIGHT RETURNS", {0.95f, 0.8f, 0.4f}, m_victoryTimer / 1.5f);
-            if (titleOnly || m_screen == Screen::Title) {
-                const std::string title = "HOLLOW DESCENT";
-                const float scale = 7.0f;
-                m_ui2d->text({screen.x * 0.5f - float(title.size()) * 4.0f * scale, screen.y * 0.18f}, title,
-                             {0.85f, 0.75f, 0.55f, 1.0f}, scale);
-            }
+            if (titleOnly || m_screen == Screen::Title || m_screen == Screen::ClassSelect)
+                centeredText(screen, "HOLLOW DESCENT", screen.y * 0.12f, 7.0f, {0.85f, 0.75f, 0.55f, 1.0f});
             mge::drawUi(*m_ui2d, m_ui.drawList());
             m_ui2d->flush(cmd, target);
+        }
+
+        void centeredText(const glm::vec2& screen, const std::string& text, float y, float scale,
+                          const glm::vec4& color) {
+            m_ui2d->text({screen.x * 0.5f - float(text.size()) * 4.0f * scale, y}, text, color, scale);
         }
 
         void bigText(const glm::vec2& screen, const std::string& text, const glm::vec3& color, float alpha) {
             const float a = std::clamp(alpha, 0.0f, 1.0f);
             m_ui2d->rect({0, screen.y * 0.4f}, {screen.x, screen.y * 0.2f}, {0, 0, 0, 0.7f * a});
-            const float scale = 6.0f;
-            m_ui2d->text(
-                {screen.x * 0.5f - float(text.size()) * 4.0f * scale, screen.y * 0.5f - 4.0f * scale}, text,
-                glm::vec4(color, a), scale);
+            centeredText(screen, text, screen.y * 0.5f - 24.0f, 6.0f, glm::vec4(color, a));
+        }
+
+        // Isaac-style map: the rooms you have seen, the boss room always (so you know where to go)
+        void minimap(const glm::vec2& screen) {
+            const hd::Dungeon& d = m_game->dungeon();
+            const float cell = m_bigMap ? 30.0f : 9.0f;
+            const glm::vec2 size(float(d.width()) * cell, float(d.height()) * cell);
+            const glm::vec2 origin =
+                m_bigMap ? (screen - size) * 0.5f : glm::vec2(screen.x - size.x - 16.0f, 16.0f);
+            m_ui2d->rect(origin - glm::vec2(6.0f), size + glm::vec2(12.0f),
+                         {0.0f, 0.0f, 0.0f, m_bigMap ? 0.8f : 0.45f});
+            const hd::Room& boss = d.rooms()[std::size_t(d.bossRoom())];
+            for (int z = 0; z < d.height(); ++z)
+                for (int x = 0; x < d.width(); ++x) {
+                    const glm::ivec2 c{x, z};
+                    const bool inBoss = boss.contains(c);
+                    if (!d.floor(c) || (!m_game->seen(c) && !inBoss)) continue;
+                    glm::vec4 color{0.38f, 0.38f, 0.4f, 0.9f};
+                    if (const int r = d.roomAt(c); r >= 0) {
+                        switch (d.rooms()[std::size_t(r)].type) {
+                        case hd::RoomType::Start: color = {0.85f, 0.5f, 0.2f, 0.9f}; break;
+                        case hd::RoomType::Normal: color = {0.55f, 0.55f, 0.58f, 0.9f}; break;
+                        case hd::RoomType::Treasure: color = {0.9f, 0.75f, 0.2f, 0.9f}; break;
+                        case hd::RoomType::Shrine: color = {0.6f, 0.3f, 0.8f, 0.9f}; break;
+                        case hd::RoomType::Boss:
+                            color = {0.7f, 0.12f, 0.1f, m_game->seen(c) ? 0.95f : 0.5f};
+                            break;
+                        }
+                    }
+                    m_ui2d->rect(origin + glm::vec2(float(x), float(z)) * cell, glm::vec2(cell - 1.0f),
+                                 color);
+                }
+            auto marker = [&](const glm::vec3& p, const glm::vec4& color, float s) {
+                const glm::vec2 m = origin + glm::vec2(p.x, p.z) / hd::kCell * cell;
+                m_ui2d->rect(m - glm::vec2(s * 0.5f), glm::vec2(s), color);
+            };
+            if (!m_game->bossAlive()) marker(d.trapdoor(), {0.4f, 0.9f, 1.0f, 1.0f}, cell * 0.7f);
+            for (const hd::Chest& ch : m_game->chests())
+                if (!ch.opened && m_game->seen(hd::Dungeon::cellAt(ch.position)))
+                    marker(ch.position, {1.0f, 0.9f, 0.4f, 1.0f}, cell * 0.4f);
+            marker(m_game->playerPosition(), {1.0f, 1.0f, 1.0f, 1.0f}, cell * 0.55f);
+            if (m_bigMap)
+                m_ui2d->text(origin + glm::vec2(0.0f, size.y + 12.0f),
+                             "Orange bonfire  Gold treasure  Purple shrine  Red boss  Blue way down",
+                             {0.8f, 0.8f, 0.8f, 1.0f}, 1.5f);
         }
 
         void hud(const glm::mat4& viewProj, const glm::vec2& screen) {
             const hd::Game& g = *m_game;
-            // Enemy bars over their heads (hurt or locked) and the lock-on marker
             for (std::size_t i = 0; i < g.enemies().size(); ++i) {
                 const hd::Enemy& e = g.enemies()[i];
-                if (!e.alive() || e.kind == EnemyKind::Boss) continue;
+                if (!e.alive() || hd::isBoss(e.kind)) continue;
                 const float scale = g.rules.stats(e.kind).scale;
                 const bool locked = int(i) == m_lockedEnemy;
-                if (e.health < e.maxHealth || locked)
+                if (e.health < e.maxHealth || locked || e.elite != hd::Elite::None)
                     if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0),
                                                         screen))
-                        m_ui.healthBar(*p, e.health / e.maxHealth, {64, 6});
-                if (locked)
-                    if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 1.3f * scale, 0),
+                        m_ui.healthBar(*p, e.health / e.maxHealth, {64, 6},
+                                       e.elite != hd::Elite::None ? glm::vec4(0.95f, 0.65f, 0.1f, 1.0f)
+                                                                  : glm::vec4(0.85f, 0.2f, 0.2f, 1.0f));
+                if (e.state == EnemyState::Parried)
+                    if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.9f * scale, 0),
                                                         screen))
-                        m_ui.healthBar(*p, 1.0f, {8, 8}, {1.0f, 1.0f, 1.0f, 0.9f});
+                        m_ui.healthBar(*p, 1.0f, {16, 16}, {1.0f, 0.9f, 0.3f, 0.9f});
             }
-            if (m_lockedEnemy >= 0 && g.enemies()[std::size_t(m_lockedEnemy)].kind == EnemyKind::Boss)
-                if (auto p = mge::ui::worldToScreen(
-                        viewProj, g.enemies()[std::size_t(m_lockedEnemy)].position + glm::vec3(0, 2.2f, 0),
-                        screen))
-                    m_ui.healthBar(*p, 1.0f, {10, 10}, {1.0f, 1.0f, 1.0f, 0.9f});
+            if (m_lockedEnemy >= 0 && std::size_t(m_lockedEnemy) < g.enemies().size()) {
+                const hd::Enemy& e = g.enemies()[std::size_t(m_lockedEnemy)];
+                const float scale = g.rules.stats(e.kind).scale;
+                if (auto p =
+                        mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 1.3f * scale, 0), screen))
+                    m_ui.healthBar(*p, 1.0f, {8, 8}, {1.0f, 1.0f, 1.0f, 0.9f});
+            }
 
-            m_ui.beginPanel("bars", mge::ui::Rect{{16, 16}, {320, 0}});
+            m_ui.beginPanel("bars", mge::ui::Rect{{16, 16}, {340, 0}});
             m_ui.progressBar(g.health() / g.maxHealth(), "HP " + std::to_string(int(std::ceil(g.health()))),
                              {0.75f, 0.15f, 0.12f, 1.0f});
             m_ui.progressBar(g.stamina() / g.maxStamina(), "STAMINA", {0.25f, 0.7f, 0.3f, 1.0f});
-            m_ui.label("Flasks " + std::to_string(g.flasks()) + "/" + std::to_string(g.maxFlasks()) +
-                       "   Depth " + std::to_string(g.depth()));
-            for (const hd::Relic r : g.relics())
-                m_ui.label(std::string("* ") + std::string(hd::relicInfo(r).name));
+            m_ui.label(std::string(g.classDef().name) + "   Depth " + std::to_string(g.depth()) +
+                       "   Flasks " + std::to_string(g.flasks()) + "/" + std::to_string(g.maxFlasks()));
+            std::string weapons = std::string(g.weaponDef().name);
+            if (g.otherWeapon() != hd::WeaponId::Count)
+                weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name);
+            m_ui.label(weapons);
+            for (const hd::Relic r : g.relics()) {
+                const hd::RelicInfo info = hd::relicInfo(r);
+                m_ui.label((info.rarity == hd::Rarity::Cursed ? "! " : "* ") + std::string(info.name));
+            }
             m_ui.endPanel();
 
             m_ui.beginPanel("souls", mge::ui::Anchor::BottomRight, {200, 0});
@@ -1022,16 +1484,12 @@ namespace {
             m_ui.label("Souls " + std::to_string(g.souls()), right);
             m_ui.endPanel();
 
-            // Boss bar
-            if (g.bossIndex() >= 0) {
+            if (g.bossIndex() >= 0 && g.bossFight()) {
                 const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
-                if (boss.alive() && boss.aggressive()) {
-                    m_ui.beginPanel("boss", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column,
-                                    {0, -48});
-                    m_ui.label(std::string(g.rules.stats(EnemyKind::Boss).name));
-                    m_ui.progressBar(boss.health / boss.maxHealth, {}, {0.7f, 0.12f, 0.1f, 1.0f});
-                    m_ui.endPanel();
-                }
+                m_ui.beginPanel("boss", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -48});
+                m_ui.label(std::string(g.rules.stats(boss.kind).name));
+                m_ui.progressBar(boss.health / boss.maxHealth, {}, {0.7f, 0.12f, 0.1f, 1.0f});
+                m_ui.endPanel();
             }
 
             mge::ui::TextOptions center;
@@ -1039,24 +1497,29 @@ namespace {
             if (m_screen == Screen::Game && !g.dead()) {
                 std::string prompt;
                 switch (g.interaction()) {
-                case hd::Game::Interaction::Chest: prompt = "E / A: open the chest"; break;
+                case hd::Game::Interaction::Chest: prompt = "E / A: open"; break;
+                case hd::Game::Interaction::Weapon:
+                    for (const hd::WeaponPickup& w : g.weaponPickups())
+                        if (!w.taken && glm::distance(w.position, g.playerPosition()) < 2.0f)
+                            prompt = "E / A: take the " + std::string(hd::weaponDef(w.weapon).name);
+                    break;
                 case hd::Game::Interaction::Bonfire:
                     prompt = g.restedHere() ? "E / A: the bonfire (level up)" : "E / A: rest at the bonfire";
                     break;
                 case hd::Game::Interaction::Descend:
-                    prompt = g.bossAlive() ? "The way down is sealed" : "E / A: descend deeper";
+                    prompt = "E / A: descend to depth " + std::to_string(g.depth() + 1);
                     break;
                 case hd::Game::Interaction::None: break;
                 }
                 if (!prompt.empty()) {
-                    m_ui.beginPanel("prompt", mge::ui::Anchor::Bottom, {340, 0}, mge::ui::Axis::Column,
+                    m_ui.beginPanel("prompt", mge::ui::Anchor::Bottom, {380, 0}, mge::ui::Axis::Column,
                                     {0, -130});
                     m_ui.label(prompt, center);
                     m_ui.endPanel();
                 }
             }
             if (m_messageTimer > 0.0f) {
-                m_ui.beginPanel("message", mge::ui::Anchor::Top, {520, 0}, mge::ui::Axis::Column, {0, 60});
+                m_ui.beginPanel("message", mge::ui::Anchor::Top, {560, 0}, mge::ui::Axis::Column, {0, 150});
                 m_ui.label(m_message, center);
                 m_ui.endPanel();
             }
@@ -1065,24 +1528,100 @@ namespace {
         void titleMenu() {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.beginPanel("title", mge::ui::Anchor::Center, {380, 0}, mge::ui::Axis::Column, {0, 60});
+            m_ui.beginPanel("title", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 60});
             m_ui.label("A soulslike roguelike", center);
             if (m_progress.runs > 0)
                 m_ui.label("Runs " + std::to_string(m_progress.runs) + "   Deepest " +
                                std::to_string(m_progress.bestDepth) + "   Victories " +
                                std::to_string(m_progress.victories),
                            center);
-            if (m_progress.echo.active())
-                m_ui.label("Your echo waits at depth " + std::to_string(m_progress.echo.depth) + " (" +
-                               std::to_string(m_progress.echo.souls) + " souls)",
-                           center);
-            if (m_ui.button("Descend")) newRun();
+            if (m_ui.button("Descend")) {
+                m_pickAct = false;
+                m_screen = Screen::ClassSelect;
+            }
             if (m_ui.button("Settings")) {
                 m_settingsFromTitle = true;
                 m_screen = Screen::Settings;
             }
             if (m_ui.button("Quit")) requestStop();
             m_ui.endPanel();
+        }
+
+        void classMenu() {
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            m_ui.beginPanel("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column, {0, 50});
+            if (!m_pickAct) {
+                m_ui.label("CHOOSE YOUR CLASS", center);
+                for (int c = 0; c < hd::kClassCount; ++c) {
+                    const auto pc = hd::PlayerClass(c);
+                    const hd::ClassDef& def = hd::classDef(pc);
+                    const bool unlocked = m_progress.classUnlocked(pc);
+                    const std::string label =
+                        unlocked ? std::string(def.name) + "  -  " + std::string(def.description)
+                                 : std::string("Locked  -  ") + hd::Progress::unlockHint(pc);
+                    m_ui.pushId(def.name);
+                    if (m_ui.button(label)) {
+                        if (!unlocked) {
+                            play(m_sndClick, 0.3f);
+                        } else {
+                            m_class = pc;
+                            if (m_progress.actsUnlocked > 1)
+                                m_pickAct = true;
+                            else
+                                newRun(pc, 0);
+                        }
+                    }
+                    m_ui.popId();
+                }
+            } else {
+                m_ui.label("WHERE DO YOU BEGIN?", center);
+                for (int a = 0; a < m_progress.actsUnlocked; ++a) {
+                    const std::string label = std::string("Act ") + romanAct(a) + "  -  " +
+                                              actName(hd::firstDepthOfAct(a)) +
+                                              (a > 0 ? "  (" + std::to_string(2 * a) + " relic picks)" : "");
+                    if (m_ui.button(label)) newRun(m_class, a);
+                }
+            }
+            if (m_ui.button("Back") || m_ui.backPressed()) {
+                if (m_pickAct)
+                    m_pickAct = false;
+                else
+                    m_screen = Screen::Title;
+            }
+            m_ui.endPanel();
+        }
+
+        void relicMenu() {
+            hd::Game& g = *m_game;
+            if (!g.choosingRelic()) {
+                resume();
+                return;
+            }
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            m_ui.beginPanel("relic", mge::ui::Anchor::Center, {640, 0});
+            m_ui.label("CHOOSE A RELIC", center);
+            const std::array<hd::Relic, 3> choice = g.relicChoice();
+            for (int i = 0; i < 3; ++i) {
+                const hd::Relic r = choice[std::size_t(i)];
+                std::string label = "A pile of souls  -  " + std::to_string(80 * g.depth());
+                if (r != hd::Relic::Count) {
+                    const hd::RelicInfo info = hd::relicInfo(r);
+                    label = std::string(info.name) + " (" + rarityName(info.rarity) + ")  -  " +
+                            std::string(info.description);
+                }
+                m_ui.pushId(std::to_string(i));
+                if (m_ui.button(label)) {
+                    g.chooseRelic(i);
+                    for (const hd::Event& e : g.events()) onEvent(e);
+                    g.events().clear();
+                }
+                m_ui.popId();
+            }
+            if (m_ui.button("Leave it")) g.chooseRelic(-1);
+            m_ui.endPanel();
+            if (!g.choosingRelic()) resume();
         }
 
         void pauseMenu() {
@@ -1096,13 +1635,13 @@ namespace {
                 m_screen = Screen::Settings;
             }
             if (m_ui.button("Abandon run")) {
-                // Counts as a death: the souls stay behind as an echo
-                m_progress.echo = {m_game->depth(), m_game->souls()};
                 m_progress.totalKills += m_game->kills();
                 saveProgress();
-                m_game.reset();
                 clearFloor();
+                for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
+                m_playerGear.clear();
                 m_player.destroy(m_registry);
+                m_game.reset();
                 m_screen = Screen::Title;
             }
             if (m_ui.button("Quit")) requestStop();
@@ -1143,12 +1682,7 @@ namespace {
             for (const auto& s : stats) {
                 const std::string label =
                     std::string(s.name) + " " + std::to_string(g.level(s.stat)) + "  (" + s.effect + ")";
-                if (m_ui.button(label)) {
-                    if (g.levelUp(s.stat))
-                        play(m_sndRest, 0.4f);
-                    else
-                        play(m_sndClick, 0.3f);
-                }
+                if (m_ui.button(label)) play(g.levelUp(s.stat) ? m_sndRest : m_sndClick, 0.4f);
             }
             if (m_ui.button("Leave") || m_ui.backPressed()) resume();
             m_ui.endPanel();
@@ -1163,11 +1697,10 @@ namespace {
             m_ui.label("Fell at depth " + std::to_string(m_game->depth()) + "  -  " +
                            std::to_string(m_game->kills()) + " kills",
                        center);
-            if (m_progress.echo.active())
-                m_ui.label("Your echo (" + std::to_string(m_progress.echo.souls) + " souls) waits at depth " +
-                               std::to_string(m_progress.echo.depth),
-                           center);
-            if (m_ui.button("Descend again")) newRun();
+            if (m_ui.button("Descend again")) {
+                m_pickAct = false;
+                m_screen = Screen::ClassSelect;
+            }
             if (m_ui.button("Title")) m_screen = Screen::Title;
             m_ui.endPanel();
         }
@@ -1177,7 +1710,10 @@ namespace {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label("The Hollow Throne is empty. " + std::to_string(m_game->kills()) + " kills", center);
-            if (m_ui.button("A new descent")) newRun();
+            if (m_ui.button("A new descent")) {
+                m_pickAct = false;
+                m_screen = Screen::ClassSelect;
+            }
             if (m_ui.button("Title")) m_screen = Screen::Title;
             m_ui.endPanel();
         }
@@ -1238,17 +1774,22 @@ namespace {
         hd::Progress m_progress;
         std::filesystem::path m_saveFile;
         std::unique_ptr<hd::Game> m_game;
+        hd::PlayerClass m_class = hd::PlayerClass::Knight;
         hd::Input m_pending;
         hd::Kit m_kit;
         mge::Registry m_registry;
         hd::Actor m_player;
-        PlayerClips m_playerClips{};
-        EnemyClips m_enemyClips{};
+        std::vector<hd::Attachment> m_playerGear;
+        hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
+        HeroClips m_heroClips{};
+        GripClips m_gripClips{};
         std::vector<EnemyView> m_enemyViews;
         std::vector<mge::Entity> m_floorEntities;
-        std::vector<mge::Entity> m_chestLids, m_chestCoins;
+        std::vector<mge::Entity> m_chestLids, m_chestCoins, m_spikes, m_gates;
+        std::vector<std::vector<mge::Entity>> m_props;
+        std::vector<WeaponView> m_weaponViews;
+        mge::Entity m_grateOpen{}, m_grateClosed{};
         std::vector<Torch> m_torches;
-        mge::ModelInstance m_lastInstance;
         mge::ThirdPersonCamera m_camera;
         int m_lockedEnemy = -1;
         std::unique_ptr<mge::PostProcess> m_post;
@@ -1259,14 +1800,15 @@ namespace {
         std::unique_ptr<mge::InstanceBuffer> m_instances;
         std::unique_ptr<mge::ShadowMap> m_shadows;
         mge::RenderQueue m_queue;
-        mge::GpuMesh m_bonfireMesh, m_boltMesh, m_echoMesh;
-        mge::ParticleEmitter m_fire, m_sparks, m_echoWisps, m_boltTrail, m_dust;
+        mge::GpuMesh m_bonfireMesh, m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
+        mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
         mge::ui::Context m_ui;
         Screen m_screen = Screen::Title;
-        mge::SampleId m_sndSwing{}, m_sndHit{}, m_sndPlayerHit{}, m_sndBlock{}, m_sndRest{}, m_sndSouls{},
-            m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{}, m_sndDrink{};
-        std::string m_message;
-        float m_messageTimer = 0.0f;
+        mge::SampleId m_sndSwing{}, m_sndHit{}, m_sndPlayerHit{}, m_sndBlock{}, m_sndParry{}, m_sndCrit{},
+            m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{}, m_sndDrink{},
+            m_sndBoom{}, m_sndGate{}, m_sndTell{};
+        std::string m_message, m_bannerTitle, m_bannerSubtitle;
+        float m_messageTimer = 0.0f, m_bannerTimer = 0.0f;
         glm::vec3 m_lastPlayer{0.0f};
         float m_runTime = 0.0f;
         float m_clock = 0.0f;
@@ -1275,12 +1817,15 @@ namespace {
         float m_shake = 0.0f;
         float m_fade = 0.0f;
         float m_restFlash = 0.0f;
+        float m_emberTick = 0.0f;
         float m_sensitivity = 0.15f;
         float m_volume = 1.0f;
         bool m_invertY = false;
         bool m_triggerHeld = false;
         bool m_shadowsOn = true;
         bool m_settingsFromTitle = false;
+        bool m_pickAct = false;
+        bool m_bigMap = false;
         bool m_demo = false;
         bool m_headless = false;
         int m_startDepth = 1;

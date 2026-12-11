@@ -30,6 +30,7 @@ endfunction()
 
 # Rules: headless and deterministic (dungeon generation, combat, AI, the run) – tested without a GPU
 add_library(hd_logic STATIC
+    src/game/Types.h
     src/game/Dungeon.h
     src/game/Dungeon.cpp
     src/game/Rules.h

@@ -1,0 +1,113 @@
+#pragma once
+
+#include <cstdint>
+
+// Shared enums of Hollow Descent's rules
+namespace hd {
+
+    // Nine floors in three acts; every floor ends with a boss (the third one of each act is the act's Warden)
+    inline constexpr int kFloorsPerAct = 3;
+    inline constexpr int kActs = 3;
+    inline constexpr int kFinalDepth = kFloorsPerAct * kActs;
+    inline int actOf(int depth) {
+        return (depth - 1) / kFloorsPerAct; // 0, 1, 2
+    }
+    inline int firstDepthOfAct(int act) {
+        return 1 + act * kFloorsPerAct;
+    }
+
+    enum class EnemyKind : std::uint8_t {
+        Minion,
+        Warrior,
+        Rogue,
+        Mage,
+        // Bosses
+        Brute,   // A huge warrior: heavy swings and a ground slam
+        Hexer,   // A skeleton sorcerer: bolt volleys and summoned minions
+        Stalker, // A rogue that dashes across the room
+        Warden,  // The act's last boss: combos, slams, and a second phase
+        Count
+    };
+    inline constexpr int kEnemyKindCount = int(EnemyKind::Count);
+    inline bool isBoss(EnemyKind k) {
+        return k >= EnemyKind::Brute;
+    }
+
+    // Elite modifiers on ordinary enemies
+    enum class Elite : std::uint8_t {
+        None,
+        Burning,   // Leaves fire behind
+        Armored,   // Takes half damage from the front
+        Swift,     // Faster moves and wind-ups
+        Explosive, // Blows up shortly after dying
+        Count
+    };
+
+    enum class PlayerClass : std::uint8_t {
+        Knight,    // Sword and shield: blocks and parries
+        Barbarian, // Greataxe: big swings, unstoppable heavies, no shield
+        Rogue,     // Daggers: fast, cheap rolls, deadly backstabs, parries without a shield
+        Mage,      // Staff: bolts and novas from range, fragile
+        Count
+    };
+    inline constexpr int kClassCount = int(PlayerClass::Count);
+
+    enum class WeaponId : std::uint8_t {
+        Sword,
+        Axe,
+        Greataxe,
+        Greatsword,
+        Daggers,
+        Staff,
+        Wand,
+        Count // = no weapon
+    };
+    inline constexpr int kWeaponCount = int(WeaponId::Count);
+
+    enum class Grip : std::uint8_t {
+        OneHanded,
+        TwoHanded,
+        Dual,
+        Magic
+    };
+
+    enum class Rarity : std::uint8_t {
+        Common,
+        Rare,
+        Cursed
+    };
+
+    enum class Relic : std::uint8_t {
+        // Common
+        EmberHeart,
+        Whetstone,
+        IronSkin,
+        SwiftBoots,
+        DeepFlask,
+        SoulSiphon,
+        StaminaLeech,
+        FeatherStep,
+        // Rare
+        BloodFang,
+        EmberTrail,
+        ParryBloom,
+        EchoStrike,
+        ThornGuard,
+        AssassinMark,
+        SecondWind,
+        BerserkerBrand,
+        // Cursed
+        GlassSoul,
+        VampirePact,
+        HollowCrown,
+        Count
+    };
+    inline constexpr int kRelicCount = int(Relic::Count);
+
+    enum class Stat : std::uint8_t {
+        Vigor,
+        Endurance,
+        Strength
+    };
+
+} // namespace hd

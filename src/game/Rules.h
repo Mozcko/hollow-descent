@@ -1,18 +1,131 @@
 #pragma once
 
-#include "game/Dungeon.h"
+#include "game/Types.h"
 
 #include <array>
-#include <cstdint>
 #include <string_view>
 
 // Tunable numbers of Hollow Descent. Times in seconds, distances in metres, speeds in m/s.
 namespace hd {
 
+    // One swing (or cast) of a weapon
+    struct AttackDef {
+        float cost = 15.0f;    // Stamina
+        float time = 0.6f;     // Whole animation
+        float hitStart = 0.2f; // Damage window (projectiles leave at hitStart)
+        float hitEnd = 0.35f;
+        float damage = 20.0f;
+        float reach = 2.4f;  // Melee reach; nova radius for magic heavies
+        float cone = 140.0f; // Degrees
+        float lunge = 1.5f;  // Forward speed during the window
+    };
+
+    enum class MagicHeavy : std::uint8_t {
+        None,
+        Nova,  // A ring of fire around the caster
+        Spread // Three bolts in a fan
+    };
+
+    struct WeaponDef {
+        std::string_view name;
+        Grip grip = Grip::OneHanded;
+        std::array<AttackDef, 3> combo; // Light attacks chain through these
+        int comboLength = 3;
+        AttackDef heavy;
+        bool superArmor = false; // Heavies can't be interrupted
+        MagicHeavy magicHeavy = MagicHeavy::None;
+        float boltSpeed = 14.0f; // Magic: light attacks shoot bolts
+    };
+
+    inline const WeaponDef& weaponDef(WeaponId id) {
+        //                 cost  time  start end   dmg   reach cone  lunge
+        static const std::array<WeaponDef, kWeaponCount> kWeapons{{
+            {"Sword",
+             Grip::OneHanded,
+             {{{14, 0.55f, 0.18f, 0.32f, 20, 2.4f, 140, 1.5f},
+               {14, 0.5f, 0.16f, 0.3f, 22, 2.4f, 150, 1.5f},
+               {18, 0.7f, 0.28f, 0.42f, 32, 2.6f, 170, 2.2f}}},
+             3,
+             {30, 1.0f, 0.48f, 0.64f, 46, 2.6f, 120, 2.5f}},
+            {"Axe",
+             Grip::OneHanded,
+             {{{16, 0.6f, 0.22f, 0.36f, 24, 2.3f, 150, 1.4f},
+               {16, 0.6f, 0.22f, 0.36f, 26, 2.3f, 150, 1.4f},
+               {20, 0.75f, 0.3f, 0.46f, 38, 2.5f, 170, 2.0f}}},
+             3,
+             {34, 1.1f, 0.52f, 0.68f, 55, 2.5f, 120, 2.5f}},
+            {"Greataxe",
+             Grip::TwoHanded,
+             {{{22, 0.8f, 0.32f, 0.48f, 34, 2.9f, 200, 1.2f},
+               {22, 0.8f, 0.32f, 0.48f, 36, 2.9f, 200, 1.2f},
+               {26, 1.0f, 0.45f, 0.62f, 52, 3.0f, 300, 1.0f}}},
+             3,
+             {40, 1.3f, 0.65f, 0.82f, 78, 3.1f, 200, 2.0f},
+             true},
+            {"Greatsword",
+             Grip::TwoHanded,
+             {{{20, 0.75f, 0.3f, 0.45f, 30, 3.1f, 160, 1.6f},
+               {20, 0.75f, 0.3f, 0.45f, 32, 3.1f, 120, 2.2f},
+               {24, 0.95f, 0.42f, 0.6f, 46, 3.2f, 300, 1.2f}}},
+             3,
+             {38, 1.2f, 0.6f, 0.78f, 68, 3.4f, 90, 3.0f},
+             true},
+            {"Daggers",
+             Grip::Dual,
+             {{{9, 0.35f, 0.1f, 0.2f, 12, 2.0f, 120, 1.8f},
+               {9, 0.35f, 0.1f, 0.2f, 13, 2.0f, 120, 1.8f},
+               {12, 0.5f, 0.18f, 0.3f, 20, 2.1f, 140, 2.6f}}},
+             3,
+             {22, 0.8f, 0.35f, 0.5f, 30, 2.3f, 70, 3.5f}},
+            {"Staff",
+             Grip::Magic,
+             {{{12, 0.6f, 0.3f, 0.32f, 22, 2.0f, 0, 0.0f}, {}, {}}},
+             1,
+             {35, 1.1f, 0.7f, 0.8f, 45, 4.2f, 360, 0.0f},
+             false,
+             MagicHeavy::Nova,
+             14.0f},
+            {"Wand",
+             Grip::Magic,
+             {{{7, 0.35f, 0.15f, 0.17f, 12, 2.0f, 0, 0.0f}, {}, {}}},
+             1,
+             {25, 0.8f, 0.45f, 0.47f, 16, 2.0f, 0, 0.0f},
+             false,
+             MagicHeavy::Spread,
+             17.0f},
+        }};
+        return kWeapons[std::size_t(id)];
+    }
+
+    struct ClassDef {
+        std::string_view name;
+        std::string_view description;
+        float health = 100.0f;
+        float stamina = 100.0f;
+        float rollCost = 1.0f;  // × the base roll cost
+        float speed = 1.0f;     // × the base run speed
+        float backstab = 2.0f;  // Damage × on backstabs and ripostes
+        bool shield = false;    // Can block (with one-handed weapons)
+        bool parryOnly = false; // The block button is a quick parry with no lasting guard
+        WeaponId weapon = WeaponId::Sword;
+    };
+
+    inline const ClassDef& classDef(PlayerClass c) {
+        static const std::array<ClassDef, kClassCount> kClasses{{
+            {"Knight", "Sword and shield. Blocks and parries.", 100, 100, 1.0f, 1.0f, 2.0f, true, false,
+             WeaponId::Sword},
+            {"Barbarian", "Greataxe. Huge swings, unstoppable heavies. No shield.", 135, 95, 1.15f, 0.95f,
+             2.0f, false, false, WeaponId::Greataxe},
+            {"Rogue", "Daggers. Fast, cheap rolls, deadly backstabs. Parries bare-handed.", 85, 110, 0.6f,
+             1.1f, 3.5f, false, true, WeaponId::Daggers},
+            {"Mage", "Staff. Bolts and fire novas from range. Fragile.", 80, 120, 1.0f, 1.0f, 2.0f, false,
+             false, WeaponId::Staff},
+        }};
+        return kClasses[std::size_t(c)];
+    }
+
     struct PlayerRules {
-        float baseHealth = 100.0f;
         float healthPerVigor = 12.0f;
-        float baseStamina = 100.0f;
         float staminaPerEndurance = 8.0f;
         float damagePerStrength = 0.08f; // +8 % damage per level
         float staminaRegen = 45.0f;      // Per second, after staminaDelay without spending
@@ -22,28 +135,20 @@ namespace hd {
         float blockSpeed = 2.2f;
         float radius = 0.45f;
         float height = 2.2f;
-        // Light attack: cost, duration, hit window, damage
-        float lightCost = 16.0f, lightTime = 0.6f, lightHitStart = 0.2f, lightHitEnd = 0.35f,
-              lightDamage = 22.0f;
-        float heavyCost = 32.0f, heavyTime = 1.05f, heavyHitStart = 0.5f, heavyHitEnd = 0.68f,
-              heavyDamage = 48.0f;
-        float attackReach = 2.4f;
-        float attackConeDegrees = 140.0f;
-        // Roll: cost, duration, invulnerability window, speed
+        float comboBuffer = 0.35f; // A light pressed this close to the end of a swing chains the next one
         float rollCost = 20.0f, rollTime = 0.65f, rollIFrameStart = 0.05f, rollIFrameEnd = 0.45f,
               rollSpeed = 8.5f;
         float hitStunTime = 0.45f;
-        // Blocking with the shield: incoming damage × blockDamage; stamina cost = blocked damage ×
-        // blockStamina. Out of stamina = guard break
         float blockDamage = 0.15f, blockStamina = 1.1f, blockConeDegrees = 150.0f, guardBreakTime = 0.9f;
-        // Estus-like flask
+        float parryWindow = 0.2f; // Seconds after raising the shield (0.25 for the rogue's bare parry)
+        float riposteTime = 0.9f, riposteHit = 0.35f, riposteDamage = 3.0f; // × the heavy attack
         int flasks = 3;
         float flaskHeal = 0.45f; // Of max health
         float flaskTime = 1.1f, flaskHealAt = 0.6f;
         float interactRadius = 2.2f;
     };
 
-    // One kind of enemy. Damage and health grow with the depth (see Rules::scaled*)
+    // One kind of enemy. Health and damage grow with the depth (see Rules::scaled*)
     struct EnemyStats {
         std::string_view name;
         float health = 60.0f;
@@ -51,8 +156,8 @@ namespace hd {
         float damage = 20.0f;
         float attackRange = 2.0f;
         float windup = 0.7f, active = 0.2f, recover = 0.9f; // The player's window is the recovery
-        float stagger = 0.5f;                               // Heavy hits interrupt
-        float poise = 0.0f; // 0 = every heavy staggers; bosses need several hits (accumulated damage)
+        float stagger = 0.5f;
+        float poise = 0.0f; // 0 = heavies always stagger; else accumulated damage breaks it
         float sightRange = 12.0f;
         float radius = 0.45f;
         float scale = 1.0f; // Of the model and the hit radius
@@ -62,30 +167,32 @@ namespace hd {
 
     struct Rules {
         PlayerRules player;
-        std::array<EnemyStats, 5> enemies{{
-            // name, hp, speed, damage, range, windup, active, recover, stagger, poise, sight, radius, scale,
+        std::array<EnemyStats, kEnemyKindCount> enemies{{
+            // name, hp, speed, dmg, range, windup, active, recover, stagger, poise, sight, radius, scale,
             // souls
-            {"Skeleton Minion", 45.0f, 3.2f, 14.0f, 1.9f, 0.55f, 0.2f, 0.8f, 0.5f, 0.0f, 11.0f, 0.45f, 0.95f,
-             30},
-            {"Skeleton Warrior", 110.0f, 2.3f, 30.0f, 2.3f, 0.95f, 0.25f, 1.1f, 0.4f, 40.0f, 11.0f, 0.55f,
-             1.1f, 80},
-            {"Skeleton Rogue", 55.0f, 4.0f, 16.0f, 1.8f, 0.4f, 0.15f, 0.55f, 0.5f, 0.0f, 13.0f, 0.42f, 1.0f,
-             50},
-            {"Skeleton Mage", 40.0f, 2.4f, 22.0f, 9.0f, 1.0f, 0.1f, 1.4f, 0.6f, 0.0f, 14.0f, 0.42f, 1.0f, 60,
-             true},
-            {"The Hollow Warden", 650.0f, 2.6f, 38.0f, 3.2f, 0.9f, 0.3f, 1.0f, 0.7f, 120.0f, 18.0f, 0.9f,
-             1.7f, 600},
+            {"Skeleton Minion", 45, 3.2f, 14, 1.9f, 0.55f, 0.2f, 0.8f, 0.5f, 0, 11, 0.45f, 0.95f, 30},
+            {"Skeleton Warrior", 110, 2.3f, 30, 2.3f, 0.95f, 0.25f, 1.1f, 0.4f, 40, 11, 0.55f, 1.1f, 80},
+            {"Skeleton Rogue", 55, 4.0f, 16, 1.8f, 0.4f, 0.15f, 0.55f, 0.5f, 0, 13, 0.42f, 1.0f, 50},
+            {"Skeleton Mage", 40, 2.4f, 22, 9.0f, 1.0f, 0.1f, 1.4f, 0.6f, 0, 14, 0.42f, 1.0f, 60, true},
+            {"Bone Brute", 420, 2.4f, 34, 2.8f, 1.0f, 0.3f, 1.1f, 0.7f, 90, 18, 0.85f, 1.6f, 300},
+            {"Grave Hexer", 300, 2.6f, 24, 11.0f, 0.9f, 0.1f, 1.0f, 0.7f, 70, 20, 0.75f, 1.5f, 300, true},
+            {"Shade Stalker", 340, 4.2f, 26, 2.2f, 0.5f, 0.2f, 0.7f, 0.6f, 60, 20, 0.7f, 1.45f, 300},
+            {"The Hollow Warden", 650, 2.6f, 38, 3.2f, 0.9f, 0.3f, 1.0f, 0.7f, 120, 20, 0.9f, 1.7f, 600},
         }};
         float boltSpeed = 10.0f;
         float boltRadius = 0.35f;
-        float healthPerDepth = 0.22f; // +22 % enemy health per floor below the first
-        float damagePerDepth = 0.12f;
+        float healthPerDepth = 0.2f; // +20 % enemy health per floor below the first
+        float damagePerDepth = 0.1f;
         float soulsPerDepth = 0.25f;
+        // Traps and hazards
+        float spikePeriod = 3.0f, spikeWarn = 1.6f, spikeUp = 2.1f, spikeDamage = 18.0f,
+              spikeEnemyDamage = 30.0f;
+        float fireDps = 14.0f;
+        float explosionRadius = 3.2f, explosionDamage = 35.0f, explosionFuse = 1.4f;
 
         const EnemyStats& stats(EnemyKind kind) const { return enemies[std::size_t(kind)]; }
         float scaledHealth(EnemyKind kind, int depth) const {
-            const float boss = kind == EnemyKind::Boss ? 1.0f + 0.6f * float(actOf(depth)) : 1.0f;
-            return stats(kind).health * (1.0f + healthPerDepth * float(depth - 1)) * boss;
+            return stats(kind).health * (1.0f + healthPerDepth * float(depth - 1));
         }
         float scaledDamage(EnemyKind kind, int depth) const {
             return stats(kind).damage * (1.0f + damagePerDepth * float(depth - 1));
@@ -97,42 +204,54 @@ namespace hd {
         static int levelCost(int level) { return 120 + 70 * level + 12 * level * level; }
     };
 
-    // Boons found in chests; one of each per run
-    enum class Relic : std::uint8_t {
-        EmberHeart,  // +30 max health
-        Whetstone,   // +20 % damage
-        IronSkin,    // −20 % damage taken
-        SwiftBoots,  // +12 % move speed, rolls cost 25 % less
-        BloodFang,   // Heal 4 on every hit you land
-        SoulSiphon,  // +50 % souls
-        DeepFlask,   // +1 flask
-        FeatherStep, // Longer roll invulnerability
-        Count
-    };
-    inline constexpr int kRelicCount = int(Relic::Count);
+    // The boss at the end of each floor
+    inline EnemyKind bossOfDepth(int depth) {
+        static constexpr EnemyKind kBosses[kFinalDepth] = {
+            EnemyKind::Brute,   EnemyKind::Hexer,   EnemyKind::Warden,  // Act I
+            EnemyKind::Stalker, EnemyKind::Brute,   EnemyKind::Warden,  // Act II
+            EnemyKind::Hexer,   EnemyKind::Stalker, EnemyKind::Warden}; // Act III
+        return kBosses[(depth - 1) % kFinalDepth];
+    }
 
     struct RelicInfo {
         std::string_view name;
         std::string_view description;
+        Rarity rarity = Rarity::Common;
     };
     inline RelicInfo relicInfo(Relic r) {
         switch (r) {
-        case Relic::EmberHeart: return {"Ember Heart", "+30 max health"};
-        case Relic::Whetstone: return {"Whetstone", "+20% damage"};
-        case Relic::IronSkin: return {"Iron Skin", "-20% damage taken"};
-        case Relic::SwiftBoots: return {"Swift Boots", "Faster, cheaper rolls"};
-        case Relic::BloodFang: return {"Blood Fang", "Heal 4 on every hit"};
-        case Relic::SoulSiphon: return {"Soul Siphon", "+50% souls"};
-        case Relic::DeepFlask: return {"Deep Flask", "+1 flask"};
-        case Relic::FeatherStep: return {"Feather Step", "Longer roll i-frames"};
-        default: return {"?", ""};
+        case Relic::EmberHeart: return {"Ember Heart", "+30 max health", Rarity::Common};
+        case Relic::Whetstone: return {"Whetstone", "+15% damage", Rarity::Common};
+        case Relic::IronSkin: return {"Iron Skin", "-15% damage taken", Rarity::Common};
+        case Relic::SwiftBoots: return {"Swift Boots", "Faster, cheaper rolls", Rarity::Common};
+        case Relic::DeepFlask: return {"Deep Flask", "+1 flask", Rarity::Common};
+        case Relic::SoulSiphon: return {"Soul Siphon", "+50% souls", Rarity::Common};
+        case Relic::StaminaLeech: return {"Stamina Leech", "Hits restore stamina", Rarity::Common};
+        case Relic::FeatherStep: return {"Feather Step", "Longer roll invulnerability", Rarity::Common};
+        case Relic::BloodFang: return {"Blood Fang", "Heal 3 on every hit", Rarity::Rare};
+        case Relic::EmberTrail: return {"Ember Trail", "Rolls leave burning embers", Rarity::Rare};
+        case Relic::ParryBloom: return {"Parry Bloom", "Parries heal 15 and refill stamina", Rarity::Rare};
+        case Relic::EchoStrike: return {"Echo Strike", "Combo finishers release a shockwave", Rarity::Rare};
+        case Relic::ThornGuard: return {"Thorn Guard", "Blocked attackers take 60% back", Rarity::Rare};
+        case Relic::AssassinMark: return {"Assassin's Mark", "Critical hits deal +50%", Rarity::Rare};
+        case Relic::SecondWind: return {"Second Wind", "Survive one lethal hit per floor", Rarity::Rare};
+        case Relic::BerserkerBrand:
+            return {"Berserker Brand", "Up to +50% damage at low health", Rarity::Rare};
+        case Relic::GlassSoul: return {"Glass Soul", "Double damage. Any hit kills you", Rarity::Cursed};
+        case Relic::VampirePact: return {"Vampire Pact", "No flasks. Kills heal 10%", Rarity::Cursed};
+        case Relic::HollowCrown:
+            return {"Hollow Crown", "+30% damage and souls. Stronger foes", Rarity::Cursed};
+        default: return {"?", "", Rarity::Common};
         }
     }
 
-    enum class Stat : std::uint8_t {
-        Vigor,
-        Endurance,
-        Strength
+    // Where a relic choice comes from (sets the rarity odds)
+    enum class RelicSource : std::uint8_t {
+        Chest,    // Mostly common
+        Treasure, // The floor's golden chest: mostly rare
+        Boss,     // Rare
+        Shrine,   // Cursed, with a rare
+        StartBoon // Starting in a later act
     };
 
 } // namespace hd
