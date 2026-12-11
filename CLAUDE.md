@@ -1,19 +1,45 @@
 # CLAUDE.md – Hollow Descent
 
-A third-person soulslike roguelike on [miniGameEngine](https://github.com/Mozcko/miniGameEngine) (C++17, SDL3 GPU).
-Read `README.md` first.
+A third-person **soulslike roguelike** on [miniGameEngine](https://github.com/Mozcko/miniGameEngine) (C++17, SDL3 GPU),
+by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, known issues, next steps).
 
-- Rules (headless, deterministic, tested): `src/game/` (`Dungeon`, `Game`, `Rules`, `Progress`). View: `src/app/`.
-- Build: `cmake --preset dev && cmake --build --preset dev`; tests: `ctest --preset dev`. Warning-free (`-Wall -Wextra -Wshadow`).
-- Code, comments and docs in English; format with `.clang-format`.
+## Build, run, debug
+- `cmake --preset dev && cmake --build --preset dev && ./build/hollow_descent`; tests: `ctest --preset dev`
+  (doctest rules tests in `tests/` + a 120-frame offscreen smoke test). Must stay **warning-free**
+  (`-Wall -Wextra -Wshadow`; `ci` preset adds `-Werror`). Format with `.clang-format`.
+- The engine comes from FetchContent `v1.2.0`, or a local checkout:
+  `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v1.2.0` tag or newer).
+  Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.
+- Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
+- Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
+  quit), `HD_SHOWCASE=1` (every enemy lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
+  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..10`. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+  Look at captures yourself before claiming a visual fix works.
+
+## Layout
+- `src/game/` – the rules, headless and deterministic at 60 Hz (no GPU, fully tested): `Types.h` (enums),
+  `Rules.h` (all numbers: weapons, classes, enemies, relics), `Dungeon` (Isaac-style floor generation, collision,
+  navmesh), `Game` (player, combat, AI, bosses, relics, traps, items, forge), `Progress` (meta save: unlocks only).
+- `src/app/` – the view: `Main.cpp` (app, rendering, HUD, menus, effects), `Kit` (model loading), `Actor`
+  (animated character: body + outfit layers + attachments, crossfades), `AnimLibrary` (shared clips retargeted
+  by joint name, relative to the rest pose).
+- `assets/` – what the game loads: `kaykit/` (being phased out), `placeholder/` (Quaternius, temporary, made by
+  `tools/placeholders/prepare.py`), `anim/` (Universal Animation Library clips, kept), `game/` (our own models).
+- `assets-src/` – sources (Quaternius packs, KayKit zips, our Blender work in `custom/`). `tools/` – Blender
+  scripts (`blender/`), placeholder prep, `check_rig.py`.
+
+## Rules of the project
 - Roguelike, not roguelite: only options carry between runs (classes, starting acts), never power.
+- Rules stay in `src/game/` and are tested; the view never decides gameplay. New rules → new tests.
+- Code, comments, logs and docs in English. Conventional commits; commit only what the change touches.
 
 ## Art
-
-- **Follow `docs/ART_DIRECTION.md` for every asset**: low poly, flat shading, the 64-colour palette
-  (`tools/blender/palette.py`), realistic proportions, the 4 m grid, front = −Y in Blender, pivots on the ground.
-- **Models are made from scratch** (third-party packs are reference only): scripts in `assets-src/custom/*.py` built
-  with `tools/blender/hd_build.py`, or `.blend` work files from Blender MCP sessions. Export to `assets/game/`.
-- Humanoids are modelled in A-pose and skinned to the Quaternius universal rig (CC0) so the Universal Animation
-  Library works on all of them – never build a new skeleton.
-- KayKit assets are being phased out (characters first); don't add new KayKit content.
+- **Follow `docs/ART_DIRECTION.md`**: low poly, flat shading, the 64-colour palette (`tools/blender/palette.py`),
+  realistic proportions, the 4 m grid, front = −Y in Blender, pivots on the ground.
+- **Models are made from scratch** (packs are reference only) – Blender via MCP or scripts in `assets-src/custom/`.
+- Humanoids are skinned to the Quaternius universal rig (import `assets/placeholder/body_elf_male.gltf` with
+  "Bone Dir: Blender (best for re-importing)"; never edit, rename or re-orient bones). Check with
+  `python3 tools/check_rig.py <file>`.
+- The game picks our models automatically: `assets/game/characters/chr_<class>.glb`,
+  `assets/game/weapons/wpn_<weapon>.glb` (`wpn_sword`, `wpn_greataxe`, … and `wpn_shield`) replace placeholders.
+- KayKit is being phased out (characters first); don't add new KayKit or placeholder content.
