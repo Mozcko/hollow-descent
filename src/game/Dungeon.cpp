@@ -232,7 +232,7 @@ namespace hd {
         mge::Pcg32 rng(mge::hash2i(int(seed), m_depth, 0xdec0u), 11);
         for (int z = 0; z < m_height; ++z)
             for (int x = 0; x < m_width; ++x) {
-                if (!floor({x, z}) || trapAt({x, z})) continue;
+                if (!floor({x, z}) || trapAt({x, z}) || glm::ivec2(x, z) == trapdoorCell()) continue;
                 const PieceKind kind = rng.nextFloat01() < 0.2f ? PieceKind::FloorAlt : PieceKind::Floor;
                 m_pieces.push_back({kind, cellCenter({x, z}), float(rng.nextBounded(4)) * kPi * 0.5f});
             }

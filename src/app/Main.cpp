@@ -24,6 +24,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -631,9 +632,17 @@ namespace {
             m_camera.clearLockOn();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_player.destroy(m_registry);
-            spawnHumanoid(m_player, bodyModel(m_look.race, m_look.female),
-                          outfitParts(playerClass, m_look.female),
-                          m_look.race == Race::Human ? (m_look.female ? "hair_long" : "hair_buzzed") : "");
+            // Our own class model (assets/game/characters/chr_<class>.glb) if there is one, else the
+            // placeholder race body and outfit
+            std::string own = "chr_" + std::string(hd::classDef(playerClass).name);
+            std::transform(own.begin(), own.end(), own.begin(),
+                           [](unsigned char c) { return char(std::tolower(c)); });
+            if (m_kit.hasPlaceholder(own) && !m_kit.placeholder(own).skins.empty())
+                spawnHumanoid(m_player, own, {});
+            else
+                spawnHumanoid(
+                    m_player, bodyModel(m_look.race, m_look.female), outfitParts(playerClass, m_look.female),
+                    m_look.race == Race::Human ? (m_look.female ? "hair_long" : "hair_buzzed") : "");
             const hd::Actor& p = m_player;
             m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
                            p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
@@ -658,7 +667,16 @@ namespace {
         }
 
         // KayKit gear is sized for KayKit's big hands: smaller on the universal rig
-        static bool isKayKit(hd::WeaponId w) { return w != hd::WeaponId::Sword && w != hd::WeaponId::Axe; }
+        bool isKayKit(hd::WeaponId w) const {
+            return !m_kit.hasPlaceholder(ownWeapon(w)) && w != hd::WeaponId::Sword && w != hd::WeaponId::Axe;
+        }
+        // Our own weapon models: assets/game/weapons/wpn_<name>.glb (e.g. wpn_sword, wpn_greataxe)
+        static std::string ownWeapon(hd::WeaponId w) {
+            std::string name = "wpn_" + std::string(hd::weaponDef(w).name);
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c) { return char(std::tolower(c)); });
+            return name;
+        }
         static mge::Transform scaled(mge::Transform t, bool kaykit) {
             if (kaykit) t.scale = glm::vec3(0.75f);
             return t;
@@ -666,6 +684,7 @@ namespace {
 
         // The model of a weapon: a Quaternius placeholder where there is one, else the KayKit gear
         const mge::GpuModel& weaponModel(hd::WeaponId w) const {
+            if (m_kit.hasPlaceholder(ownWeapon(w))) return m_kit.placeholder(ownWeapon(w));
             if (w == hd::WeaponId::Sword) return m_kit.placeholder("wpn_sword_bronze");
             if (w == hd::WeaponId::Axe) return m_kit.placeholder("wpn_axe_bronze");
             return m_kit.gear(w);
@@ -718,7 +737,10 @@ namespace {
                 m_playerGear.push_back(m_player.attach(m_registry, weaponModel(m_gearWeapon), "hand_l",
                                                        scaled(leftGrip(), kaykit)));
             else if (m_game->canBlock())
-                m_playerGear.push_back(m_player.attach(m_registry, m_kit.placeholder("wpn_shield_wooden"),
+                m_playerGear.push_back(m_player.attach(m_registry,
+                                                       m_kit.placeholder(m_kit.hasPlaceholder("wpn_shield")
+                                                                             ? "wpn_shield"
+                                                                             : "wpn_shield_wooden"),
                                                        "hand_l", shieldGrip()));
             // Clips for this grip (Universal Animation Library)
             const hd::Actor& p = m_player;

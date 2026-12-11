@@ -36,6 +36,19 @@ namespace hd {
             m_placeholders[name] = mge::uploadModel(device, *model);
         }
         MGE_LOG_INFO("Kit", m_placeholders.size(), " placeholder models");
+        // Our own models (assets/game/...) override placeholders of the same name
+        for (const char* folder : {"game/characters", "game/weapons", "game/props"}) {
+            for (const auto& entry : std::filesystem::directory_iterator(mge::assetPath(folder), error)) {
+                if (entry.path().extension() != ".glb" && entry.path().extension() != ".gltf") continue;
+                const std::optional<mge::GltfModel> model = mge::loadGltfFile(entry.path());
+                if (!model) {
+                    MGE_LOG_WARN("Kit", "Could not load ", entry.path().string());
+                    continue;
+                }
+                m_placeholders[entry.path().stem().string()] = mge::uploadModel(device, *model);
+                MGE_LOG_INFO("Kit", "Own model: ", entry.path().stem().string());
+            }
+        }
         const char* heroes[] = {"Knight", "Barbarian", "Rogue_Hooded", "Mage"};
         for (std::size_t i = 0; i < m_heroes.size(); ++i)
             ok &= loadModel(device, std::string("characters/") + heroes[i] + ".glb", m_heroes[i]);
