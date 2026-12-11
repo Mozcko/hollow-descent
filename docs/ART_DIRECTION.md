@@ -8,6 +8,10 @@ Third-party packs are **reference only** (shapes, ideas, proportions) – with o
 humanoid rig and its Universal Animation Library (CC0), which our own character meshes are skinned to, so every
 humanoid shares one skeleton and hundreds of clips. KayKit is being phased out.
 
+**Placeholders.** While our models are made, Quaternius bodies, outfits, monsters and props stand in
+(`assets/placeholder/`, prepared by `tools/placeholders/prepare.py`). They are on the same rig, so replacing one is a
+data change, not a code change. Don't build new content on them.
+
 ## Look
 
 - **Low poly, faceted.** Flat shading (one normal per face). No normal maps, no roughness/metal maps, no baked AO.

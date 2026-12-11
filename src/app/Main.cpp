@@ -9,8 +9,11 @@
 // Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, B roll, X flask, A interact,
 // Y swap, R3 lock-on, Back map, Start pause.
 // Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits;
-// HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon.
+// HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon;
+// HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up every enemy in the boss
+// room.
 #include "app/Actor.h"
+#include "app/AnimLibrary.h"
 #include "app/Kit.h"
 #include "game/Game.h"
 #include "game/Progress.h"
@@ -56,6 +59,7 @@ namespace {
         float runTime = 0.0f;
         float idleOffset = 0.0f;
         int glintedAttack = -1;
+        bool zombie = false;
         bool aura = false;
         mge::ParticleEmitter auraEmitter;
     };
@@ -96,30 +100,136 @@ namespace {
         }
         return "";
     }
-    const std::vector<std::string_view>& heroWeaponNodes() {
-        // Every weapon baked into the Adventurers models: the game attaches its own
-        static const std::vector<std::string_view> nodes{"1H_Sword_Offhand",
-                                                         "Badge_Shield",
-                                                         "Rectangle_Shield",
-                                                         "Round_Shield",
-                                                         "Spike_Shield",
-                                                         "1H_Sword",
-                                                         "2H_Sword",
-                                                         "1H_Axe_Offhand",
-                                                         "Barbarian_Round_Shield",
-                                                         "1H_Axe",
-                                                         "2H_Axe",
-                                                         "Mug",
-                                                         "Knife_Offhand",
-                                                         "1H_Crossbow",
-                                                         "2H_Crossbow",
-                                                         "Knife",
-                                                         "Throwable",
-                                                         "Spellbook",
-                                                         "Spellbook_open",
-                                                         "1H_Wand",
-                                                         "2H_Staff"};
-        return nodes;
+    // --- Placeholder characters (Quaternius, temporary: our own models replace them) ---
+
+    enum class Race : std::uint8_t {
+        Human,
+        Elf,
+        Orc,
+        Count
+    };
+    const char* raceName(Race r) {
+        static const char* names[] = {"Human", "Elf", "Orc"};
+        return names[std::size_t(r)];
+    }
+    struct Appearance {
+        Race race = Race::Human;
+        bool female = false;
+    };
+    std::string bodyModel(Race race, bool female) {
+        static const char* names[] = {"human", "elf", "orc"};
+        return std::string("body_") + names[std::size_t(race)] + (female ? "_female" : "_male");
+    }
+    // Outfit pieces per class (placeholder names, see tools/placeholders/prepare.py)
+    std::vector<std::string> outfitParts(hd::PlayerClass c, bool female) {
+        const std::string sex = female ? "outfit_female_" : "outfit_male_";
+        auto ranger = [&](bool hood) {
+            std::vector<std::string> parts{"ranger_body",
+                                           "ranger_legs",
+                                           "ranger_arms",
+                                           "ranger_arms_bracer",
+                                           female ? "ranger_feet" : "ranger_feet_boots",
+                                           "ranger_feet_kneepads",
+                                           female ? "ranger_acc_pauldrons" : "ranger_acc_pauldron",
+                                           "ranger_body_belts"};
+            if (hood) parts.push_back("ranger_head_hood");
+            return parts;
+        };
+        std::vector<std::string> parts;
+        switch (c) {
+        case hd::PlayerClass::Knight: parts = ranger(false); break;
+        case hd::PlayerClass::Rogue: parts = ranger(true); break;
+        case hd::PlayerClass::Mage:
+            parts = {"peasant_body", "peasant_legs", "peasant_arms", "peasant_feet"};
+            break;
+        case hd::PlayerClass::Barbarian:
+            parts = {"peasant_legs", "peasant_feet"};
+            if (female) parts.push_back("peasant_body");
+            break;
+        default: break;
+        }
+        for (std::string& part : parts) part = sex + part;
+        return parts;
+    }
+    // Grips on the universal rig's hands (T-pose: the hand's X is up, Y along the arm, Z forward). Weapons
+    // point along their +Y with the grip at the origin
+    mge::Transform rightGrip() {
+        mge::Transform t;
+        t.position = {-0.03f, 0.08f, 0.0f};
+        t.rotation = glm::angleAxis(kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
+        return t;
+    }
+    mge::Transform leftGrip() {
+        mge::Transform t;
+        t.position = {0.03f, 0.08f, 0.0f};
+        t.rotation = glm::angleAxis(kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
+        return t;
+    }
+    mge::Transform shieldGrip() {
+        // The shield's face (+Z) on the back of the hand, its top (+Y) along the thumb
+        mge::Transform t;
+        t.position = {-0.07f, 0.03f, 0.0f};
+        t.rotation = glm::quat_cast(glm::mat3(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f),
+                                              glm::vec3(-1.0f, 0.0f, 0.0f)));
+        return t;
+    }
+
+    // How an enemy looks (placeholder bodies, outfit pieces and weapons)
+    struct EnemyLook {
+        std::string body;
+        std::vector<std::string> parts;
+        std::string right, left; // Weapon placeholders ("" = none; "kaykit:<weapon>" = a KayKit gear model)
+        bool shield = false;     // The left model is a shield
+        bool zombie = false;     // Shambles (zombie clips)
+    };
+    EnemyLook lookFor(EnemyKind kind, std::size_t variant) {
+        const bool alt = variant % 2 == 1;
+        const std::vector<std::string> peasantM{"outfit_male_peasant_body", "outfit_male_peasant_legs",
+                                                "outfit_male_peasant_arms", "outfit_male_peasant_feet"};
+        const std::vector<std::string> peasantF{"outfit_female_peasant_body", "outfit_female_peasant_legs",
+                                                "outfit_female_peasant_arms", "outfit_female_peasant_feet"};
+        switch (kind) {
+        case EnemyKind::Minion:
+            if (alt) return {"body_human_male", peasantM, "", "", false, true}; // A hollow: shambles, claws
+            return {"beast_puglin", {}, "wpn_sword_bronze", "", false, false};
+        case EnemyKind::Warrior:
+            return {alt ? "body_orc_female" : "body_orc_male",
+                    {alt ? "outfit_female_peasant_legs" : "outfit_male_peasant_legs"},
+                    "wpn_axe_bronze",
+                    "wpn_shield_wooden",
+                    true,
+                    false};
+        case EnemyKind::Rogue:
+            if (alt)
+                return {"body_elf_male", outfitParts(hd::PlayerClass::Rogue, false),
+                        "kaykit:dagger", "kaykit:dagger",
+                        false,           false};
+            return {"beast_imp", {}, "", "", false, false};
+        case EnemyKind::Mage:
+            return {alt ? "body_elf_male" : "body_elf_female",
+                    alt ? peasantM : peasantF,
+                    "kaykit:staff",
+                    "",
+                    false,
+                    false};
+        case EnemyKind::Brute:
+            return {"body_orc_male",
+                    {"outfit_male_peasant_legs", "outfit_male_peasant_feet"},
+                    "kaykit:greataxe",
+                    "",
+                    false,
+                    false};
+        case EnemyKind::Hexer: return {"body_elf_male", peasantM, "kaykit:staff", "", false, false};
+        case EnemyKind::Stalker: return {"beast_imp", {}, "", "", false, false};
+        case EnemyKind::Warden:
+            return {"body_orc_male",
+                    outfitParts(hd::PlayerClass::Knight, false),
+                    "wpn_sword_bronze",
+                    "wpn_shield_wooden",
+                    true,
+                    false};
+        default: return {"body_human_male", peasantM, "", "", false, false};
+        }
     }
 
     class HollowDescentApp : public mge::Application {
@@ -143,9 +253,14 @@ namespace {
             if (const char* frame = std::getenv("HD_CAPTURE_FRAME")) m_captureFrame = std::atoi(frame);
             if (const char* depth = std::getenv("HD_DEPTH"))
                 m_startDepth = std::clamp(std::atoi(depth), 1, hd::kFinalDepth);
+            if (const char* race = std::getenv("HD_RACE"))
+                m_look.race = Race(std::clamp(std::atoi(race), 0, 2));
+            m_look.female = std::getenv("HD_FEMALE") != nullptr;
             if (const char* cls = std::getenv("HD_CLASS"))
                 m_class = hd::PlayerClass(std::clamp(std::atoi(cls), 0, hd::kClassCount - 1));
-            m_headless = m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
+            m_showcase = std::getenv("HD_SHOWCASE") != nullptr;
+            m_headless =
+                m_showcase || m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
 
             m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
             if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
@@ -184,6 +299,7 @@ namespace {
             m_shadows = std::make_unique<mge::ShadowMap>(device, shadows);
             if (!m_shadows->valid()) m_shadows.reset();
 
+            if (!m_anims.load()) return false;
             if (!m_kit.load(device)) {
                 MGE_LOG_ERROR("HollowDescent", "KayKit models missing: run scripts/fetch-kaykit.sh");
                 return false;
@@ -226,6 +342,10 @@ namespace {
 
         void onFixedUpdate(float) override {
             if (!m_game) return;
+            if (m_showcase) {
+                if (!m_showcaseReady) setupShowcase();
+                return; // Nothing moves: the models play their idle clips
+            }
             if (m_screen == Screen::Game && m_game->choosingRelic()) openRelicChoice();
             if (m_screen != Screen::Game) return;
             hd::Input input = m_demo ? demoInput() : m_pending;
@@ -293,7 +413,7 @@ namespace {
                 if (m_platform->wasActionPressed("Map")) m_bigMap = !m_bigMap;
             }
             if (!m_game) return;
-            updateLockOn();
+            if (!m_showcase) updateLockOn();
 
             mge::ThirdPersonCameraInput look;
             if (m_screen == Screen::Game) {
@@ -498,7 +618,8 @@ namespace {
         void newRun(hd::PlayerClass playerClass, int startAct) {
             m_class = playerClass;
             std::uint32_t seed = m_progress.nextRunSeed();
-            if (const char* forced = std::getenv("HD_SEED")) seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
+            if (const char* forced = std::getenv("HD_SEED"))
+                seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
             ++m_progress.runs;
             saveProgress();
             m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct});
@@ -510,21 +631,73 @@ namespace {
             m_camera.clearLockOn();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_player.destroy(m_registry);
-            m_player.spawn(m_registry, m_kit.hero(playerClass), heroWeaponNodes());
+            spawnHumanoid(m_player, bodyModel(m_look.race, m_look.female),
+                          outfitParts(playerClass, m_look.female),
+                          m_look.race == Race::Human ? (m_look.female ? "hair_long" : "hair_buzzed") : "");
             const hd::Actor& p = m_player;
-            m_heroClips = {p.clip("Running_A"),
-                           p.clip("Walking_Backwards"),
-                           p.clip("Running_Strafe_Left"),
-                           p.clip("Running_Strafe_Right"),
-                           p.clip("Dodge_Forward"),
-                           p.clip("Hit_A"),
-                           p.clip("Block_Hit"),
-                           p.clip("Use_Item"),
-                           p.clip("Death_A")};
+            m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
+                           p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
+                           p.clip("Idle_Shield_Break"), p.clip("Consume"),   p.clip("Death01")};
             m_gearWeapon = hd::WeaponId::Count;
             buildFloor();
             m_screen = Screen::Game;
             m_platform->setCursorLocked(!m_headless);
+        }
+
+        // A body on the universal rig, its outfit pieces and hair as layers, the shared animations
+        void spawnHumanoid(hd::Actor& actor, const std::string& body, const std::vector<std::string>& parts,
+                           const std::string& hair = "") {
+            const mge::GpuModel& model = m_kit.placeholder(body);
+            const std::vector<mge::AnimationClip>* clips =
+                model.skins.empty() ? nullptr : &m_anims.clipsFor(model.skins[0].skeleton);
+            actor.spawn(m_registry, model, clips);
+            for (const std::string& part : parts)
+                if (m_kit.hasPlaceholder(part)) actor.addLayer(m_registry, m_kit.placeholder(part));
+            if (!hair.empty() && m_kit.hasPlaceholder(hair))
+                actor.addLayer(m_registry, m_kit.placeholder(hair));
+        }
+
+        // KayKit gear is sized for KayKit's big hands: smaller on the universal rig
+        static bool isKayKit(hd::WeaponId w) { return w != hd::WeaponId::Sword && w != hd::WeaponId::Axe; }
+        static mge::Transform scaled(mge::Transform t, bool kaykit) {
+            if (kaykit) t.scale = glm::vec3(0.75f);
+            return t;
+        }
+
+        // The model of a weapon: a Quaternius placeholder where there is one, else the KayKit gear
+        const mge::GpuModel& weaponModel(hd::WeaponId w) const {
+            if (w == hd::WeaponId::Sword) return m_kit.placeholder("wpn_sword_bronze");
+            if (w == hd::WeaponId::Axe) return m_kit.placeholder("wpn_axe_bronze");
+            return m_kit.gear(w);
+        }
+        const mge::GpuModel& weaponByName(const std::string& name) const {
+            static const std::pair<const char*, hd::WeaponId> kaykit[] = {
+                {"kaykit:dagger", hd::WeaponId::Daggers},
+                {"kaykit:staff", hd::WeaponId::Staff},
+                {"kaykit:greataxe", hd::WeaponId::Greataxe}};
+            for (const auto& [n, w] : kaykit)
+                if (name == n) return m_kit.gear(w);
+            return m_kit.placeholder(name);
+        }
+
+        // HD_SHOWCASE: every enemy kind twice (both looks) in a row in the boss room, facing the player
+        void setupShowcase() {
+            m_showcaseReady = true;
+            const glm::vec3 centre = m_game->dungeon().trapdoor();
+            m_game->setPlayer(centre + glm::vec3(0.0f, 0.0f, -3.2f), 0.0f);
+            m_game->clearEnemies();
+            for (int i = 0; i < hd::kEnemyKindCount; ++i)
+                for (int copy = 0; copy < 2; ++copy) {
+                    const int n = i * 2 + copy;
+                    const float x = (float(n % 8) - 3.5f) * 1.7f;
+                    const float z = n < 8 ? 1.0f : 4.5f;
+                    m_game->addEnemy(EnemyKind(i), centre + glm::vec3(x, 0.0f, z), kPi);
+                }
+            for (EnemyView& v : m_enemyViews) v.actor.destroy(m_registry);
+            m_enemyViews.clear();
+            for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
+            m_camera.snap(m_game->playerPosition());
+            m_camera.setLockOnTarget(centre + glm::vec3(0.0f, 1.2f, 2.5f));
         }
 
         void saveProgress() {
@@ -537,73 +710,41 @@ namespace {
             m_gearWeapon = m_game->weapon();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_playerGear.clear();
-            mge::Transform right;
-            right.position = {0.0f, 0.033f, 0.0f};
-            right.rotation = glm::angleAxis(kPi, glm::vec3(0.0f, 1.0f, 0.0f));
-            m_playerGear.push_back(
-                m_player.attach(m_registry, m_kit.gear(m_gearWeapon), "handslot.r", right));
+            const bool kaykit = isKayKit(m_gearWeapon);
+            m_playerGear.push_back(m_player.attach(m_registry, weaponModel(m_gearWeapon), "hand_r",
+                                                   scaled(rightGrip(), kaykit)));
             const hd::WeaponDef& w = hd::weaponDef(m_gearWeapon);
-            if (w.grip == hd::Grip::Dual) {
-                mge::Transform left;
-                left.rotation = right.rotation;
-                m_playerGear.push_back(
-                    m_player.attach(m_registry, m_kit.gear(m_gearWeapon), "handslot.l", left));
-            } else if (m_game->canBlock()) {
-                mge::Transform shield;
-                shield.position = {0.0f, 0.017f, 0.156f};
-                m_playerGear.push_back(m_player.attach(m_registry, m_kit.shield(), "handslot.l", shield));
-            }
-            // Clips for this grip
+            if (w.grip == hd::Grip::Dual)
+                m_playerGear.push_back(m_player.attach(m_registry, weaponModel(m_gearWeapon), "hand_l",
+                                                       scaled(leftGrip(), kaykit)));
+            else if (m_game->canBlock())
+                m_playerGear.push_back(m_player.attach(m_registry, m_kit.placeholder("wpn_shield_wooden"),
+                                                       "hand_l", shieldGrip()));
+            // Clips for this grip (Universal Animation Library)
             const hd::Actor& p = m_player;
-            auto clipOr = [&](const char* name, const char* fallback) {
+            const int idle = p.clip("Idle_Loop");
+            auto clipOr = [&](const char* name) {
                 const int c = p.clip(name);
-                return c >= 0 ? c : p.clip(fallback);
+                return c >= 0 ? c : idle;
             };
             GripClips g;
-            g.idle = p.clip("Idle");
-            g.block = p.clip("Blocking");
-            switch (w.grip) {
-            case hd::Grip::OneHanded:
-                g.combo[0] = p.clip("1H_Melee_Attack_Slice_Diagonal");
-                g.combo[1] = p.clip("1H_Melee_Attack_Slice_Horizontal");
-                g.combo[2] = p.clip("1H_Melee_Attack_Stab");
-                g.heavy = p.clip("1H_Melee_Attack_Chop");
-                g.riposte = p.clip("1H_Melee_Attack_Stab");
-                break;
-            case hd::Grip::TwoHanded:
-                g.idle = clipOr("2H_Melee_Idle", "Idle");
-                g.block = g.idle;
-                g.riposte = p.clip("2H_Melee_Attack_Stab");
-                if (m_gearWeapon == hd::WeaponId::Spear || m_gearWeapon == hd::WeaponId::Halberd) {
-                    // Polearms thrust
-                    g.combo[0] = p.clip("2H_Melee_Attack_Stab");
-                    g.combo[1] = p.clip(m_gearWeapon == hd::WeaponId::Halberd ? "2H_Melee_Attack_Slice"
-                                                                              : "2H_Melee_Attack_Stab");
-                    g.combo[2] = p.clip("2H_Melee_Attack_Stab");
-                    g.heavy = p.clip(m_gearWeapon == hd::WeaponId::Halberd ? "2H_Melee_Attack_Spin"
-                                                                           : "2H_Melee_Attack_Stab");
-                    break;
-                }
-                g.combo[0] = p.clip("2H_Melee_Attack_Slice");
-                g.combo[1] = p.clip(m_gearWeapon == hd::WeaponId::Greatsword ? "2H_Melee_Attack_Stab"
-                                                                             : "2H_Melee_Attack_Chop");
-                g.combo[2] = p.clip("2H_Melee_Attack_Spin");
-                g.heavy = p.clip(m_gearWeapon == hd::WeaponId::Greatsword ? "2H_Melee_Attack_Stab"
-                                                                          : "2H_Melee_Attack_Chop");
-                break;
-            case hd::Grip::Dual:
-                g.combo[0] = p.clip("Dualwield_Melee_Attack_Slice");
-                g.combo[1] = p.clip("Dualwield_Melee_Attack_Chop");
-                g.combo[2] = p.clip("Dualwield_Melee_Attack_Stab");
-                g.heavy = p.clip("Dualwield_Melee_Attack_Stab");
-                g.riposte = g.heavy;
-                break;
-            case hd::Grip::Magic:
-                g.combo[0] = g.combo[1] = g.combo[2] = p.clip("Spellcast_Shoot");
-                g.heavy = w.magicHeavy == hd::MagicHeavy::Nova ? p.clip("Spellcast_Long")
-                                                               : p.clip("Spellcast_Raise");
-                g.riposte = p.clip("1H_Melee_Attack_Stab");
-                break;
+            g.idle = clipOr("Sword_Idle");
+            g.block = m_game->canBlock() ? clipOr("Idle_Shield_Loop") : clipOr("Sword_Block");
+            g.combo[0] = clipOr("Sword_Regular_A");
+            g.combo[1] = clipOr("Sword_Regular_B");
+            g.combo[2] = clipOr("Sword_Regular_C");
+            g.heavy = clipOr("Sword_Heavy_Combo");
+            g.riposte = clipOr("Sword_Dash");
+            if (w.grip == hd::Grip::Dual) {
+                g.combo[0] = clipOr("Melee_Hook");
+                g.combo[1] = clipOr("Sword_Regular_B");
+                g.combo[2] = clipOr("Sword_Regular_C");
+                g.heavy = clipOr("Sword_Regular_Combo");
+            } else if (w.grip == hd::Grip::Magic) {
+                g.idle = clipOr("Spell_Simple_Idle_Loop");
+                g.combo[0] = g.combo[1] = g.combo[2] = clipOr("Spell_Simple_Shoot");
+                g.heavy = clipOr(w.magicHeavy == hd::MagicHeavy::Nova ? "Spell_Simple_Enter"
+                                                                      : "Spell_Simple_Shoot");
             }
             m_gripClips = g;
         }
@@ -614,7 +755,8 @@ namespace {
             m_floorEntities.clear();
             for (EnemyView& v : m_enemyViews) v.actor.destroy(m_registry);
             m_enemyViews.clear();
-            m_chestLids.clear();
+            for (hd::Actor& a : m_chestActors) a.destroy(m_registry);
+            m_chestActors.clear();
             m_chestCoins.clear();
             m_torches.clear();
             m_props.clear();
@@ -655,7 +797,9 @@ namespace {
             const int act = hd::actOf(d.depth());
             int banner = 0;
             for (const hd::Piece& piece : d.pieces()) {
-                if (const mge::GpuModel* model = m_kit.piece(piece.kind, act))
+                if (piece.kind == hd::PieceKind::Candles)
+                    place(m_kit.placeholder("prop_candles"), piece.position, piece.yaw, 1.6f);
+                else if (const mge::GpuModel* model = m_kit.piece(piece.kind, act))
                     place(*model, piece.position, piece.yaw);
                 const glm::vec3 inward(std::sin(piece.yaw), 0.0f, std::cos(piece.yaw));
                 if (piece.kind == hd::PieceKind::WallTorch) {
@@ -684,19 +828,24 @@ namespace {
                 const std::vector<mge::Entity> placed = place(m_kit.spikes(), t.center, 0.0f);
                 m_spikes.push_back(nodeEntity(m_kit.spikes(), placed, "spikes"));
             }
-            for (const hd::BreakableSpawn& b : d.breakables())
-                m_props.push_back(place(m_kit.breakable(b.kind), b.position, b.yaw));
-            for (const hd::Chest& c : m_game->chests()) {
-                if (c.kind == hd::ChestKind::Shrine) {
-                    m_chestLids.push_back({});
-                    m_chestCoins.push_back({});
-                    continue;
-                }
-                const mge::GpuModel& model = m_kit.chest(c.kind);
-                const std::vector<mge::Entity> placed = place(model, c.position, c.yaw);
-                m_chestLids.push_back(nodeEntity(
-                    model, placed, c.kind == hd::ChestKind::Golden ? "chest_gold_lid" : "chest_lid"));
-                m_chestCoins.push_back(mge::Entity{});
+            // Barrels and crates (Quaternius placeholders, scaled to the props' collision boxes)
+            for (const hd::BreakableSpawn& b : d.breakables()) {
+                const bool barrel = b.kind == hd::BreakableKind::Barrel;
+                m_props.push_back(place(m_kit.placeholder(barrel ? "prop_barrel" : "prop_crate"), b.position,
+                                        b.yaw, barrel ? 1.8f : 1.4f));
+            }
+            // Chests open with their own animation (the golden one is bigger and full of coins)
+            m_chestActors.clear();
+            m_chestActors.resize(m_game->chests().size());
+            m_chestOpenTime.assign(m_game->chests().size(), 0.0f);
+            for (std::size_t i = 0; i < m_game->chests().size(); ++i) {
+                const hd::Chest& c = m_game->chests()[i];
+                m_chestCoins.push_back({});
+                if (c.kind == hd::ChestKind::Shrine) continue;
+                m_chestActors[i].spawn(m_registry, m_kit.placeholder("prop_chest"));
+                if (c.kind == hd::ChestKind::Golden)
+                    m_chestCoins.back() = place(m_kit.placeholder("prop_coin_pile"),
+                                                c.position + glm::vec3(1.1f, 0.0f, 0.4f), c.yaw, 1.4f)[0];
             }
             for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
             for (const hd::FloorItem& it : m_game->items())
@@ -716,32 +865,18 @@ namespace {
         void addEnemyView() {
             const hd::Enemy& e = m_game->enemies()[m_enemyViews.size()];
             EnemyView v;
-            v.actor.spawn(m_registry, m_kit.skeleton(e.kind));
-            mge::Transform right;
-            right.position = {0.0f, 0.033f, 0.0f};
-            right.rotation = glm::angleAxis(kPi, glm::vec3(0.0f, 1.0f, 0.0f));
-            mge::Transform left;
-            left.position = {0.0f, 0.017f, 0.1f};
-            switch (e.kind) {
-            case EnemyKind::Minion: v.actor.attach(m_registry, m_kit.blade(), "handslot.r", right); break;
-            case EnemyKind::Warrior:
-                v.actor.attach(m_registry, m_kit.axe(), "handslot.r", right);
-                v.actor.attach(m_registry, m_kit.smallShield(), "handslot.l", left);
-                break;
-            case EnemyKind::Rogue:
-            case EnemyKind::Stalker:
-                v.actor.attach(m_registry, m_kit.blade(), "handslot.r", right);
-                v.actor.attach(m_registry, m_kit.blade(), "handslot.l", right);
-                break;
-            case EnemyKind::Mage:
-            case EnemyKind::Hexer: v.actor.attach(m_registry, m_kit.staff(), "handslot.r", right); break;
-            case EnemyKind::Brute: v.actor.attach(m_registry, m_kit.axe(), "handslot.r", right); break;
-            case EnemyKind::Warden:
-                v.actor.attach(m_registry, m_kit.axe(), "handslot.r", right);
-                v.actor.attach(m_registry, m_kit.largeShield(), "handslot.l", left);
-                break;
-            default: break;
-            }
+            const std::size_t index = m_enemyViews.size();
+            const EnemyLook look = lookFor(
+                e.kind, m_showcase ? index : std::size_t(mge::hash2i(int(index), m_game->depth(), 77u)));
+            spawnHumanoid(v.actor, look.body, look.parts);
+            v.zombie = look.zombie;
+            if (!look.right.empty())
+                v.actor.attach(m_registry, weaponByName(look.right), "hand_r",
+                               scaled(rightGrip(), look.right.rfind("kaykit:", 0) == 0));
+            if (!look.left.empty())
+                v.actor.attach(m_registry, weaponByName(look.left), "hand_l",
+                               look.shield ? shieldGrip()
+                                           : scaled(leftGrip(), look.left.rfind("kaykit:", 0) == 0));
             v.idleOffset = float(m_enemyViews.size()) * 0.37f;
             if (e.elite != hd::Elite::None) {
                 static const glm::vec4 colors[] = {{1, 1, 1, 1},
@@ -764,21 +899,26 @@ namespace {
             m_enemyViews.push_back(std::move(v));
         }
 
-        int attackClip(const hd::Actor& actor, const hd::Enemy& e) const {
+        int attackClip(const hd::Actor& actor, const hd::Enemy& e, bool zombie) const {
+            auto clipOr = [&](const char* name) {
+                const int c = actor.clip(name);
+                return c >= 0 ? c : actor.clip("Sword_Regular_A");
+            };
             switch (e.ability) {
             case Ability::Bolt:
-            case Ability::Volley: return actor.clip("Spellcast_Shoot");
-            case Ability::Summon: return actor.clip("Spellcast_Summon");
-            case Ability::Slam: return actor.clip("1H_Melee_Attack_Jump_Chop");
-            case Ability::Dash: return actor.clip("Dualwield_Melee_Attack_Stab");
+            case Ability::Volley: return clipOr("Spell_Simple_Shoot");
+            case Ability::Summon: return clipOr("Spell_Simple_Enter");
+            case Ability::Slam: return clipOr("Sword_Heavy_Combo");
+            case Ability::Dash: return clipOr("Sword_Dash");
             case Ability::Melee: break;
             }
+            if (zombie) return clipOr("Zombie_Scratch");
             switch (e.kind) {
-            case EnemyKind::Rogue: return actor.clip("Dualwield_Melee_Attack_Stab");
-            case EnemyKind::Stalker: return actor.clip("Dualwield_Melee_Attack_Slice");
+            case EnemyKind::Rogue:
+            case EnemyKind::Stalker: return clipOr("Melee_Hook");
             case EnemyKind::Warrior:
-            case EnemyKind::Warden: return actor.clip("1H_Melee_Attack_Slice_Horizontal");
-            default: return actor.clip("1H_Melee_Attack_Chop");
+            case EnemyKind::Warden: return clipOr("Sword_Regular_B");
+            default: return clipOr("Sword_Regular_A");
             }
         }
 
@@ -1121,7 +1261,7 @@ namespace {
                 const hd::EnemyStats& stats = rules.stats(e.kind);
                 EnemyView& v = m_enemyViews[i];
                 hd::Actor& a = v.actor;
-                const int attack = attackClip(a, e);
+                const int attack = attackClip(a, e, v.zombie);
                 const float d = a.duration(attack);
                 const bool dash = e.ability == Ability::Dash;
                 const float h = dash ? 0.3f : 0.45f; // Where the blow lands in the attack clip
@@ -1131,20 +1271,25 @@ namespace {
                 };
                 auto named = [&](const char* clip) { return a.clip(clip); };
                 switch (e.state) {
-                case EnemyState::Idle: a.play(named("Idle"), m_clock + v.idleOffset, true, 0.3f); break;
-                case EnemyState::Notice: a.play(named("Idle_Combat"), m_clock, true, 0.15f); break;
+                case EnemyState::Idle:
+                    a.play(named(v.zombie ? "Zombie_Idle_Loop" : "Idle_Loop"), m_clock + v.idleOffset, true,
+                           0.3f);
+                    break;
+                case EnemyState::Notice:
+                    a.play(named(v.zombie ? "Zombie_Idle_Loop" : "Sword_Idle"), m_clock, true, 0.15f);
+                    break;
                 case EnemyState::Wander:
                 case EnemyState::Return:
                     v.runTime += dt;
-                    a.play(named("Walking_D_Skeletons"), v.runTime, true, 0.25f);
+                    a.play(named(v.zombie ? "Zombie_Walk_Fwd_Loop" : "Walk_Loop"), v.runTime, true, 0.25f);
                     break;
                 case EnemyState::Chase:
                     v.runTime += dt * std::clamp(stats.speed / 3.5f, 0.7f, 1.2f);
-                    a.play(named("Running_A"), v.runTime, true, 0.2f);
+                    a.play(named(v.zombie ? "Zombie_Walk_Fwd_Loop" : "Jog_Fwd_Loop"), v.runTime, true, 0.2f);
                     break;
                 case EnemyState::Retreat:
                     v.runTime += dt;
-                    a.play(named("Walking_Backwards"), v.runTime, true, 0.2f);
+                    a.play(named("Walk_Loop"), v.runTime, true, 0.2f);
                     break;
                 case EnemyState::Windup: {
                     const float windup = m_game->windupTime(e);
@@ -1163,15 +1308,17 @@ namespace {
                     break;
                 case EnemyState::Recover: segment(stats.recover, h + 0.15f, 1.0f); break;
                 case EnemyState::Stagger:
-                    a.play(named("Hit_B"),
-                           std::clamp(e.timer / stats.stagger, 0.0f, 1.0f) * a.duration(named("Hit_B")),
+                    a.play(named("Hit_Knockback"),
+                           std::clamp(e.timer / stats.stagger, 0.0f, 1.0f) *
+                               a.duration(named("Hit_Knockback")),
                            false, 0.08f);
                     break;
                 case EnemyState::Parried:
-                    a.play(named("Hit_A"), std::min(e.timer * 0.4f, a.duration(named("Hit_A")) * 0.6f), false,
+                    a.play(named("Idle_Shield_Break"),
+                           std::min(e.timer * 0.4f, a.duration(named("Idle_Shield_Break")) * 0.6f), false,
                            0.08f);
                     break;
-                case EnemyState::Dead: a.play(named("Death_C_Skeletons"), e.timer, false, 0.1f); break;
+                case EnemyState::Dead: a.play(named("Death01"), e.timer, false, 0.1f); break;
                 }
                 a.update(m_registry, dt, e.position, e.yaw, stats.scale);
                 if (v.aura) {
@@ -1181,18 +1328,17 @@ namespace {
             }
             const hd::Dungeon& dungeon = m_game->dungeon();
             const float k = std::min(1.0f, dt * 6.0f);
-            // Opened chests: the lid swings up, coins inside
-            for (std::size_t i = 0; i < m_chestLids.size() && i < m_game->chests().size(); ++i) {
+            (void)k;
+            // Chests: closed, then their opening animation
+            for (std::size_t i = 0; i < m_chestActors.size() && i < m_game->chests().size(); ++i) {
                 const hd::Chest& chest = m_game->chests()[i];
-                if (!chest.opened || chest.kind == hd::ChestKind::Shrine) continue;
-                if (m_registry.valid(m_chestLids[i])) {
-                    mge::Transform& lid = m_registry.get<mge::Transform>(m_chestLids[i]);
-                    lid.rotation =
-                        glm::slerp(lid.rotation, glm::angleAxis(-1.3f, glm::vec3(1.0f, 0.0f, 0.0f)), k);
-                }
-                if (m_chestCoins[i].isNull())
-                    m_chestCoins[i] = place(m_kit.coins(), chest.position + glm::vec3(0.0f, 0.35f, 0.0f),
-                                            chest.yaw, 0.5f)[0];
+                hd::Actor& actor = m_chestActors[i];
+                if (!actor.valid()) continue;
+                if (chest.opened) m_chestOpenTime[i] += dt;
+                actor.play(actor.clip(chest.opened ? "Chest_Open" : "Chest_Closed"), m_chestOpenTime[i],
+                           false, 0.0f);
+                actor.update(m_registry, dt, chest.position, chest.yaw,
+                             chest.kind == hd::ChestKind::Golden ? 1.45f : 1.25f);
             }
             // Spikes rise and sink, gates fall and lift, the trapdoor opens
             for (std::size_t i = 0; i < m_spikes.size(); ++i) {
@@ -1350,6 +1496,13 @@ namespace {
                 lights.push_back(mge::LocalLight::point(
                     b.position, b.fromPlayer ? glm::vec3(1.0f, 0.6f, 0.2f) : glm::vec3(0.6f, 0.4f, 1.0f),
                     1.5f, 4.0f));
+            if (m_showcase) {
+                const glm::vec3 c = dungeon.trapdoor();
+                lights.push_back(mge::LocalLight::point(c + glm::vec3(-4.0f, 3.0f, -1.0f),
+                                                        {1.0f, 0.95f, 0.85f}, 1.0f, 12.0f));
+                lights.push_back(mge::LocalLight::point(c + glm::vec3(4.0f, 3.0f, -1.0f),
+                                                        {1.0f, 0.95f, 0.85f}, 1.0f, 12.0f));
+            }
             m_renderer->setLocalLights(lights);
             m_restFlash = std::max(0.0f, m_restFlash - 0.02f);
 
@@ -1623,6 +1776,12 @@ namespace {
             m_ui.beginPanel("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column, {0, 50});
             if (!m_pickAct) {
                 m_ui.label("CHOOSE YOUR CLASS", center);
+                m_ui.beginRow();
+                if (m_ui.button(std::string("Race: ") + raceName(m_look.race)))
+                    m_look.race = Race((int(m_look.race) + 1) % int(Race::Count));
+                if (m_ui.button(m_look.female ? "Body: female" : "Body: male"))
+                    m_look.female = !m_look.female;
+                m_ui.endLayout();
                 for (int c = 0; c < hd::kClassCount; ++c) {
                     const auto pc = hd::PlayerClass(c);
                     const hd::ClassDef& def = hd::classDef(pc);
@@ -1883,6 +2042,8 @@ namespace {
         hd::PlayerClass m_class = hd::PlayerClass::Knight;
         hd::Input m_pending;
         hd::Kit m_kit;
+        hd::AnimLibrary m_anims;
+        Appearance m_look;
         mge::Registry m_registry;
         hd::Actor m_player;
         std::vector<hd::Attachment> m_playerGear;
@@ -1891,7 +2052,9 @@ namespace {
         GripClips m_gripClips{};
         std::vector<EnemyView> m_enemyViews;
         std::vector<mge::Entity> m_floorEntities;
-        std::vector<mge::Entity> m_chestLids, m_chestCoins, m_spikes, m_gates;
+        std::vector<mge::Entity> m_chestCoins, m_spikes, m_gates;
+        std::vector<hd::Actor> m_chestActors; // Placeholder chests (animated)
+        std::vector<float> m_chestOpenTime;
         std::vector<std::vector<mge::Entity>> m_props;
         std::vector<WeaponView> m_weaponViews;
         std::vector<mge::Entity> m_itemViews; // Holders of the floor items (Map, Compass, Lantern)
@@ -1934,6 +2097,8 @@ namespace {
         bool m_pickAct = false;
         bool m_bigMap = false;
         bool m_demo = false;
+        bool m_showcase = false;
+        bool m_showcaseReady = false;
         bool m_headless = false;
         int m_startDepth = 1;
         int m_demoTick = 0;

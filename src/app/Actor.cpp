@@ -8,35 +8,59 @@
 
 namespace hd {
 
-    void Actor::spawn(mge::Registry& registry, const mge::GpuModel& model,
-                      const std::vector<std::string_view>& hidden) {
-        m_model = &model;
-        m_skin = model.skins.empty() ? nullptr : &model.skins[0];
-        m_root = registry.create();
-        registry.add<mge::Transform>(m_root, mge::Transform{});
+    namespace {
+        const std::vector<mge::AnimationClip> kNoClips;
+    }
+
+    Actor::Layer Actor::instantiate(mge::Registry& registry, const mge::GpuModel& model,
+                                    const std::vector<std::string_view>& hidden) {
+        Layer layer;
+        layer.model = &model;
+        const mge::GpuModelSkin* skin = model.skins.empty() ? nullptr : &model.skins[0];
+        layer.skeleton = skin ? &skin->skeleton : nullptr;
         const mge::ModelInstance instance = mge::instantiateModel(registry, model);
-        m_entities = instance.entities;
+        layer.entities = instance.entities;
         for (const mge::Entity e : instance.rootEntities) registry.add<mge::Parent>(e, mge::Parent{m_root});
-        m_skinned.clear();
         for (std::size_t i = 0; i < model.nodes.size(); ++i) {
             const mge::Entity e = instance.entities[i];
             if (std::find(hidden.begin(), hidden.end(), std::string_view(model.nodes[i].name)) !=
-                hidden.end())
+                hidden.end()) {
                 registry.remove<mge::ModelMeshComponent>(e);
-            if (registry.has<mge::SkinnedModelComponent>(e)) m_skinned.push_back(e);
+                registry.remove<mge::SkinnedModelComponent>(e);
+            }
+            if (registry.has<mge::SkinnedModelComponent>(e)) layer.skinned.push_back(e);
         }
-        m_jointEntities.clear();
-        if (m_skin) {
-            for (const mge::Joint& joint : m_skin->skeleton.joints()) {
+        if (layer.skeleton) {
+            for (const mge::Joint& joint : layer.skeleton->joints()) {
                 mge::Entity found{};
                 for (std::size_t i = 0; i < model.nodes.size(); ++i)
                     if (model.nodes[i].name == joint.name) found = instance.entities[i];
-                m_jointEntities.push_back(found);
+                layer.jointEntities.push_back(found);
             }
-            m_pose = m_skin->skeleton.restPose();
-            m_previousPose = m_pose;
+            layer.pose = layer.skeleton->restPose();
         }
+        return layer;
+    }
+
+    void Actor::spawn(mge::Registry& registry, const mge::GpuModel& body,
+                      const std::vector<mge::AnimationClip>* clips,
+                      const std::vector<std::string_view>& hidden) {
+        m_root = registry.create();
+        registry.add<mge::Transform>(m_root, mge::Transform{});
+        m_body = instantiate(registry, body, hidden);
+        m_clips = clips;
+        m_layers.clear();
         m_clip = m_previousClip = -1;
+    }
+
+    void Actor::addLayer(mge::Registry& registry, const mge::GpuModel& model,
+                         const std::vector<std::string_view>& hidden) {
+        Layer layer = instantiate(registry, model, hidden);
+        if (layer.skeleton && m_body.skeleton) {
+            for (const mge::Joint& joint : layer.skeleton->joints())
+                layer.fromBody.push_back(m_body.skeleton->find(joint.name));
+        }
+        m_layers.push_back(std::move(layer));
     }
 
     Attachment Actor::attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
@@ -51,7 +75,7 @@ namespace hd {
         const mge::ModelInstance instance = mge::instantiateModel(registry, model);
         for (const mge::Entity e : instance.rootEntities) registry.add<mge::Parent>(e, mge::Parent{holder});
         out.insert(out.end(), instance.entities.begin(), instance.entities.end());
-        m_entities.insert(m_entities.end(), out.begin(), out.end());
+        m_attached.insert(m_attached.end(), out.begin(), out.end());
         return out;
     }
 
@@ -62,29 +86,43 @@ namespace hd {
     }
 
     void Actor::destroy(mge::Registry& registry) {
-        for (const mge::Entity e : m_entities)
-            if (registry.valid(e)) registry.destroy(e);
+        auto kill = [&](const std::vector<mge::Entity>& list) {
+            for (const mge::Entity e : list)
+                if (registry.valid(e)) registry.destroy(e);
+        };
+        kill(m_body.entities);
+        for (const Layer& l : m_layers) kill(l.entities);
+        kill(m_attached);
         if (registry.valid(m_root)) registry.destroy(m_root);
-        m_entities.clear();
-        m_jointEntities.clear();
-        m_skinned.clear();
-        m_model = nullptr;
-        m_skin = nullptr;
+        m_body = {};
+        m_layers.clear();
+        m_attached.clear();
+        m_clips = nullptr;
     }
 
     mge::Entity Actor::jointEntity(std::string_view joint) const {
-        if (!m_skin) return {};
-        const int index = m_skin->skeleton.find(joint);
-        return index >= 0 ? m_jointEntities[std::size_t(index)] : mge::Entity{};
+        if (!m_body.skeleton) return {};
+        const int index = m_body.skeleton->find(joint);
+        return index >= 0 ? m_body.jointEntities[std::size_t(index)] : mge::Entity{};
+    }
+
+    const std::vector<mge::AnimationClip>& Actor::clips() const {
+        if (m_clips) return *m_clips;
+        if (m_body.model && !m_body.model->skins.empty()) return m_body.model->skins[0].clips;
+        return kNoClips;
     }
 
     int Actor::clip(std::string_view name) const {
-        return m_skin ? m_skin->findClip(name) : -1;
+        const auto& all = clips();
+        for (std::size_t i = 0; i < all.size(); ++i)
+            if (all[i].name == name) return int(i);
+        return -1;
     }
 
     float Actor::duration(int clip) const {
-        if (!m_skin || clip < 0 || std::size_t(clip) >= m_skin->clips.size()) return 1.0f;
-        return std::max(m_skin->clips[std::size_t(clip)].duration, 1e-3f);
+        const auto& all = clips();
+        if (clip < 0 || std::size_t(clip) >= all.size()) return 1.0f;
+        return std::max(all[std::size_t(clip)].duration, 1e-3f);
     }
 
     void Actor::play(int clip, float time, bool loop, float fade) {
@@ -105,36 +143,47 @@ namespace hd {
     }
 
     void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw, float scale) {
-        if (!m_model) return;
+        if (!m_body.model) return;
         mge::Transform& root = registry.get<mge::Transform>(m_root);
         root.position = position;
         root.rotation = glm::angleAxis(yaw, glm::vec3(0.0f, 1.0f, 0.0f));
         root.scale = glm::vec3(scale);
-        if (!m_skin) return;
+        if (!m_body.skeleton) return;
 
-        const mge::Skeleton& skeleton = m_skin->skeleton;
-        m_pose = skeleton.restPose();
-        if (m_clip >= 0 && std::size_t(m_clip) < m_skin->clips.size())
-            mge::samplePose(m_skin->clips[std::size_t(m_clip)], m_time, m_loop, m_pose);
+        const auto& all = clips();
+        const mge::Skeleton& skeleton = *m_body.skeleton;
+        mge::Pose& pose = m_body.pose;
+        pose = skeleton.restPose();
+        if (m_clip >= 0 && std::size_t(m_clip) < all.size())
+            mge::samplePose(all[std::size_t(m_clip)], m_time, m_loop, pose);
         if (m_previousClip >= 0) {
             m_fade += dt;
             if (m_previousLoop) m_previousTime += dt;
-            if (m_fade >= m_fadeDuration) {
+            if (m_fade >= m_fadeDuration || std::size_t(m_previousClip) >= all.size()) {
                 m_previousClip = -1;
             } else {
                 m_previousPose = skeleton.restPose();
-                mge::samplePose(m_skin->clips[std::size_t(m_previousClip)], m_previousTime, m_previousLoop,
+                mge::samplePose(all[std::size_t(m_previousClip)], m_previousTime, m_previousLoop,
                                 m_previousPose);
-                mge::blendPoses(m_previousPose, m_pose, m_fade / m_fadeDuration, m_pose);
+                mge::blendPoses(m_previousPose, pose, m_fade / m_fadeDuration, pose);
             }
         }
-        // Joint entities follow the pose, so whatever hangs from a bone moves with it
-        for (std::size_t j = 0; j < m_jointEntities.size(); ++j)
-            if (registry.valid(m_jointEntities[j]))
-                registry.get<mge::Transform>(m_jointEntities[j]) = m_pose.local[j];
-        mge::computeSkinMatrices(skeleton, m_pose, m_skinMatrices);
-        for (const mge::Entity e : m_skinned)
-            registry.get<mge::SkinnedModelComponent>(e).skin = m_skinMatrices;
+        // Joint entities follow the pose (whatever hangs from a bone moves with it); the skins follow too
+        for (std::size_t j = 0; j < m_body.jointEntities.size(); ++j)
+            if (registry.valid(m_body.jointEntities[j]))
+                registry.get<mge::Transform>(m_body.jointEntities[j]) = pose.local[j];
+        mge::computeSkinMatrices(skeleton, pose, m_body.skin);
+        for (const mge::Entity e : m_body.skinned)
+            registry.get<mge::SkinnedModelComponent>(e).skin = m_body.skin;
+        for (Layer& layer : m_layers) {
+            if (!layer.skeleton) continue;
+            layer.pose = layer.skeleton->restPose();
+            for (std::size_t j = 0; j < layer.fromBody.size(); ++j)
+                if (layer.fromBody[j] >= 0) layer.pose.local[j] = pose.local[std::size_t(layer.fromBody[j])];
+            mge::computeSkinMatrices(*layer.skeleton, layer.pose, layer.skin);
+            for (const mge::Entity e : layer.skinned)
+                registry.get<mge::SkinnedModelComponent>(e).skin = layer.skin;
+        }
     }
 
 } // namespace hd

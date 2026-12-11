@@ -5,6 +5,7 @@
 #include <mge/graphics/GpuModel.h>
 
 #include <array>
+#include <map>
 #include <string>
 
 // The KayKit models the game uses (CC0, assets/kaykit), uploaded once. Release with clear() before the GPU
@@ -39,6 +40,10 @@ namespace hd {
         const mge::GpuModel& spikes() const { return m_spikes; }
         const mge::GpuModel& gate() const { return m_gate; }
         const mge::GpuModel& grate(bool open) const { return open ? m_grateOpen : m_grateClosed; }
+        // Quaternius placeholders by name (assets/placeholder/<name>.gltf); an empty model if missing
+        const mge::GpuModel& placeholder(const std::string& name) const;
+        bool hasPlaceholder(const std::string& name) const { return m_placeholders.count(name) != 0; }
+
         const mge::GpuModel& item(ItemKind kind) const { return m_items[std::size_t(kind)]; }
         const mge::GpuModel& souls() const { return m_souls; }
 
@@ -51,6 +56,7 @@ namespace hd {
     private:
         bool loadModel(mge::GpuDevice& device, const std::string& path, mge::GpuModel& out);
 
+        std::map<std::string, mge::GpuModel> m_placeholders;
         std::array<mge::GpuModel, kClassCount> m_heroes;
         std::array<mge::GpuModel, kWeaponCount> m_gear;
         mge::GpuModel m_shield, m_spellbook;

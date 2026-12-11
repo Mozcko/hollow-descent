@@ -29,6 +29,13 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **View** (`src/app/`): KayKit characters with their animations and weapons, third-person camera with lock-on,
   attack tells, sun shadows, torch lights, particles, post-processing, synthesized sounds, HUD, minimap, menus.
 
+## Placeholder characters (temporary)
+
+Until our own models exist, characters are Quaternius placeholders (CC0) on the universal humanoid rig, animated by
+the Universal Animation Library (`tools/placeholders/`): pick a race (human, elf, orc) and a body on the class
+screen; the class sets the outfit and the weapon. Enemies are orcs, elves, imps, puglins and shambling hollows built
+from the same pieces. `HD_SHOWCASE=1` lines up every enemy in the boss room.
+
 ## Controls
 
 | Action | Keyboard / mouse | Gamepad |
@@ -58,7 +65,7 @@ ctest --preset dev            # rules tests (headless) + a 120-frame smoke test
 
 To build against a local engine checkout: `cmake --preset dev -DFETCHCONTENT_SOURCE_DIR_MGE=/path/to/miniGameEngine`.
 
-Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CLASS=0..3`, `HD_CAPTURE=shot.png`
+Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CLASS=0..3`, `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_SEED=n`, `HD_WEAPON=0..10`, `HD_SHOWCASE=1`, `HD_CAPTURE=shot.png`
 with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
 
 ## Layout

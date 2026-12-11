@@ -1,0 +1,72 @@
+#include "app/AnimLibrary.h"
+
+#include <mge/core/Log.h>
+#include <mge/gltf/GltfAnimation.h>
+#include <mge/gltf/GltfLoader.h>
+
+#include <glm/glm.hpp>
+
+namespace hd {
+
+    bool AnimLibrary::load() {
+        for (const char* file : {"anim/ual1.gltf", "anim/ual2.gltf"}) {
+            const std::optional<mge::GltfModel> model = mge::loadGltfFile(file);
+            if (!model || model->skins.empty()) {
+                MGE_LOG_ERROR("Anim", "Could not load ", file);
+                return false;
+            }
+            if (m_source.jointCount() == 0) {
+                if (auto skeleton = mge::buildSkeleton(*model, 0)) m_source = *skeleton;
+            }
+            for (mge::AnimationClip& clip : mge::buildAnimationClips(*model, 0)) {
+                if (find(clip.name) < 0) m_clips.push_back(std::move(clip)); // UAL2 repeats A_TPose
+            }
+        }
+        MGE_LOG_INFO("Anim", m_clips.size(), " clips on a ", m_source.jointCount(), "-joint skeleton");
+        return valid();
+    }
+
+    int AnimLibrary::find(std::string_view name) const {
+        for (std::size_t i = 0; i < m_clips.size(); ++i)
+            if (m_clips[i].name == name) return int(i);
+        return -1;
+    }
+
+    const std::vector<mge::AnimationClip>& AnimLibrary::clipsFor(const mge::Skeleton& target) {
+        auto it = m_retargeted.find(&target);
+        if (it != m_retargeted.end()) return it->second;
+        // Joint map by name, and the hip height ratio for the pelvis translation
+        std::vector<int> map(std::size_t(m_source.jointCount()), -1);
+        for (int j = 0; j < m_source.jointCount(); ++j)
+            map[std::size_t(j)] = target.find(m_source.joint(j).name);
+        const int srcPelvis = m_source.find("pelvis"), dstPelvis = target.find("pelvis");
+        float ratio = 1.0f;
+        if (srcPelvis >= 0 && dstPelvis >= 0) {
+            const float a = glm::length(m_source.joint(srcPelvis).rest.position);
+            const float b = glm::length(target.joint(dstPelvis).rest.position);
+            if (a > 1e-4f) ratio = b / a;
+        }
+        std::vector<mge::AnimationClip> out;
+        out.reserve(m_clips.size());
+        for (const mge::AnimationClip& clip : m_clips) {
+            mge::AnimationClip c;
+            c.name = clip.name;
+            for (const mge::AnimationChannel& ch : clip.channels) {
+                const int joint =
+                    ch.joint >= 0 && ch.joint < int(map.size()) ? map[std::size_t(ch.joint)] : -1;
+                if (joint < 0 || ch.path == mge::AnimationPath::Scale) continue;
+                if (ch.path == mge::AnimationPath::Translation && ch.joint != srcPelvis) continue;
+                mge::AnimationChannel copy = ch;
+                copy.joint = joint;
+                if (ch.path == mge::AnimationPath::Translation)
+                    for (glm::vec4& v : copy.values) v = glm::vec4(glm::vec3(v) * ratio, v.w);
+                c.channels.push_back(std::move(copy));
+            }
+            c.computeDuration();
+            c.duration = clip.duration; // Keep the original length even if a channel was dropped
+            out.push_back(std::move(c));
+        }
+        return m_retargeted.emplace(&target, std::move(out)).first->second;
+    }
+
+} // namespace hd
