@@ -12,7 +12,8 @@ Read `README.md` first.
 
 - **Follow `docs/ART_DIRECTION.md` for every asset**: low poly, flat shading, the 64-colour palette
   (`tools/blender/palette.py`), realistic proportions, the 4 m grid, front = −Y in Blender, pivots on the ground.
-- New or imported models go through `tools/blender/stylize.py` before the game uses them.
-- When working in Blender through MCP: save work files under `assets-src/custom/`, export `.glb`, run the stylizer,
-  look at its preview, then commit. Humanoids reuse the Quaternius universal rig – never build a new skeleton.
+- **Models are made from scratch** (third-party packs are reference only): scripts in `assets-src/custom/*.py` built
+  with `tools/blender/hd_build.py`, or `.blend` work files from Blender MCP sessions. Export to `assets/game/`.
+- Humanoids are modelled in A-pose and skinned to the Quaternius universal rig (CC0) so the Universal Animation
+  Library works on all of them – never build a new skeleton.
 - KayKit assets are being phased out (characters first); don't add new KayKit content.
