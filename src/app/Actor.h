@@ -6,13 +6,13 @@
 
 #include <glm/glm.hpp>
 
-#include <initializer_list>
 #include <string_view>
 #include <vector>
 
-// A KayKit character placed in the registry: the model's entities under one root, its joints driven by the
-// animation (so helmets, capes and attached weapons follow the bones), and crossfades between clips.
-// The view decides the clip and its time every frame from the rules (play), then calls update.
+// An animated character placed in the registry: a body model plus layers (outfit pieces, hair, monsters'
+// extra parts) skinned to the same rig, one pose driving all of them, crossfades between clips, and static
+// models held by joints (weapons). Clips come from the body's own file or from a shared library
+// (AnimLibrary). The view decides the clip and its time every frame from the rules (play), then calls update.
 namespace hd {
 
     // The entities of something attached to a joint (destroy with Actor::detach)
@@ -20,17 +20,22 @@ namespace hd {
 
     class Actor {
     public:
-        // Instantiates `model` (its first skin) and hides the named mesh nodes (e.g. the built-in weapons)
-        void spawn(mge::Registry& registry, const mge::GpuModel& model,
+        // Instantiates `body` (its first skin drives the pose) and hides the named mesh nodes. `clips`: a
+        // shared library for this skeleton (AnimLibrary::clipsFor), or nullptr for the model's own clips
+        void spawn(mge::Registry& registry, const mge::GpuModel& body,
+                   const std::vector<mge::AnimationClip>* clips = nullptr,
                    const std::vector<std::string_view>& hidden = {});
-        // A static model held by a joint (e.g. "handslot.r"), offset in the joint's space
+        // Another skinned model on the same rig (joints matched by name), posed with the body
+        void addLayer(mge::Registry& registry, const mge::GpuModel& model,
+                      const std::vector<std::string_view>& hidden = {});
+        // A static model held by a joint (e.g. "hand_r"), offset in the joint's space
         Attachment attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
                           const mge::Transform& offset = {});
         static void detach(mge::Registry& registry, Attachment& attachment);
         void destroy(mge::Registry& registry);
-        bool valid() const { return m_model != nullptr; }
+        bool valid() const { return m_body.model != nullptr; }
 
-        int clip(std::string_view name) const; // -1 if the model has no such clip
+        int clip(std::string_view name) const; // -1 if there is no such clip
         float duration(int clip) const;
         // The clip to show and its time in seconds; a new clip crossfades from the previous one
         void play(int clip, float time, bool loop, float fade = 0.15f);
@@ -40,14 +45,26 @@ namespace hd {
         mge::Entity root() const { return m_root; }
 
     private:
+        struct Layer {
+            const mge::GpuModel* model = nullptr;
+            const mge::Skeleton* skeleton = nullptr;
+            std::vector<mge::Entity> entities;
+            std::vector<mge::Entity> jointEntities; // Per joint of this layer's skeleton (may be invalid)
+            std::vector<mge::Entity> skinned;
+            std::vector<int> fromBody; // This layer's joint → the body's joint (-1 = keep the rest pose)
+            mge::Pose pose;
+            std::vector<glm::mat4> skin;
+        };
+        Layer instantiate(mge::Registry& registry, const mge::GpuModel& model,
+                          const std::vector<std::string_view>& hidden);
         mge::Entity jointEntity(std::string_view joint) const;
+        const std::vector<mge::AnimationClip>& clips() const;
 
-        const mge::GpuModel* m_model = nullptr;
-        const mge::GpuModelSkin* m_skin = nullptr;
+        Layer m_body;
+        std::vector<Layer> m_layers;
+        const std::vector<mge::AnimationClip>* m_clips = nullptr;
         mge::Entity m_root{};
-        std::vector<mge::Entity> m_entities;      // Model nodes, then attachments
-        std::vector<mge::Entity> m_jointEntities; // Per skeleton joint (node entity), may be invalid
-        std::vector<mge::Entity> m_skinned;       // Entities with a SkinnedModelComponent
+        std::vector<mge::Entity> m_attached;
         int m_clip = -1;
         float m_time = 0.0f;
         bool m_loop = true;
@@ -55,8 +72,7 @@ namespace hd {
         float m_previousTime = 0.0f;
         bool m_previousLoop = true;
         float m_fade = 0.0f, m_fadeDuration = 0.0f;
-        mge::Pose m_pose, m_previousPose;
-        std::vector<glm::mat4> m_skinMatrices;
+        mge::Pose m_previousPose;
     };
 
 } // namespace hd

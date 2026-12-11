@@ -3,7 +3,10 @@
 #include <mge/core/Log.h>
 #include <mge/gltf/GltfLoader.h>
 
+#include <mge/core/Assets.h>
+
 #include <algorithm>
+#include <filesystem>
 
 namespace hd {
 
@@ -19,6 +22,20 @@ namespace hd {
 
     bool Kit::load(mge::GpuDevice& device) {
         bool ok = true;
+        // Every placeholder model in assets/placeholder (Quaternius, temporary)
+        const std::filesystem::path dir = mge::assetPath("placeholder");
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(dir, error)) {
+            if (entry.path().extension() != ".gltf") continue;
+            const std::string name = entry.path().stem().string();
+            const std::optional<mge::GltfModel> model = mge::loadGltfFile(entry.path());
+            if (!model) {
+                MGE_LOG_WARN("Kit", "Could not load placeholder ", name);
+                continue;
+            }
+            m_placeholders[name] = mge::uploadModel(device, *model);
+        }
+        MGE_LOG_INFO("Kit", m_placeholders.size(), " placeholder models");
         const char* heroes[] = {"Knight", "Barbarian", "Rogue_Hooded", "Mage"};
         for (std::size_t i = 0; i < m_heroes.size(); ++i)
             ok &= loadModel(device, std::string("characters/") + heroes[i] + ".glb", m_heroes[i]);
@@ -78,6 +95,16 @@ namespace hd {
         ok &= loadModel(device, "weapons/Skeleton_Shield_Small_A.gltf", m_smallShield);
         ok &= loadModel(device, "weapons/Skeleton_Shield_Large_A.gltf", m_largeShield);
         return ok;
+    }
+
+    const mge::GpuModel& Kit::placeholder(const std::string& name) const {
+        static const mge::GpuModel kEmpty;
+        const auto it = m_placeholders.find(name);
+        if (it == m_placeholders.end()) {
+            MGE_LOG_WARN("Kit", "Missing placeholder ", name);
+            return kEmpty;
+        }
+        return it->second;
     }
 
     void Kit::clear() {
