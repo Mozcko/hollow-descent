@@ -190,8 +190,17 @@ namespace hd {
             const std::size_t treasure = rng.nextBounded(std::uint32_t(others.size()));
             d.m_rooms[others[treasure]].type = RoomType::Treasure;
             others.erase(others.begin() + std::ptrdiff_t(treasure));
-            if (rng.nextFloat01() < 0.45f && others.size() > 2)
-                d.m_rooms[others[rng.nextBounded(std::uint32_t(others.size()))]].type = RoomType::Shrine;
+            if (rng.nextFloat01() < 0.45f && others.size() > 2) {
+                const std::size_t shrine = rng.nextBounded(std::uint32_t(others.size()));
+                d.m_rooms[others[shrine]].type = RoomType::Shrine;
+                others.erase(others.begin() + std::ptrdiff_t(shrine));
+            }
+            // And sometimes a forge
+            std::vector<std::size_t> roomy; // The forge needs space around the anvil
+            for (const std::size_t i : others)
+                if (d.m_rooms[i].size().x >= 3 && d.m_rooms[i].size().y >= 3) roomy.push_back(i);
+            if (rng.nextFloat01() < 0.45f && others.size() > 2 && !roomy.empty())
+                d.m_rooms[roomy[rng.nextBounded(std::uint32_t(roomy.size()))]].type = RoomType::Forge;
 
             // Spike traps: in corridors, and one in some ordinary rooms (never next to the bonfire or the
             // gates)
@@ -302,12 +311,27 @@ namespace hd {
         m_playerStart = m_bonfire + glm::vec3(0.0f, 0.0f, 1.8f);
         m_obstacles.push_back({m_bonfire + glm::vec3(0.0f, 0.25f, 0.0f), {1.2f, 0.5f, 1.2f}});
 
+        // Openings of the rooms: nothing that blocks is placed in front of them
+        std::vector<glm::vec3> doors;
+        for (const Room& r : m_rooms)
+            for (int z = r.min.y; z < r.max.y; ++z)
+                for (int x = r.min.x; x < r.max.x; ++x)
+                    for (const glm::ivec2& dir : kDirs) {
+                        const glm::ivec2 c{x, z};
+                        if (!r.contains(c + dir) && floor(c + dir))
+                            doors.push_back(cellCenter(c) +
+                                            glm::vec3(float(dir.x), 0.0f, float(dir.y)) * (kCell * 0.5f));
+                    }
+        auto nearDoor = [&](const glm::vec3& p) {
+            return std::any_of(doors.begin(), doors.end(),
+                               [&](const glm::vec3& d) { return glm::length(d - p) < 3.2f; });
+        };
         auto spotIn = [&](const Room& r, float margin, glm::vec3& out) {
             for (int tries = 0; tries < 40; ++tries) {
                 const glm::vec3 p(
                     randFloat(rng, float(r.min.x) * kCell + 1.6f, float(r.max.x) * kCell - 1.6f), 0.0f,
                     randFloat(rng, float(r.min.y) * kCell + 1.6f, float(r.max.y) * kCell - 1.6f));
-                if (!freeSpot(p, margin)) continue;
+                if (!freeSpot(p, margin) || nearDoor(p)) continue;
                 if (std::any_of(m_enemies.begin(), m_enemies.end(),
                                 [&](const EnemySpawn& e) { return glm::length(e.position - p) < 2.0f; }))
                     continue;
@@ -325,9 +349,26 @@ namespace hd {
             m_obstacles.push_back(o);
         };
 
+        auto addDecor = [&](PieceKind kind, const glm::vec3& p, const glm::vec3& size) {
+            m_pieces.push_back({kind, p, float(rng.nextBounded(4)) * kPi * 0.5f});
+            m_obstacles.push_back({p + glm::vec3(0.0f, size.y * 0.5f, 0.0f), size});
+        };
         for (std::size_t i = 1; i < m_rooms.size(); ++i) {
             const Room& r = m_rooms[i];
             switch (r.type) {
+            case RoomType::Forge: {
+                m_hasForge = true;
+                m_forge = r.center();
+                m_pieces.push_back({PieceKind::Anvil, m_forge, 0.0f});
+                m_obstacles.push_back({m_forge + glm::vec3(-0.1f, 0.4f, 0.0f), {1.8f, 0.8f, 0.9f}});
+                addDecor(PieceKind::Grindstone, m_forge + glm::vec3(2.6f, 0.0f, 0.0f), {1.6f, 1.6f, 1.6f});
+                addDecor(PieceKind::IronBars, m_forge + glm::vec3(-2.6f, 0.0f, -1.2f), {0.9f, 0.8f, 0.9f});
+                addDecor(PieceKind::PartsPile, m_forge + glm::vec3(-2.4f, 0.0f, 1.6f), {1.0f, 1.4f, 0.9f});
+                for (const glm::vec2 o : {glm::vec2(-1, 0), glm::vec2(1, 0)})
+                    m_pieces.push_back(
+                        {PieceKind::Candles, m_forge + glm::vec3(o.x * 1.2f, 0.0f, -1.6f), 0.0f});
+                continue;
+            }
             case RoomType::Boss: {
                 m_enemies.push_back(
                     {bossOfDepth(m_depth), r.center() + glm::vec3(0.0f, 0.0f, 0.0f), 0.0f, int(i)});
@@ -344,6 +385,15 @@ namespace hd {
                 if (rng.nextFloat01() < 0.5f)
                     m_weapons.push_back(
                         {r.center() + glm::vec3(0.0f, 0.0f, 2.2f), WeaponId(rng.nextBounded(kWeaponCount))});
+                // Gold bars in the corners of big treasure rooms
+                if (r.size().x >= 3 && r.size().y >= 3)
+                    for (const glm::vec2 o :
+                         {glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(-1, 1), glm::vec2(1, 1)}) {
+                        const glm::vec3 p =
+                            r.center() + glm::vec3(o.x * (float(r.size().x) * kCell * 0.5f - 1.4f), 0.0f,
+                                                   o.y * (float(r.size().y) * kCell * 0.5f - 1.4f));
+                        if (freeSpot(p, 0.4f)) addDecor(PieceKind::GoldBars, p, {0.8f, 0.75f, 0.8f});
+                    }
                 continue;
             case RoomType::Shrine:
                 m_chests.push_back({r.center(), 0.0f, ChestKind::Shrine});
@@ -369,12 +419,20 @@ namespace hd {
             const std::array<glm::ivec2, 4> corners{r.min, glm::ivec2(r.max.x - 1, r.min.y),
                                                     glm::ivec2(r.min.x, r.max.y - 1), r.max - glm::ivec2(1)};
             for (const glm::ivec2& c : corners) {
-                if (rng.nextFloat01() > 0.45f || trapAt(c)) continue;
+                const float roll = rng.nextFloat01();
+                if (roll > 0.7f || trapAt(c)) continue;
                 // Only true corners (walls on both outer sides), so no corridor gets blocked
                 const glm::ivec2 out(c.x == r.min.x ? -1 : 1, c.y == r.min.y ? -1 : 1);
                 if (floor(c + glm::ivec2(out.x, 0)) || floor(c + glm::ivec2(0, out.y))) continue;
-                addBreakable(rng.nextFloat01() < 0.5f ? BreakableKind::Barrel : BreakableKind::Crates,
-                             cellCenter(c) + glm::vec3(float(out.x), 0.0f, float(out.y)) * 0.5f);
+                const glm::vec3 p = cellCenter(c) + glm::vec3(float(out.x), 0.0f, float(out.y)) * 0.5f;
+                if (roll < 0.45f) {
+                    addBreakable(rng.nextFloat01() < 0.5f ? BreakableKind::Barrel : BreakableKind::Crates, p);
+                } else {
+                    // Stores of the dead: logs, stone, cloth, scrap
+                    static constexpr PieceKind kDecor[] = {PieceKind::WoodLogs, PieceKind::StoneChunks,
+                                                           PieceKind::Textiles, PieceKind::PartsPile};
+                    addDecor(kDecor[rng.nextBounded(4)], p, {1.7f, 1.5f, 1.7f});
+                }
             }
             // Enemies (a few per room, more deeper; some elites)
             const int count = std::clamp(r.area() / 3 + (m_depth - 1) / 2, 1, 5);
@@ -388,12 +446,25 @@ namespace hd {
             }
             // A wooden chest in some rooms, a weapon on the floor in fewer
             glm::vec3 p;
-            if (rng.nextFloat01() < 0.3f && spotIn(r, 1.0f, p)) {
+            if (rng.nextFloat01() < 0.3f && spotIn(r, 1.7f, p)) {
                 m_chests.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, ChestKind::Wooden});
                 m_obstacles.push_back({p + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
             }
             if (rng.nextFloat01() < 0.15f && spotIn(r, 0.8f, p))
                 m_weapons.push_back({p, WeaponId(rng.nextBounded(kWeaponCount))});
+        }
+        // An Isaac-style item on some floors: a map, a compass, or the lantern
+        if (rng.nextFloat01() < 0.55f) {
+            std::vector<std::size_t> normal;
+            for (std::size_t i = 1; i < m_rooms.size(); ++i)
+                if (m_rooms[i].type == RoomType::Normal) normal.push_back(i);
+            glm::vec3 p;
+            if (!normal.empty() &&
+                spotIn(m_rooms[normal[rng.nextBounded(std::uint32_t(normal.size()))]], 0.8f, p)) {
+                const float roll = rng.nextFloat01();
+                m_items.push_back({p, roll < 0.45f ? ItemKind::Map
+                                                   : (roll < 0.9f ? ItemKind::Compass : ItemKind::Lantern)});
+            }
         }
         // A lone minion in some corridors from the second floor on
         if (m_depth >= 2) {
@@ -479,7 +550,7 @@ namespace hd {
                 const glm::ivec2 c{x, z};
                 char ch = floor(c) ? '.' : '#';
                 if (const int r = roomAt(c); r >= 0) {
-                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B'};
+                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B', 'F'};
                     ch = kChars[std::size_t(m_rooms[std::size_t(r)].type)];
                 }
                 if (trapAt(c)) ch = '^';

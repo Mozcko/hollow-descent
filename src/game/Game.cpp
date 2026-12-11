@@ -84,7 +84,7 @@ namespace hd {
         return rules.player.runSpeed * classDef().speed * (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
     }
     float Game::attackDamage(const AttackDef& a) const {
-        return a.damage * damageMultiplier();
+        return a.damage * damageMultiplier() * Rules::forgeDamage(weaponLevel());
     }
     const AttackDef& Game::currentAttack() const {
         const WeaponDef& w = weaponDef();
@@ -107,6 +107,20 @@ namespace hd {
         const float end = rules.player.rollIFrameEnd + (hasRelic(Relic::FeatherStep) ? 0.12f : 0.0f);
         return m_action == PlayerAction::Roll && m_actionTime >= rules.player.rollIFrameStart &&
                m_actionTime < end;
+    }
+
+    bool Game::nearForge() const {
+        return m_dungeon.hasForge() &&
+               flatDistance(m_position, m_dungeon.forge()) < rules.player.interactRadius + 0.6f;
+    }
+
+    bool Game::upgradeWeapon() {
+        int& level = m_weaponLevels[std::size_t(m_slot)];
+        if (!nearForge() || dead() || level >= kMaxWeaponLevel || m_souls < upgradeCost()) return false;
+        m_souls -= upgradeCost();
+        ++level;
+        m_events.push_back({EventKind::WeaponUpgraded, m_dungeon.forge(), level});
+        return true;
     }
 
     bool Game::nearBonfire() const {
@@ -145,6 +159,7 @@ namespace hd {
             if (!c.opened && flatDistance(m_position, c.position) < r) return Interaction::Chest;
         for (const WeaponPickup& w : m_weaponPickups)
             if (!w.taken && flatDistance(m_position, w.position) < r * 0.8f) return Interaction::Weapon;
+        if (nearForge()) return Interaction::Forge;
         if (nearBonfire()) return Interaction::Bonfire;
         if (flatDistance(m_position, m_dungeon.trapdoor()) < r && !bossAlive()) return Interaction::Descend;
         return Interaction::None;
@@ -168,6 +183,12 @@ namespace hd {
         m_weaponPickups.clear();
         for (const WeaponSpawn& w : m_dungeon.weapons())
             m_weaponPickups.push_back({w.position, w.weapon, false});
+        m_items.clear();
+        for (const ItemSpawn& it : m_dungeon.items())
+            m_items.push_back(
+                {it.position, it.kind == ItemKind::Lantern && m_lantern ? ItemKind::Map : it.kind, false});
+        m_mapRevealed = false;
+        m_compass = false;
         m_seen.assign(std::size_t(m_dungeon.width() * m_dungeon.height()), 0);
         m_trapCooldown.assign(m_dungeon.traps().size(), 0.0f);
         m_rested = false;
@@ -412,16 +433,19 @@ namespace hd {
                 // floor
                 if (m_weapons[1] == WeaponId::Count) {
                     m_weapons[1] = w.weapon;
+                    m_weaponLevels[1] = w.level;
                     m_slot = 1;
                     w.taken = true;
                 } else {
                     std::swap(m_weapons[std::size_t(m_slot)], w.weapon);
+                    std::swap(m_weaponLevels[std::size_t(m_slot)], w.level);
                 }
                 m_comboStep = 0;
                 m_events.push_back({EventKind::WeaponTaken, w.position, int(weapon())});
                 break;
             }
             break;
+        case Interaction::Forge: m_events.push_back({EventKind::ForgeOpened, m_dungeon.forge()}); break;
         case Interaction::Bonfire:
             // One rest per floor heals and refills; the bonfire is also where levels are bought (the view)
             if (!m_rested) {
@@ -1279,6 +1303,14 @@ namespace hd {
     }
 
     void Game::updatePickups() {
+        for (FloorItem& it : m_items) {
+            if (it.taken || dead() || flatDistance(it.position, m_position) > 1.3f) continue;
+            it.taken = true;
+            if (it.kind == ItemKind::Map) m_mapRevealed = true;
+            if (it.kind == ItemKind::Compass) m_compass = true;
+            if (it.kind == ItemKind::Lantern) m_lantern = true;
+            m_events.push_back({EventKind::ItemTaken, it.position, int(it.kind)});
+        }
         for (Pickup& p : m_pickups) {
             if (dead() || flatDistance(p.position, m_position) > 1.3f) continue;
             if (p.kind == PickupKind::Souls)

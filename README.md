@@ -17,10 +17,13 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Combat** (`src/game/Game.*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
   hitstop and knockback, parries that open enemies to a riposte, backstabs, roll-cancels, guard breaks.
 - **Classes**: Knight (sword and shield), Barbarian (greataxe, unstoppable heavies), Rogue (daggers, cheap rolls,
-  deadly backstabs, bare-handed parries), Mage (staff: bolts and fire novas). Seven weapons, two slots.
+  deadly backstabs, bare-handed parries), Mage (staff: bolts and fire novas). Eleven weapons (sword, axe, mace, greataxe, greatsword, warhammer, halberd, spear, daggers, staff, wand), two slots.
 - **Enemies**: skeleton minions, warriors, rogues and mages; elites (burning, armored, swift, explosive); four
   bosses (Bone Brute, Grave Hexer, Shade Stalker, the Hollow Warden with a second phase).
 - **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from.
+- **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
+- **Items** (Isaac-style, sometimes): the Map (reveals the floor), the Compass (special rooms and chests), the
+  Lantern (for the run: a brighter light and the traps on the map).
 - **Unlocks** (`src/game/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
   starting in an act you have cleared.
 - **View** (`src/app/`): KayKit characters with their animations and weapons, third-person camera with lock-on,
@@ -69,5 +72,6 @@ with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=of
 
 ## Credits
 
-3D models: KayKit Dungeon Remastered, Character Pack: Adventurers and Character Pack: Skeletons by
-[Kay Lousberg](https://kaylousberg.com), CC0 (`assets/kaykit/LICENSE.txt`).
+3D models: KayKit Dungeon Remastered, Character Pack: Adventurers, Character Pack: Skeletons, Fantasy Weapons
+Bits, RPG Tools Bits and Resource Bits by [Kay Lousberg](https://kaylousberg.com), CC0 (`assets/kaykit/LICENSE*.txt`).
+The last three come from itch.io; their original zips are in `kaykit-src/`.

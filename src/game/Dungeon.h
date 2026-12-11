@@ -30,7 +30,8 @@ namespace hd {
         Normal,
         Treasure,
         Shrine,
-        Boss
+        Boss,
+        Forge // An anvil: weapons are upgraded with souls
     };
 
     // A rectangle of cells
@@ -59,6 +60,16 @@ namespace hd {
         Pillar,
         Column,
         Candles, // Shrine and boss room dressing
+        // Forge (RPG Tools kit)
+        Anvil,
+        Grindstone,
+        // Decoration with collision (Resource Bits kit)
+        GoldBars,
+        IronBars,
+        WoodLogs,
+        StoneChunks,
+        Textiles,
+        PartsPile,
     };
     struct Piece {
         PieceKind kind;
@@ -83,6 +94,11 @@ namespace hd {
         glm::vec3 position{0.0f};
         float yaw = 0.0f;
         ChestKind kind = ChestKind::Wooden;
+    };
+
+    struct ItemSpawn {
+        glm::vec3 position{0.0f};
+        ItemKind kind = ItemKind::Map;
     };
 
     struct WeaponSpawn {
@@ -147,6 +163,10 @@ namespace hd {
         const std::vector<EnemySpawn>& enemies() const { return m_enemies; }
         const std::vector<ChestSpawn>& chests() const { return m_chests; }
         const std::vector<WeaponSpawn>& weapons() const { return m_weapons; }
+        const std::vector<ItemSpawn>& items() const { return m_items; }
+        // The anvil of the forge room (only when hasForge())
+        bool hasForge() const { return m_hasForge; }
+        glm::vec3 forge() const { return m_forge; }
         const std::vector<SpikeTrap>& traps() const { return m_traps; }
         const std::vector<BreakableSpawn>& breakables() const { return m_breakables; }
         const std::vector<Gate>& gates() const { return m_gates; }
@@ -196,6 +216,9 @@ namespace hd {
         std::vector<EnemySpawn> m_enemies;
         std::vector<ChestSpawn> m_chests;
         std::vector<WeaponSpawn> m_weapons;
+        std::vector<ItemSpawn> m_items;
+        bool m_hasForge = false;
+        glm::vec3 m_forge{0.0f};
         std::vector<SpikeTrap> m_traps;
         std::vector<BreakableSpawn> m_breakables;
         std::vector<bool> m_broken;
