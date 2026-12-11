@@ -148,6 +148,13 @@ namespace hd {
         glm::vec3 position{0.0f};
         WeaponId weapon = WeaponId::Sword;
         bool taken = false;
+        int level = 0; // Forge level (a weapon you drop keeps it)
+    };
+
+    struct FloorItem {
+        glm::vec3 position{0.0f};
+        ItemKind kind = ItemKind::Map;
+        bool taken = false;
     };
 
     enum class PickupKind : std::uint8_t {
@@ -202,7 +209,10 @@ namespace hd {
         Descended,
         Victory,
         NotEnoughStamina,
-        NeedBoss // Tried the trapdoor while it is shut
+        NeedBoss, // Tried the trapdoor while it is shut
+        ForgeOpened,
+        WeaponUpgraded, // value = the new level
+        ItemTaken       // value = ItemKind
     };
     struct Event {
         EventKind kind;
@@ -241,6 +251,11 @@ namespace hd {
 
         // --- Weapons ---
         WeaponId weapon() const { return m_weapons[std::size_t(m_slot)]; }
+        int weaponLevel() const { return m_weaponLevels[std::size_t(m_slot)]; }
+        int otherWeaponLevel() const { return m_weaponLevels[std::size_t(1 - m_slot)]; }
+        // At the forge: souls for +1 on the weapon in hand (max kMaxWeaponLevel)
+        int upgradeCost() const { return Rules::forgeCost(weaponLevel()); }
+        bool upgradeWeapon();
         WeaponId otherWeapon() const { return m_weapons[std::size_t(1 - m_slot)]; }
         const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
         bool canBlock() const { return classDef().shield && weaponDef().grip == Grip::OneHanded; }
@@ -253,6 +268,10 @@ namespace hd {
         const std::vector<Hazard>& hazards() const { return m_hazards; }
         const std::vector<Chest>& chests() const { return m_chests; }
         const std::vector<WeaponPickup>& weaponPickups() const { return m_weaponPickups; }
+        const std::vector<FloorItem>& items() const { return m_items; }
+        bool mapRevealed() const { return m_mapRevealed; }
+        bool compass() const { return m_compass; }
+        bool hasLantern() const { return m_lantern; }
         const std::vector<Pickup>& pickups() const { return m_pickups; }
         bool restedHere() const { return m_rested; }
         int bossIndex() const { return m_boss; }
@@ -293,11 +312,13 @@ namespace hd {
             None,
             Chest,
             Weapon,
+            Forge,
             Bonfire,
             Descend
         };
         Interaction interaction() const;
         bool nearBonfire() const;
+        bool nearForge() const;
         // Spend souls on a level (only at the bonfire); false if too poor or too far
         bool levelUp(Stat stat);
 
@@ -355,6 +376,11 @@ namespace hd {
         int m_choiceSalt = 0;
         std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
         int m_slot = 0;
+        std::array<int, 2> m_weaponLevels{0, 0};
+        std::vector<FloorItem> m_items;
+        bool m_mapRevealed = false;
+        bool m_compass = false;
+        bool m_lantern = false;
 
         Dungeon m_dungeon;
         std::vector<Enemy> m_enemies;

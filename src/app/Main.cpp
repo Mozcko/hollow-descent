@@ -9,7 +9,7 @@
 // Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, B roll, X flask, A interact,
 // Y swap, R3 lock-on, Back map, Start pause.
 // Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits;
-// HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class.
+// HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon.
 #include "app/Actor.h"
 #include "app/Kit.h"
 #include "game/Game.h"
@@ -46,6 +46,7 @@ namespace {
         Settings,
         Bonfire,
         Relic,
+        Forge,
         Dead,
         Victory
     };
@@ -269,7 +270,8 @@ namespace {
             if (m_platform->wasActionPressed("Pause")) {
                 if (m_screen == Screen::Game)
                     m_screen = Screen::Pause;
-                else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire)
+                else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire ||
+                         m_screen == Screen::Forge)
                     m_screen = Screen::Game;
                 else if (m_screen == Screen::Settings)
                     m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
@@ -495,10 +497,13 @@ namespace {
 
         void newRun(hd::PlayerClass playerClass, int startAct) {
             m_class = playerClass;
-            const std::uint32_t seed = m_progress.nextRunSeed();
+            std::uint32_t seed = m_progress.nextRunSeed();
+            if (const char* forced = std::getenv("HD_SEED")) seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
             ++m_progress.runs;
             saveProgress();
             m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct});
+            if (const char* weapon = std::getenv("HD_WEAPON"))
+                m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
             m_deathTimer = 0.0f;
             m_victoryTimer = 0.0f;
             m_lockedEnemy = -1;
@@ -568,13 +573,23 @@ namespace {
             case hd::Grip::TwoHanded:
                 g.idle = clipOr("2H_Melee_Idle", "Idle");
                 g.block = g.idle;
+                g.riposte = p.clip("2H_Melee_Attack_Stab");
+                if (m_gearWeapon == hd::WeaponId::Spear || m_gearWeapon == hd::WeaponId::Halberd) {
+                    // Polearms thrust
+                    g.combo[0] = p.clip("2H_Melee_Attack_Stab");
+                    g.combo[1] = p.clip(m_gearWeapon == hd::WeaponId::Halberd ? "2H_Melee_Attack_Slice"
+                                                                              : "2H_Melee_Attack_Stab");
+                    g.combo[2] = p.clip("2H_Melee_Attack_Stab");
+                    g.heavy = p.clip(m_gearWeapon == hd::WeaponId::Halberd ? "2H_Melee_Attack_Spin"
+                                                                           : "2H_Melee_Attack_Stab");
+                    break;
+                }
                 g.combo[0] = p.clip("2H_Melee_Attack_Slice");
                 g.combo[1] = p.clip(m_gearWeapon == hd::WeaponId::Greatsword ? "2H_Melee_Attack_Stab"
-                                                                             : "2H_Melee_Attack_Slice");
+                                                                             : "2H_Melee_Attack_Chop");
                 g.combo[2] = p.clip("2H_Melee_Attack_Spin");
                 g.heavy = p.clip(m_gearWeapon == hd::WeaponId::Greatsword ? "2H_Melee_Attack_Stab"
                                                                           : "2H_Melee_Attack_Chop");
-                g.riposte = p.clip("2H_Melee_Attack_Stab");
                 break;
             case hd::Grip::Dual:
                 g.combo[0] = p.clip("Dualwield_Melee_Attack_Slice");
@@ -606,6 +621,7 @@ namespace {
             m_spikes.clear();
             m_gates.clear();
             m_weaponViews.clear();
+            m_itemViews.clear();
         }
 
         // A static model at a place; its entities are the floor's (destroyed with it). Returns all of them,
@@ -683,6 +699,8 @@ namespace {
                 m_chestCoins.push_back(mge::Entity{});
             }
             for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
+            for (const hd::FloorItem& it : m_game->items())
+                m_itemViews.push_back(place(m_kit.item(it.kind), it.position, 0.0f)[0]);
             m_lockedEnemy = -1;
             m_camera.clearLockOn();
             m_camera.snap(m_game->playerPosition());
@@ -910,6 +928,26 @@ namespace {
                 play(m_sndClick, 0.5f);
                 break;
             case EventKind::NeedBoss: showMessage("Sealed while the boss lives", 2.0f); break;
+            case EventKind::ForgeOpened:
+                play(m_sndClick, 0.5f);
+                if (!m_demo) {
+                    m_screen = Screen::Forge;
+                    m_platform->setCursorLocked(false);
+                }
+                break;
+            case EventKind::WeaponUpgraded:
+                play(m_sndBoom, 0.4f);
+                m_sparks.burst(40, m_game->dungeon().forge() + glm::vec3(0.0f, 1.0f, 0.0f));
+                showMessage(std::string(m_game->weaponDef().name) + " +" + std::to_string(e.value), 1.5f);
+                break;
+            case EventKind::ItemTaken: {
+                static const char* texts[] = {"Map: the floor is revealed",
+                                              "Compass: special rooms and chests revealed",
+                                              "Lantern: a brighter light, and traps on the map"};
+                showMessage(texts[std::clamp(e.value, 0, 2)], 3.0f);
+                play(m_sndChest, 0.5f);
+                break;
+            }
             case EventKind::PlayerDied:
                 m_camera.clearLockOn();
                 m_lockedEnemy = -1;
@@ -1173,6 +1211,16 @@ namespace {
             const bool open = !m_game->bossAlive();
             m_registry.get<mge::Transform>(m_grateClosed).position.y = open ? -6.0f : 0.01f;
             m_registry.get<mge::Transform>(m_grateOpen).position.y = open ? 0.01f : -6.0f;
+            // Items float and turn until taken
+            for (std::size_t i = 0; i < m_itemViews.size() && i < m_game->items().size(); ++i) {
+                if (!m_registry.valid(m_itemViews[i])) continue;
+                const hd::FloorItem& it = m_game->items()[i];
+                mge::Transform& tf = m_registry.get<mge::Transform>(m_itemViews[i]);
+                tf.position =
+                    it.position +
+                    glm::vec3(0.0f, it.taken ? -10.0f : 0.7f + 0.12f * std::sin(m_clock * 2.5f), 0.0f);
+                tf.rotation = glm::angleAxis(m_clock * 1.5f, glm::vec3(0, 1, 0));
+            }
             // Weapons lying on the floor, turning slowly
             while (m_weaponViews.size() < m_game->weaponPickups().size()) m_weaponViews.push_back({});
             for (std::size_t i = 0; i < m_weaponViews.size(); ++i) {
@@ -1292,8 +1340,9 @@ namespace {
                 const float f = 0.85f + 0.15f * std::sin(m_clock * (9.0f + float(i)) + float(i) * 1.7f);
                 lights.push_back(mge::LocalLight::point(near[i]->flame, {1.0f, 0.6f, 0.25f}, 0.9f * f, 7.5f));
             }
-            lights.push_back(
-                mge::LocalLight::point(me + glm::vec3(0.0f, 2.6f, 0.0f), {0.9f, 0.8f, 0.65f}, 0.45f, 7.0f));
+            lights.push_back(mge::LocalLight::point(me + glm::vec3(0.0f, 2.6f, 0.0f), {0.9f, 0.8f, 0.65f},
+                                                    m_game->hasLantern() ? 0.9f : 0.45f,
+                                                    m_game->hasLantern() ? 11.0f : 7.0f));
             if (!m_game->bossAlive())
                 lights.push_back(mge::LocalLight::point(dungeon.trapdoor() + glm::vec3(0.0f, 1.5f, 0.0f),
                                                         {0.4f, 0.8f, 1.0f}, 2.2f * flicker, 12.0f));
@@ -1313,9 +1362,13 @@ namespace {
                                      glm::translate(glm::mat4(1.0f), b.position));
                 for (const hd::Pickup& pk : m_game->pickups()) {
                     const float bob = 0.15f * std::sin(m_clock * 3.0f + pk.position.x);
-                    m_renderer->draw(
-                        pk.kind == hd::PickupKind::Souls ? m_soulMesh : m_healMesh,
-                        glm::translate(glm::mat4(1.0f), pk.position + glm::vec3(0, 0.3f + bob, 0)));
+                    const glm::mat4 at =
+                        glm::translate(glm::mat4(1.0f), pk.position + glm::vec3(0, 0.1f + bob, 0));
+                    if (pk.kind == hd::PickupKind::Souls)
+                        drawModel(m_kit.souls(),
+                                  glm::scale(glm::rotate(at, m_clock, glm::vec3(0, 1, 0)), glm::vec3(0.6f)));
+                    else
+                        m_renderer->draw(m_healMesh, glm::translate(at, glm::vec3(0, 0.2f, 0)));
                 }
                 if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
                 const glm::mat4 inv = glm::inverse(view);
@@ -1354,6 +1407,7 @@ namespace {
             case Screen::Settings: settingsMenu(); break;
             case Screen::Bonfire: bonfireMenu(); break;
             case Screen::Relic: relicMenu(); break;
+            case Screen::Forge: forgeMenu(); break;
             case Screen::Dead: deathMenu(); break;
             case Screen::Victory: victoryMenu(); break;
             case Screen::Game: break;
@@ -1405,7 +1459,12 @@ namespace {
                 for (int x = 0; x < d.width(); ++x) {
                     const glm::ivec2 c{x, z};
                     const bool inBoss = boss.contains(c);
-                    if (!d.floor(c) || (!m_game->seen(c) && !inBoss)) continue;
+                    const int room = d.roomAt(c);
+                    const bool special =
+                        room >= 0 && d.rooms()[std::size_t(room)].type != hd::RoomType::Normal;
+                    const bool known =
+                        m_game->seen(c) || m_game->mapRevealed() || (m_game->compass() && special);
+                    if (!d.floor(c) || (!known && !inBoss)) continue;
                     glm::vec4 color{0.38f, 0.38f, 0.4f, 0.9f};
                     if (const int r = d.roomAt(c); r >= 0) {
                         switch (d.rooms()[std::size_t(r)].type) {
@@ -1413,11 +1472,13 @@ namespace {
                         case hd::RoomType::Normal: color = {0.55f, 0.55f, 0.58f, 0.9f}; break;
                         case hd::RoomType::Treasure: color = {0.9f, 0.75f, 0.2f, 0.9f}; break;
                         case hd::RoomType::Shrine: color = {0.6f, 0.3f, 0.8f, 0.9f}; break;
+                        case hd::RoomType::Forge: color = {0.35f, 0.55f, 0.8f, 0.9f}; break;
                         case hd::RoomType::Boss:
                             color = {0.7f, 0.12f, 0.1f, m_game->seen(c) ? 0.95f : 0.5f};
                             break;
                         }
                     }
+                    if (!m_game->seen(c)) color.a *= 0.55f; // Known from the map, not yet visited
                     m_ui2d->rect(origin + glm::vec2(float(x), float(z)) * cell, glm::vec2(cell - 1.0f),
                                  color);
                 }
@@ -1426,8 +1487,14 @@ namespace {
                 m_ui2d->rect(m - glm::vec2(s * 0.5f), glm::vec2(s), color);
             };
             if (!m_game->bossAlive()) marker(d.trapdoor(), {0.4f, 0.9f, 1.0f, 1.0f}, cell * 0.7f);
+            if (m_game->hasLantern())
+                for (const hd::SpikeTrap& t : d.traps())
+                    marker(t.center, {0.9f, 0.3f, 0.2f, 0.9f}, cell * 0.5f);
+            for (const hd::FloorItem& it : m_game->items())
+                if (!it.taken && (m_game->seen(hd::Dungeon::cellAt(it.position)) || m_game->compass()))
+                    marker(it.position, {0.5f, 1.0f, 0.5f, 1.0f}, cell * 0.4f);
             for (const hd::Chest& ch : m_game->chests())
-                if (!ch.opened && m_game->seen(hd::Dungeon::cellAt(ch.position)))
+                if (!ch.opened && (m_game->seen(hd::Dungeon::cellAt(ch.position)) || m_game->compass()))
                     marker(ch.position, {1.0f, 0.9f, 0.4f, 1.0f}, cell * 0.4f);
             marker(m_game->playerPosition(), {1.0f, 1.0f, 1.0f, 1.0f}, cell * 0.55f);
             if (m_bigMap)
@@ -1468,9 +1535,11 @@ namespace {
             m_ui.progressBar(g.stamina() / g.maxStamina(), "STAMINA", {0.25f, 0.7f, 0.3f, 1.0f});
             m_ui.label(std::string(g.classDef().name) + "   Depth " + std::to_string(g.depth()) +
                        "   Flasks " + std::to_string(g.flasks()) + "/" + std::to_string(g.maxFlasks()));
-            std::string weapons = std::string(g.weaponDef().name);
+            auto level = [](int l) { return l > 0 ? " +" + std::to_string(l) : std::string(); };
+            std::string weapons = std::string(g.weaponDef().name) + level(g.weaponLevel());
             if (g.otherWeapon() != hd::WeaponId::Count)
-                weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name);
+                weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name) +
+                           level(g.otherWeaponLevel());
             m_ui.label(weapons);
             for (const hd::Relic r : g.relics()) {
                 const hd::RelicInfo info = hd::relicInfo(r);
@@ -1503,6 +1572,7 @@ namespace {
                         if (!w.taken && glm::distance(w.position, g.playerPosition()) < 2.0f)
                             prompt = "E / A: take the " + std::string(hd::weaponDef(w.weapon).name);
                     break;
+                case hd::Game::Interaction::Forge: prompt = "E / A: the forge"; break;
                 case hd::Game::Interaction::Bonfire:
                     prompt = g.restedHere() ? "E / A: the bonfire (level up)" : "E / A: rest at the bonfire";
                     break;
@@ -1512,14 +1582,14 @@ namespace {
                 case hd::Game::Interaction::None: break;
                 }
                 if (!prompt.empty()) {
-                    m_ui.beginPanel("prompt", mge::ui::Anchor::Bottom, {380, 0}, mge::ui::Axis::Column,
+                    m_ui.beginPanel("prompt", mge::ui::Anchor::Bottom, {560, 0}, mge::ui::Axis::Column,
                                     {0, -130});
                     m_ui.label(prompt, center);
                     m_ui.endPanel();
                 }
             }
             if (m_messageTimer > 0.0f) {
-                m_ui.beginPanel("message", mge::ui::Anchor::Top, {560, 0}, mge::ui::Axis::Column, {0, 150});
+                m_ui.beginPanel("message", mge::ui::Anchor::Top, {760, 0}, mge::ui::Axis::Column, {0, 150});
                 m_ui.label(m_message, center);
                 m_ui.endPanel();
             }
@@ -1690,6 +1760,42 @@ namespace {
             g.events().clear();
         }
 
+        void forgeMenu() {
+            hd::Game& g = *m_game;
+            m_ui.beginPanel("forge", mge::ui::Anchor::Center, {460, 0});
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            m_ui.label("FORGE", center);
+            m_ui.label("Souls " + std::to_string(g.souls()), center);
+            const std::string name = std::string(g.weaponDef().name) + " +" + std::to_string(g.weaponLevel());
+            if (g.weaponLevel() >= hd::kMaxWeaponLevel) {
+                m_ui.label(name + "  (fully reinforced)", center);
+            } else {
+                m_ui.label(name + "  ->  +" + std::to_string(g.weaponLevel() + 1) + "   (+12% damage)",
+                           center);
+                if (m_ui.button("Reinforce  -  " + std::to_string(g.upgradeCost()) + " souls")) {
+                    if (!g.upgradeWeapon()) play(m_sndClick, 0.3f);
+                }
+            }
+            if (m_ui.button("Leave") || m_ui.backPressed()) resume();
+            m_ui.endPanel();
+            for (const hd::Event& e : g.events()) onEvent(e);
+            g.events().clear();
+        }
+
+        // Draws a static model's meshes at `transform` (for things that come and go every frame)
+        void drawModel(const mge::GpuModel& model, const glm::mat4& transform) {
+            for (const mge::GpuModelNode& node : model.nodes) {
+                if (node.meshIndex < 0) continue;
+                for (const mge::GpuModelPrimitive& prim :
+                     model.meshes[std::size_t(node.meshIndex)].primitives) {
+                    const mge::Texture2D* tex =
+                        prim.textureIndex >= 0 ? &model.textures[std::size_t(prim.textureIndex)] : nullptr;
+                    m_renderer->draw(prim.mesh, transform * node.modelMatrix, tex, prim.pass);
+                }
+            }
+        }
+
         void deathMenu() {
             m_ui.beginPanel("dead", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
             mge::ui::TextOptions center;
@@ -1788,6 +1894,7 @@ namespace {
         std::vector<mge::Entity> m_chestLids, m_chestCoins, m_spikes, m_gates;
         std::vector<std::vector<mge::Entity>> m_props;
         std::vector<WeaponView> m_weaponViews;
+        std::vector<mge::Entity> m_itemViews; // Holders of the floor items (Map, Compass, Lantern)
         mge::Entity m_grateOpen{}, m_grateClosed{};
         std::vector<Torch> m_torches;
         mge::ThirdPersonCamera m_camera;

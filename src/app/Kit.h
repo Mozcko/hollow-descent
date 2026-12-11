@@ -39,6 +39,8 @@ namespace hd {
         const mge::GpuModel& spikes() const { return m_spikes; }
         const mge::GpuModel& gate() const { return m_gate; }
         const mge::GpuModel& grate(bool open) const { return open ? m_grateOpen : m_grateClosed; }
+        const mge::GpuModel& item(ItemKind kind) const { return m_items[std::size_t(kind)]; }
+        const mge::GpuModel& souls() const { return m_souls; }
 
         const mge::GpuModel& blade() const { return m_blade; }
         const mge::GpuModel& axe() const { return m_axe; }
@@ -57,6 +59,9 @@ namespace hd {
         mge::GpuModel m_wall, m_wallCracked, m_pillar, m_column, m_candles;
         mge::GpuModel m_barrel, m_crates, m_spikes, m_gate, m_grateOpen, m_grateClosed;
         mge::GpuModel m_torch;
+        std::array<mge::GpuModel, 3> m_items; // Map, Compass, Lantern
+        mge::GpuModel m_souls, m_anvil, m_grindstone, m_goldBars, m_ironBars, m_logs, m_stone, m_textiles,
+            m_parts;
         std::array<mge::GpuModel, 3> m_banners;
         mge::GpuModel m_chest, m_chestGold, m_coins, m_bonfireSword;
         mge::GpuModel m_blade, m_axe, m_staff, m_smallShield, m_largeShield;

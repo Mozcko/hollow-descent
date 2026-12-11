@@ -60,6 +60,10 @@ namespace hd {
         Daggers,
         Staff,
         Wand,
+        Mace,
+        Warhammer,
+        Halberd,
+        Spear,
         Count // = no weapon
     };
     inline constexpr int kWeaponCount = int(WeaponId::Count);
@@ -103,6 +107,15 @@ namespace hd {
         Count
     };
     inline constexpr int kRelicCount = int(Relic::Count);
+
+    // Isaac-style floor items (RPG Tools kit)
+    enum class ItemKind : std::uint8_t {
+        Map,     // Reveals the floor's layout
+        Compass, // Reveals the special rooms, chests and traps
+        Lantern  // For the run: a brighter light and the traps on the map
+    };
+
+    inline constexpr int kMaxWeaponLevel = 5;
 
     enum class Stat : std::uint8_t {
         Vigor,

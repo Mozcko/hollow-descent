@@ -23,7 +23,8 @@ namespace hd {
         for (std::size_t i = 0; i < m_heroes.size(); ++i)
             ok &= loadModel(device, std::string("characters/") + heroes[i] + ".glb", m_heroes[i]);
         const char* gear[] = {"sword_1handed", "axe_1handed", "axe_2handed", "sword_2handed",
-                              "dagger",        "staff",       "wand"};
+                              "dagger",        "staff",       "wand",        "hammer_C",
+                              "hammer_B",      "halberd",     "spear_A"};
         for (std::size_t i = 0; i < m_gear.size(); ++i)
             ok &= loadModel(device, std::string("gear/") + gear[i] + ".gltf", m_gear[i]);
         ok &= loadModel(device, "gear/shield_round.gltf", m_shield);
@@ -51,6 +52,18 @@ namespace hd {
         ok &= loadModel(device, "dungeon/floor_tile_big_grate_open.glb", m_grateOpen);
         ok &= loadModel(device, "dungeon/floor_tile_big_grate.glb", m_grateClosed);
         ok &= loadModel(device, "dungeon/torch_mounted.glb", m_torch);
+        ok &= loadModel(device, "tools/map_rolled.gltf", m_items[0]);
+        ok &= loadModel(device, "tools/compass_base.gltf", m_items[1]);
+        ok &= loadModel(device, "tools/lantern.gltf", m_items[2]);
+        ok &= loadModel(device, "tools/anvil.gltf", m_anvil);
+        ok &= loadModel(device, "tools/grindstone.gltf", m_grindstone);
+        ok &= loadModel(device, "resources/Gold_Nuggets.gltf", m_souls);
+        ok &= loadModel(device, "resources/Gold_Bars_Stack_Small.gltf", m_goldBars);
+        ok &= loadModel(device, "resources/Iron_Bars_Stack_Small.gltf", m_ironBars);
+        ok &= loadModel(device, "resources/Wood_Log_Stack.gltf", m_logs);
+        ok &= loadModel(device, "resources/Stone_Chunks_Large.gltf", m_stone);
+        ok &= loadModel(device, "resources/Textiles_Stack_Large_Colored.gltf", m_textiles);
+        ok &= loadModel(device, "resources/Parts_Pile_Medium.gltf", m_parts);
         ok &= loadModel(device, "dungeon/banner_patternA_red.glb", m_banners[0]);
         ok &= loadModel(device, "dungeon/banner_thin_red.glb", m_banners[1]);
         ok &= loadModel(device, "dungeon/banner_red.glb", m_banners[2]);
@@ -93,6 +106,14 @@ namespace hd {
         case PieceKind::Pillar: return &m_pillar;
         case PieceKind::Column: return &m_column;
         case PieceKind::Candles: return &m_candles;
+        case PieceKind::Anvil: return &m_anvil;
+        case PieceKind::Grindstone: return &m_grindstone;
+        case PieceKind::GoldBars: return &m_goldBars;
+        case PieceKind::IronBars: return &m_ironBars;
+        case PieceKind::WoodLogs: return &m_logs;
+        case PieceKind::StoneChunks: return &m_stone;
+        case PieceKind::Textiles: return &m_textiles;
+        case PieceKind::PartsPile: return &m_parts;
         }
         return nullptr;
     }

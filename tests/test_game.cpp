@@ -333,3 +333,44 @@ TEST_CASE("The same seed and inputs give the same run") {
     for (std::size_t i = 0; i < a.enemies().size(); ++i)
         CHECK(a.enemies()[i].position == b.enemies()[i].position);
 }
+
+TEST_CASE("The forge upgrades the weapon in hand with souls") {
+    for (std::uint32_t seed = 1; seed < 200; ++seed) {
+        Game g(seed);
+        if (!g.dungeon().hasForge()) continue;
+        g.clearEnemies();
+        g.setSouls(100000);
+        const float before = g.currentAttack().damage;
+        (void)before;
+        g.setPlayer(g.dungeon().forge() + glm::vec3(0, 0, 1.8f), kPi);
+        REQUIRE(g.interaction() == Game::Interaction::Forge);
+        CHECK(g.weaponLevel() == 0);
+        const int cost = g.upgradeCost();
+        CHECK(g.upgradeWeapon());
+        CHECK(g.weaponLevel() == 1);
+        CHECK(g.souls() == 100000 - cost);
+        for (int i = 0; i < 10; ++i) g.upgradeWeapon();
+        CHECK(g.weaponLevel() == kMaxWeaponLevel);
+        g.setPlayer(g.dungeon().bonfire(), 0.0f);
+        CHECK_FALSE(g.upgradeWeapon());
+        return;
+    }
+    FAIL("no floor with a forge");
+}
+
+TEST_CASE("Floor items reveal the map") {
+    for (std::uint32_t seed = 1; seed < 200; ++seed) {
+        Game g(seed);
+        if (g.items().empty() || g.items()[0].kind != ItemKind::Map) continue;
+        g.clearEnemies();
+        CHECK_FALSE(g.mapRevealed());
+        g.setPlayer(g.items()[0].position, 0.0f);
+        g.step({});
+        CHECK(g.mapRevealed());
+        CHECK(g.items()[0].taken);
+        g.startFloor(2);
+        CHECK_FALSE(g.mapRevealed()); // Per floor
+        return;
+    }
+    FAIL("no floor with a map");
+}

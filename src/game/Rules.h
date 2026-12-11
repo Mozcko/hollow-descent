@@ -35,6 +35,7 @@ namespace hd {
         bool superArmor = false; // Heavies can't be interrupted
         MagicHeavy magicHeavy = MagicHeavy::None;
         float boltSpeed = 14.0f; // Magic: light attacks shoot bolts
+        float stagger = 1.0f;    // × poise damage (blunt weapons break guards)
     };
 
     inline const WeaponDef& weaponDef(WeaponId id) {
@@ -93,6 +94,43 @@ namespace hd {
              false,
              MagicHeavy::Spread,
              17.0f},
+            {"Mace",
+             Grip::OneHanded,
+             {{{16, 0.6f, 0.22f, 0.36f, 23, 2.3f, 140, 1.4f},
+               {16, 0.6f, 0.22f, 0.36f, 25, 2.3f, 140, 1.4f},
+               {20, 0.75f, 0.3f, 0.46f, 36, 2.4f, 160, 2.0f}}},
+             3,
+             {34, 1.1f, 0.52f, 0.68f, 58, 2.5f, 120, 2.4f},
+             false,
+             MagicHeavy::None,
+             14.0f,
+             1.7f},
+            {"Warhammer",
+             Grip::TwoHanded,
+             {{{24, 0.9f, 0.38f, 0.54f, 40, 2.8f, 160, 1.0f},
+               {24, 0.9f, 0.38f, 0.54f, 42, 2.8f, 160, 1.0f},
+               {28, 1.1f, 0.5f, 0.66f, 58, 2.9f, 220, 1.0f}}},
+             3,
+             {44, 1.4f, 0.72f, 0.9f, 92, 3.0f, 160, 1.6f},
+             true,
+             MagicHeavy::None,
+             14.0f,
+             2.2f},
+            {"Halberd",
+             Grip::TwoHanded,
+             {{{20, 0.8f, 0.32f, 0.48f, 30, 3.6f, 90, 1.6f},
+               {20, 0.8f, 0.32f, 0.48f, 30, 3.4f, 180, 1.2f},
+               {24, 1.0f, 0.42f, 0.58f, 44, 3.8f, 60, 2.4f}}},
+             3,
+             {36, 1.2f, 0.58f, 0.76f, 62, 3.8f, 200, 1.6f},
+             true},
+            {"Spear",
+             Grip::TwoHanded,
+             {{{14, 0.5f, 0.18f, 0.3f, 20, 3.8f, 50, 2.2f},
+               {14, 0.5f, 0.18f, 0.3f, 21, 3.8f, 50, 2.2f},
+               {18, 0.65f, 0.26f, 0.4f, 30, 4.0f, 60, 3.0f}}},
+             3,
+             {28, 0.95f, 0.42f, 0.58f, 46, 4.2f, 50, 4.0f}},
         }};
         return kWeapons[std::size_t(id)];
     }
@@ -202,6 +240,9 @@ namespace hd {
         }
         // Souls for the next level when `level` levels were bought this run
         static int levelCost(int level) { return 120 + 70 * level + 12 * level * level; }
+        // Souls to take a weapon from +level to +level+1 at a forge; each level adds 12 % damage
+        static int forgeCost(int level) { return 150 + 130 * level; }
+        static float forgeDamage(int level) { return 1.0f + 0.12f * float(level); }
     };
 
     // The boss at the end of each floor
