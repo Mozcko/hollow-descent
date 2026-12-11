@@ -1,6 +1,9 @@
 #include "game/Dungeon.h"
 
+#include "game/Rules.h"
+
 #include <mge/core/Random.h>
+#include <mge/procgen/MeshData.h>
 #include <mge/procgen/MeshOps.h>
 #include <mge/procgen/Primitives.h>
 
@@ -29,8 +32,7 @@ namespace hd {
                 {{60, 15, 25, 0}, {30, 25, 30, 15}, {15, 35, 25, 25}}};
             std::array<int, 4> w = kWeights[std::size_t(std::clamp(actOf(depth), 0, 2))];
             if (depth >= 2) w[3] = std::max(w[3], 10);
-            const int total = w[0] + w[1] + w[2] + w[3];
-            int r = int(rng.nextBounded(std::uint32_t(total)));
+            int r = int(rng.nextBounded(std::uint32_t(w[0] + w[1] + w[2] + w[3])));
             for (int i = 0; i < 4; ++i) {
                 if (r < w[std::size_t(i)]) return EnemyKind(i);
                 r -= w[std::size_t(i)];
@@ -43,9 +45,25 @@ namespace hd {
         return {float(min.x + max.x) * 0.5f * kCell, 0.0f, float(min.y + max.y) * 0.5f * kCell};
     }
 
+    bool Room::containsPoint(const glm::vec3& p, float margin) const {
+        return p.x >= float(min.x) * kCell + margin && p.x <= float(max.x) * kCell - margin &&
+               p.z >= float(min.y) * kCell + margin && p.z <= float(max.y) * kCell - margin;
+    }
+
     bool Dungeon::floor(const glm::ivec2& c) const {
         if (c.x < 0 || c.y < 0 || c.x >= m_width || c.y >= m_height) return false;
         return m_cells[std::size_t(c.y * m_width + c.x)] != 0;
+    }
+
+    int Dungeon::roomAt(const glm::ivec2& cell) const {
+        for (std::size_t i = 0; i < m_rooms.size(); ++i)
+            if (m_rooms[i].contains(cell)) return int(i);
+        return -1;
+    }
+
+    bool Dungeon::trapAt(const glm::ivec2& cell) const {
+        return std::any_of(m_traps.begin(), m_traps.end(),
+                           [&](const SpikeTrap& t) { return cellAt(t.center) == cell; });
     }
 
     void Dungeon::carveRoom(const Room& room) {
@@ -115,12 +133,13 @@ namespace hd {
                         return true;
                 return false;
             };
-            auto tryPlace = [&](glm::ivec2 size) {
+            auto tryPlace = [&](glm::ivec2 size, RoomType type) {
                 for (int i = 0; i < 30; ++i) {
                     Room r;
                     r.min = {randRange(rng, 1, d.m_width - 1 - size.x),
                              randRange(rng, 1, d.m_height - 1 - size.y)};
                     r.max = r.min + size;
+                    r.type = type;
                     if (!overlaps(r)) {
                         d.m_rooms.push_back(r);
                         return true;
@@ -128,21 +147,24 @@ namespace hd {
                 }
                 return false;
             };
-            tryPlace({2, 2});                         // Start: the bonfire room
-            if (isBossDepth(depth)) tryPlace({4, 4}); // The boss arena
+            if (!tryPlace({2, 2}, RoomType::Start) || !tryPlace({4, 4}, RoomType::Boss)) continue;
             for (int i = 0; i < settings.roomAttempts && int(d.m_rooms.size()) < settings.maxRooms; ++i)
-                tryPlace({randRange(rng, 2, 4), randRange(rng, 2, 3) + (rng.nextFloat01() < 0.3f ? 1 : 0)});
-            if (d.m_rooms.size() < 5) continue;
+                tryPlace({randRange(rng, 2, 4), randRange(rng, 2, 3) + (rng.nextFloat01() < 0.3f ? 1 : 0)},
+                         RoomType::Normal);
+            if (d.m_rooms.size() < 6) continue;
 
             for (const Room& r : d.m_rooms) d.carveRoom(r);
             auto cellOf = [&](const Room& r) {
                 return glm::ivec2(randRange(rng, r.min.x, r.max.x - 1), randRange(rng, r.min.y, r.max.y - 1));
             };
-            // Each room joins its nearest earlier room (a tree); some get a second corridor (loops)
-            for (std::size_t i = 1; i < d.m_rooms.size(); ++i) {
+            // Each room joins its nearest earlier room (a tree, loops sometimes). The boss room (index 1) is
+            // left out and joined last, to its nearest ordinary room, so it hangs off the far end of the map
+            for (std::size_t i = 2; i < d.m_rooms.size(); ++i) {
                 std::vector<std::pair<float, std::size_t>> byDistance;
                 for (std::size_t j = 0; j < i; ++j)
-                    byDistance.emplace_back(glm::length(d.m_rooms[i].center() - d.m_rooms[j].center()), j);
+                    if (j != 1)
+                        byDistance.emplace_back(glm::length(d.m_rooms[i].center() - d.m_rooms[j].center()),
+                                                j);
                 std::sort(byDistance.begin(), byDistance.end());
                 d.carveCorridor(cellOf(d.m_rooms[i]), cellOf(d.m_rooms[byDistance[0].second]),
                                 rng.nextFloat01() < 0.5f);
@@ -150,24 +172,45 @@ namespace hd {
                     d.carveCorridor(cellOf(d.m_rooms[i]), cellOf(d.m_rooms[byDistance[1].second]),
                                     rng.nextFloat01() < 0.5f);
             }
+            {
+                std::size_t nearest = 2;
+                for (std::size_t j = 2; j < d.m_rooms.size(); ++j)
+                    if (glm::length(d.m_rooms[j].center() - d.m_rooms[1].center()) <
+                        glm::length(d.m_rooms[nearest].center() - d.m_rooms[1].center()))
+                        nearest = j;
+                d.carveCorridor(cellOf(d.m_rooms[1]), cellOf(d.m_rooms[nearest]), rng.nextFloat01() < 0.5f);
+            }
+            // The boss room must be a real walk from the bonfire
+            const glm::ivec2 startCell = d.m_rooms[0].min;
+            if (d.walkDistance(startCell, d.m_rooms[1].min) < 6) continue;
 
-            // The exit is the room farthest from the start (the boss arena on boss floors)
-            const glm::ivec2 startCell = Dungeon::cellAt(d.m_rooms[0].center() - glm::vec3(0.1f));
-            int best = -1;
-            for (std::size_t i = 1; i < d.m_rooms.size(); ++i) {
-                const int dist =
-                    d.walkDistance(startCell, Dungeon::cellAt(d.m_rooms[i].center() - glm::vec3(0.1f)));
-                if (dist > best) {
-                    best = dist;
-                    d.m_exitRoom = int(i);
+            // A treasure room, and sometimes a shrine
+            std::vector<std::size_t> others;
+            for (std::size_t i = 2; i < d.m_rooms.size(); ++i) others.push_back(i);
+            const std::size_t treasure = rng.nextBounded(std::uint32_t(others.size()));
+            d.m_rooms[others[treasure]].type = RoomType::Treasure;
+            others.erase(others.begin() + std::ptrdiff_t(treasure));
+            if (rng.nextFloat01() < 0.45f && others.size() > 2)
+                d.m_rooms[others[rng.nextBounded(std::uint32_t(others.size()))]].type = RoomType::Shrine;
+
+            // Spike traps: in corridors, and one in some ordinary rooms (never next to the bonfire or the
+            // gates)
+            for (int z = 0; z < d.m_height; ++z)
+                for (int x = 0; x < d.m_width; ++x) {
+                    const glm::ivec2 c{x, z};
+                    if (!d.floor(c) || d.roomAt(c) >= 0) continue;
+                    bool nearSpecial = false;
+                    for (const glm::ivec2& dir : kDirs) {
+                        const int r = d.roomAt(c + dir);
+                        if (r >= 0 && d.m_rooms[std::size_t(r)].type != RoomType::Normal) nearSpecial = true;
+                    }
+                    if (!nearSpecial && rng.nextFloat01() < 0.14f)
+                        d.m_traps.push_back({cellCenter(c), randFloat(rng, 0.0f, 3.0f)});
                 }
-            }
-            if (isBossDepth(depth)) {
-                d.m_exitRoom = 1;
-                // The arena must not be a short walk from the bonfire
-                if (d.walkDistance(startCell, Dungeon::cellAt(d.m_rooms[1].center() - glm::vec3(0.1f))) < 5)
-                    continue;
-            }
+            for (const Room& r : d.m_rooms)
+                if (r.type == RoomType::Normal && rng.nextFloat01() < 0.3f)
+                    d.m_traps.push_back({cellCenter(cellOf(r)), randFloat(rng, 0.0f, 3.0f)});
+
             d.buildPieces(seed);
             d.placeContent(seed);
             d.buildCollision();
@@ -178,39 +221,49 @@ namespace hd {
 
     void Dungeon::buildPieces(std::uint32_t seed) {
         mge::Pcg32 rng(mge::hash2i(int(seed), m_depth, 0xdec0u), 11);
-        // Floors
         for (int z = 0; z < m_height; ++z)
             for (int x = 0; x < m_width; ++x) {
-                if (!floor({x, z})) continue;
+                if (!floor({x, z}) || trapAt({x, z})) continue;
                 const PieceKind kind = rng.nextFloat01() < 0.2f ? PieceKind::FloorAlt : PieceKind::Floor;
                 m_pieces.push_back({kind, cellCenter({x, z}), float(rng.nextBounded(4)) * kPi * 0.5f});
             }
-        auto inRoom = [&](const glm::ivec2& c) {
-            return std::any_of(m_rooms.begin(), m_rooms.end(), [&](const Room& r) { return r.contains(c); });
-        };
-        // Walls on every edge between a floor cell and a solid one, facing the floor
+        // Walls on every edge between a floor cell and a solid one, facing the floor; gates on the boss
+        // room's openings
+        const Room& boss = m_rooms[std::size_t(m_bossRoom)];
         for (int z = 0; z < m_height; ++z)
             for (int x = 0; x < m_width; ++x) {
                 const glm::ivec2 c{x, z};
                 if (!floor(c)) continue;
+                const int room = roomAt(c);
                 for (const glm::ivec2& dir : kDirs) {
-                    if (floor(c + dir)) continue;
                     const glm::vec3 inward(-float(dir.x), 0.0f, -float(dir.y));
                     const glm::vec3 edge = cellCenter(c) - inward * (kCell * 0.5f);
                     const float yaw = std::atan2(inward.x, inward.z);
+                    const bool alongX = dir.x == 0;
+                    const glm::vec3 wallSize = alongX ? glm::vec3(kCell, kWallHeight, kWallThickness)
+                                                      : glm::vec3(kWallThickness, kWallHeight, kCell);
+                    if (floor(c + dir)) {
+                        if (boss.contains(c) && !boss.contains(c + dir)) {
+                            m_gates.push_back({edge, yaw});
+                            Obstacle gate{edge + glm::vec3(0.0f, kWallHeight * 0.5f, 0.0f), wallSize};
+                            gate.gate = true;
+                            m_obstacles.push_back(gate);
+                        }
+                        continue;
+                    }
                     PieceKind kind = PieceKind::Wall;
                     const float r = rng.nextFloat01();
-                    if (inRoom(c) && r < 0.16f)
+                    const bool decorated = room >= 0;
+                    const float torches =
+                        room >= 0 && m_rooms[std::size_t(room)].type == RoomType::Boss ? 0.35f : 0.16f;
+                    if (decorated && r < torches)
                         kind = PieceKind::WallTorch;
-                    else if (inRoom(c) && r < 0.24f)
+                    else if (decorated && r < torches + 0.08f)
                         kind = PieceKind::WallBanner;
                     else if (r < 0.36f)
                         kind = PieceKind::WallCracked;
                     m_pieces.push_back({kind, edge, yaw});
-                    const bool alongX = dir.x == 0;
-                    m_obstacles.push_back({edge + glm::vec3(0.0f, kWallHeight * 0.5f, 0.0f),
-                                           alongX ? glm::vec3(kCell, kWallHeight, kWallThickness)
-                                                  : glm::vec3(kWallThickness, kWallHeight, kCell)});
+                    m_obstacles.push_back({edge + glm::vec3(0.0f, kWallHeight * 0.5f, 0.0f), wallSize});
                 }
             }
         // Pillars where walls meet at an angle, hiding the joints
@@ -219,11 +272,7 @@ namespace hd {
                 const bool q00 = floor({vx - 1, vz - 1}), q10 = floor({vx, vz - 1}),
                            q01 = floor({vx - 1, vz}), q11 = floor({vx, vz});
                 const int quadrants = int(q00) + int(q10) + int(q01) + int(q11);
-                // Edges leaving the vertex: walled when exactly one side is floor
-                const bool north = q01 != q11; // +z edge between (vx-1, vz) and (vx, vz)
-                const bool south = q00 != q10;
-                const bool east = q10 != q11; // +x edge between (vx, vz-1) and (vx, vz)
-                const bool west = q00 != q01;
+                const bool north = q01 != q11, south = q00 != q10, east = q10 != q11, west = q00 != q01;
                 const int walls = int(north) + int(south) + int(east) + int(west);
                 const bool straight = walls == 2 && ((north && south) || (east && west));
                 if (walls == 0 || quadrants < 2 || straight) continue;
@@ -243,56 +292,22 @@ namespace hd {
     }
 
     bool Dungeon::freeSpot(const glm::vec3& p, float margin) const {
-        if (!floor(cellAt(p))) return false;
+        if (!floor(cellAt(p)) || trapAt(cellAt(p))) return false;
         return !blocked({p.x, p.z}, margin);
     }
 
     void Dungeon::placeContent(std::uint32_t seed) {
         mge::Pcg32 rng(mge::hash2i(int(seed), m_depth, 0xc0de5u), 13);
-        const Room& start = m_rooms[0];
-        m_bonfire = start.center();
+        m_bonfire = m_rooms[0].center();
         m_playerStart = m_bonfire + glm::vec3(0.0f, 0.0f, 1.8f);
         m_obstacles.push_back({m_bonfire + glm::vec3(0.0f, 0.25f, 0.0f), {1.2f, 0.5f, 1.2f}});
-        const Room& exitRoom = m_rooms[std::size_t(m_exitRoom)];
-        m_exit = exitRoom.center();
-        m_pieces.push_back({PieceKind::Grate, m_exit, 0.0f});
 
-        auto addProp = [&](PieceKind kind, const glm::vec3& p, const glm::vec3& size) {
-            m_pieces.push_back({kind, p, float(rng.nextBounded(4)) * kPi * 0.5f});
-            m_obstacles.push_back({p + glm::vec3(0.0f, size.y * 0.5f, 0.0f), size});
-        };
-        // Columns inside big rooms (not the start or the boss arena); barrels and crates in corners
-        for (std::size_t i = 1; i < m_rooms.size(); ++i) {
-            const Room& r = m_rooms[i];
-            const bool arena = int(i) == m_exitRoom && bossFloor();
-            if (!arena && r.size().x >= 3 && r.size().y >= 3 && rng.nextFloat01() < 0.6f) {
-                for (const int vx : {r.min.x + 1, r.max.x - 1})
-                    for (const int vz : {r.min.y + 1, r.max.y - 1})
-                        addProp(PieceKind::Column, glm::vec3(float(vx) * kCell, 0.0f, float(vz) * kCell),
-                                {0.7f, 1.4f, 0.7f});
-            }
-            const std::array<glm::ivec2, 4> corners{r.min, glm::ivec2(r.max.x - 1, r.min.y),
-                                                    glm::ivec2(r.min.x, r.max.y - 1), r.max - glm::ivec2(1)};
-            for (const glm::ivec2& c : corners) {
-                if (arena || rng.nextFloat01() > 0.35f) continue;
-                // Only true corners (walls on both outer sides), so no corridor gets blocked
-                const glm::ivec2 out(c.x == r.min.x ? -1 : 1, c.y == r.min.y ? -1 : 1);
-                if (floor(c + glm::ivec2(out.x, 0)) || floor(c + glm::ivec2(0, out.y))) continue;
-                const glm::vec3 p = cellCenter(c) + glm::vec3(float(out.x), 0.0f, float(out.y)) * 0.5f;
-                if (rng.nextFloat01() < 0.5f)
-                    addProp(PieceKind::Barrel, p, {1.6f, 2.0f, 1.6f});
-                else
-                    addProp(PieceKind::Crates, p, {1.8f, 1.6f, 1.8f});
-            }
-        }
-
-        // Enemies: a few per room (more deeper), a rare one in corridors; a boss in the arena
-        auto spotIn = [&](const Room& r, glm::vec3& out) {
+        auto spotIn = [&](const Room& r, float margin, glm::vec3& out) {
             for (int tries = 0; tries < 40; ++tries) {
                 const glm::vec3 p(
                     randFloat(rng, float(r.min.x) * kCell + 1.6f, float(r.max.x) * kCell - 1.6f), 0.0f,
                     randFloat(rng, float(r.min.y) * kCell + 1.6f, float(r.max.y) * kCell - 1.6f));
-                if (!freeSpot(p, 0.8f)) continue;
+                if (!freeSpot(p, margin)) continue;
                 if (std::any_of(m_enemies.begin(), m_enemies.end(),
                                 [&](const EnemySpawn& e) { return glm::length(e.position - p) < 2.0f; }))
                     continue;
@@ -301,57 +316,110 @@ namespace hd {
             }
             return false;
         };
+        auto addBreakable = [&](BreakableKind kind, const glm::vec3& p) {
+            m_breakables.push_back({kind, p, float(rng.nextBounded(4)) * kPi * 0.5f});
+            const glm::vec3 size =
+                kind == BreakableKind::Barrel ? glm::vec3(1.6f, 2.0f, 1.6f) : glm::vec3(1.8f, 1.6f, 1.8f);
+            Obstacle o{p + glm::vec3(0.0f, size.y * 0.5f, 0.0f), size};
+            o.breakable = int(m_breakables.size()) - 1;
+            m_obstacles.push_back(o);
+        };
+
         for (std::size_t i = 1; i < m_rooms.size(); ++i) {
             const Room& r = m_rooms[i];
-            const bool arena = int(i) == m_exitRoom && bossFloor();
-            int count = std::clamp(r.area() / 3 + (m_depth - 1) / 2, 1, 5);
-            if (arena) {
+            switch (r.type) {
+            case RoomType::Boss: {
                 m_enemies.push_back(
-                    {EnemyKind::Boss, r.center() + glm::vec3(0.0f, 0.0f, 0.0f), 0.0f, int(i)});
-                count = actOf(m_depth) >= 1 ? 2 : 0;
+                    {bossOfDepth(m_depth), r.center() + glm::vec3(0.0f, 0.0f, 0.0f), 0.0f, int(i)});
+                // Candles on the four inner corners
+                for (const glm::vec2 o :
+                     {glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(-1, 1), glm::vec2(1, 1)})
+                    m_pieces.push_back(
+                        {PieceKind::Candles, r.center() + glm::vec3(o.x, 0.0f, o.y) * 5.5f, 0.0f});
+                continue;
             }
+            case RoomType::Treasure:
+                m_chests.push_back({r.center(), 0.0f, ChestKind::Golden});
+                m_obstacles.push_back({r.center() + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
+                if (rng.nextFloat01() < 0.5f)
+                    m_weapons.push_back(
+                        {r.center() + glm::vec3(0.0f, 0.0f, 2.2f), WeaponId(rng.nextBounded(kWeaponCount))});
+                continue;
+            case RoomType::Shrine:
+                m_chests.push_back({r.center(), 0.0f, ChestKind::Shrine});
+                m_pieces.push_back({PieceKind::Column, r.center(), 0.0f});
+                m_obstacles.push_back({r.center() + glm::vec3(0.0f, 0.7f, 0.0f), {0.9f, 1.4f, 0.9f}});
+                for (const glm::vec2 o :
+                     {glm::vec2(-1, 0), glm::vec2(1, 0), glm::vec2(0, -1), glm::vec2(0, 1)})
+                    m_pieces.push_back(
+                        {PieceKind::Candles, r.center() + glm::vec3(o.x, 0.0f, o.y) * 1.6f, 0.0f});
+                continue;
+            case RoomType::Start:
+            case RoomType::Normal: break;
+            }
+            // Columns inside big rooms, barrels and crates in corners and along walls
+            if (r.size().x >= 3 && r.size().y >= 3 && rng.nextFloat01() < 0.5f) {
+                for (const int vx : {r.min.x + 1, r.max.x - 1})
+                    for (const int vz : {r.min.y + 1, r.max.y - 1}) {
+                        const glm::vec3 p(float(vx) * kCell, 0.0f, float(vz) * kCell);
+                        m_pieces.push_back({PieceKind::Column, p, 0.0f});
+                        m_obstacles.push_back({p + glm::vec3(0.0f, 0.7f, 0.0f), {0.7f, 1.4f, 0.7f}});
+                    }
+            }
+            const std::array<glm::ivec2, 4> corners{r.min, glm::ivec2(r.max.x - 1, r.min.y),
+                                                    glm::ivec2(r.min.x, r.max.y - 1), r.max - glm::ivec2(1)};
+            for (const glm::ivec2& c : corners) {
+                if (rng.nextFloat01() > 0.45f || trapAt(c)) continue;
+                // Only true corners (walls on both outer sides), so no corridor gets blocked
+                const glm::ivec2 out(c.x == r.min.x ? -1 : 1, c.y == r.min.y ? -1 : 1);
+                if (floor(c + glm::ivec2(out.x, 0)) || floor(c + glm::ivec2(0, out.y))) continue;
+                addBreakable(rng.nextFloat01() < 0.5f ? BreakableKind::Barrel : BreakableKind::Crates,
+                             cellCenter(c) + glm::vec3(float(out.x), 0.0f, float(out.y)) * 0.5f);
+            }
+            // Enemies (a few per room, more deeper; some elites)
+            const int count = std::clamp(r.area() / 3 + (m_depth - 1) / 2, 1, 5);
             for (int n = 0; n < count; ++n) {
                 glm::vec3 p;
-                if (!spotIn(r, p)) break;
-                m_enemies.push_back({arena ? EnemyKind::Minion : pickKind(rng, m_depth), p,
-                                     randFloat(rng, -kPi, kPi), int(i)});
+                if (!spotIn(r, 0.8f, p)) break;
+                EnemySpawn s{pickKind(rng, m_depth), p, randFloat(rng, -kPi, kPi), int(i)};
+                if (m_depth >= 2 && rng.nextFloat01() < 0.05f + 0.03f * float(m_depth))
+                    s.elite = Elite(1 + rng.nextBounded(std::uint32_t(Elite::Count) - 1));
+                m_enemies.push_back(s);
             }
+            // A wooden chest in some rooms, a weapon on the floor in fewer
+            glm::vec3 p;
+            if (rng.nextFloat01() < 0.3f && spotIn(r, 1.0f, p)) {
+                m_chests.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, ChestKind::Wooden});
+                m_obstacles.push_back({p + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
+            }
+            if (rng.nextFloat01() < 0.15f && spotIn(r, 0.8f, p))
+                m_weapons.push_back({p, WeaponId(rng.nextBounded(kWeaponCount))});
         }
+        // A lone minion in some corridors from the second floor on
         if (m_depth >= 2) {
             for (int z = 0; z < m_height; ++z)
                 for (int x = 0; x < m_width; ++x) {
                     const glm::ivec2 c{x, z};
-                    if (!floor(c) || rng.nextFloat01() > 0.06f) continue;
-                    if (std::any_of(m_rooms.begin(), m_rooms.end(),
-                                    [&](const Room& r) { return r.contains(c); }))
-                        continue;
+                    if (!floor(c) || roomAt(c) >= 0 || rng.nextFloat01() > 0.06f) continue;
                     if (freeSpot(cellCenter(c), 0.5f))
                         m_enemies.push_back(
                             {EnemyKind::Minion, cellCenter(c), randFloat(rng, -kPi, kPi), -1});
                 }
         }
+        m_broken.assign(m_breakables.size(), false);
+    }
 
-        // Chests in rooms other than the start and the exit
-        std::vector<std::size_t> candidates;
-        for (std::size_t i = 1; i < m_rooms.size(); ++i)
-            if (int(i) != m_exitRoom) candidates.push_back(i);
-        const int chests = 1 + (rng.nextFloat01() < 0.5f ? 1 : 0);
-        for (int n = 0; n < chests && !candidates.empty(); ++n) {
-            const std::size_t pick = rng.nextBounded(std::uint32_t(candidates.size()));
-            const Room& r = m_rooms[candidates[pick]];
-            candidates.erase(candidates.begin() + std::ptrdiff_t(pick));
-            glm::vec3 p;
-            if (!spotIn(r, p)) continue;
-            m_chests.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f});
-            m_obstacles.push_back({p + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
-        }
+    void Dungeon::setGatesClosed(bool closed) {
+        if (m_gatesClosed == closed) return;
+        m_gatesClosed = closed;
+        buildCollision();
+    }
 
-        // The echo of a past run lies in a middle room
-        std::size_t echo = m_rooms.size() / 2;
-        if (int(echo) == m_exitRoom || echo == 0) echo = (echo + 1) % m_rooms.size();
-        if (echo == 0) echo = 1;
-        m_echoSpot = m_rooms[echo].center();
-        if (!freeSpot(m_echoSpot, 0.5f)) m_echoSpot += glm::vec3(kCell * 0.5f, 0.0f, kCell * 0.5f);
+    void Dungeon::breakProp(int breakable) {
+        if (breakable < 0 || std::size_t(breakable) >= m_broken.size() || m_broken[std::size_t(breakable)])
+            return;
+        m_broken[std::size_t(breakable)] = true;
+        buildCollision();
     }
 
     void Dungeon::buildCollision() {
@@ -364,6 +432,8 @@ namespace hd {
                 mge::appendMesh(mesh, tile);
             }
         for (const Obstacle& o : m_obstacles) {
+            if (o.gate && !m_gatesClosed) continue;
+            if (o.breakable >= 0 && m_broken[std::size_t(o.breakable)]) continue;
             mge::MeshData box = mge::primitives::box(o.size);
             for (glm::vec3& p : box.positions) p += o.center;
             mge::appendMesh(mesh, box);
@@ -372,11 +442,18 @@ namespace hd {
     }
 
     void Dungeon::buildNavmesh() {
-        // 0.5 m quads on the floor, minus the obstacles grown by the agents' radius
+        // 0.5 m quads on the floor, minus the obstacles (not the open gates) grown by the agents' radius
         constexpr float kSub = 0.5f;
         constexpr int kPerCell = int(kCell / kSub);
         std::vector<glm::vec3> positions;
         std::vector<std::uint32_t> indices;
+        auto blockedNow = [&](const glm::vec2& p) {
+            for (const Obstacle& o : m_obstacles)
+                if (!o.gate && std::abs(p.x - o.center.x) < o.size.x * 0.5f + 0.45f &&
+                    std::abs(p.y - o.center.z) < o.size.z * 0.5f + 0.45f)
+                    return true;
+            return false;
+        };
         for (int z = 0; z < m_height; ++z)
             for (int x = 0; x < m_width; ++x) {
                 if (!floor({x, z})) continue;
@@ -384,7 +461,7 @@ namespace hd {
                     for (int sx = 0; sx < kPerCell; ++sx) {
                         const float x0 = float(x) * kCell + float(sx) * kSub;
                         const float z0 = float(z) * kCell + float(sz) * kSub;
-                        if (blocked({x0 + kSub * 0.5f, z0 + kSub * 0.5f}, 0.45f)) continue;
+                        if (blockedNow({x0 + kSub * 0.5f, z0 + kSub * 0.5f})) continue;
                         const auto base = std::uint32_t(positions.size());
                         positions.insert(
                             positions.end(),
@@ -401,8 +478,11 @@ namespace hd {
             for (int x = 0; x < m_width; ++x) {
                 const glm::ivec2 c{x, z};
                 char ch = floor(c) ? '.' : '#';
-                if (m_rooms[0].contains(c)) ch = 'S';
-                if (m_rooms[std::size_t(m_exitRoom)].contains(c)) ch = 'X';
+                if (const int r = roomAt(c); r >= 0) {
+                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B'};
+                    ch = kChars[std::size_t(m_rooms[std::size_t(r)].type)];
+                }
+                if (trapAt(c)) ch = '^';
                 s += ch;
             }
             s += '\n';

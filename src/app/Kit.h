@@ -16,19 +16,29 @@ namespace hd {
         bool load(mge::GpuDevice& device);
         void clear();
 
-        const mge::GpuModel& knight() const { return m_knight; }
+        const mge::GpuModel& hero(PlayerClass c) const { return m_heroes[std::size_t(c)]; }
         const mge::GpuModel& skeleton(EnemyKind kind) const;
+        const mge::GpuModel& gear(WeaponId w) const { return m_gear[std::size_t(w)]; }
+        const mge::GpuModel& shield() const { return m_shield; }
+        const mge::GpuModel& spellbook() const { return m_spellbook; }
+
         // The model of a dungeon piece; floors change with the act
         const mge::GpuModel* piece(PieceKind kind, int act) const;
         const mge::GpuModel& torch() const { return m_torch; }
         const mge::GpuModel& banner(int variant) const {
             return m_banners[std::size_t(variant) % m_banners.size()];
         }
-        const mge::GpuModel& chest() const { return m_chest; }
-        const mge::GpuModel& chestGold() const { return m_chestGold; }
+        const mge::GpuModel& chest(ChestKind kind) const {
+            return kind == ChestKind::Golden ? m_chestGold : m_chest;
+        }
         const mge::GpuModel& coins() const { return m_coins; }
         const mge::GpuModel& bonfireSword() const { return m_bonfireSword; }
-        const mge::GpuModel& candles() const { return m_candles; }
+        const mge::GpuModel& breakable(BreakableKind kind) const {
+            return kind == BreakableKind::Barrel ? m_barrel : m_crates;
+        }
+        const mge::GpuModel& spikes() const { return m_spikes; }
+        const mge::GpuModel& gate() const { return m_gate; }
+        const mge::GpuModel& grate(bool open) const { return open ? m_grateOpen : m_grateClosed; }
 
         const mge::GpuModel& blade() const { return m_blade; }
         const mge::GpuModel& axe() const { return m_axe; }
@@ -39,13 +49,16 @@ namespace hd {
     private:
         bool loadModel(mge::GpuDevice& device, const std::string& path, mge::GpuModel& out);
 
-        mge::GpuModel m_knight;
-        std::array<mge::GpuModel, 4> m_skeletons;             // Minion, Warrior, Rogue, Mage (boss = warrior)
+        std::array<mge::GpuModel, kClassCount> m_heroes;
+        std::array<mge::GpuModel, kWeaponCount> m_gear;
+        mge::GpuModel m_shield, m_spellbook;
+        std::array<mge::GpuModel, 4> m_skeletons;             // Minion, Warrior, Rogue, Mage
         std::array<std::array<mge::GpuModel, 2>, 3> m_floors; // [act][Floor, FloorAlt]
-        mge::GpuModel m_wall, m_wallCracked, m_pillar, m_barrel, m_crates, m_column, m_grate;
+        mge::GpuModel m_wall, m_wallCracked, m_pillar, m_column, m_candles;
+        mge::GpuModel m_barrel, m_crates, m_spikes, m_gate, m_grateOpen, m_grateClosed;
         mge::GpuModel m_torch;
         std::array<mge::GpuModel, 3> m_banners;
-        mge::GpuModel m_chest, m_chestGold, m_coins, m_bonfireSword, m_candles;
+        mge::GpuModel m_chest, m_chestGold, m_coins, m_bonfireSword;
         mge::GpuModel m_blade, m_axe, m_staff, m_smallShield, m_largeShield;
     };
 

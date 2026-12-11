@@ -9,7 +9,7 @@
 namespace hd {
 
     void Actor::spawn(mge::Registry& registry, const mge::GpuModel& model,
-                      std::initializer_list<std::string_view> hidden) {
+                      const std::vector<std::string_view>& hidden) {
         m_model = &model;
         m_skin = model.skins.empty() ? nullptr : &model.skins[0];
         m_root = registry.create();
@@ -17,6 +17,7 @@ namespace hd {
         const mge::ModelInstance instance = mge::instantiateModel(registry, model);
         m_entities = instance.entities;
         for (const mge::Entity e : instance.rootEntities) registry.add<mge::Parent>(e, mge::Parent{m_root});
+        m_skinned.clear();
         for (std::size_t i = 0; i < model.nodes.size(); ++i) {
             const mge::Entity e = instance.entities[i];
             if (std::find(hidden.begin(), hidden.end(), std::string_view(model.nodes[i].name)) !=
@@ -38,17 +39,26 @@ namespace hd {
         m_clip = m_previousClip = -1;
     }
 
-    void Actor::attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
-                       const mge::Transform& offset) {
+    Attachment Actor::attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
+                             const mge::Transform& offset) {
+        Attachment out;
         const mge::Entity parent = jointEntity(joint);
-        if (!registry.valid(parent)) return;
+        if (!registry.valid(parent)) return out;
         const mge::Entity holder = registry.create();
         registry.add<mge::Transform>(holder, offset);
         registry.add<mge::Parent>(holder, mge::Parent{parent});
-        m_entities.push_back(holder);
+        out.push_back(holder);
         const mge::ModelInstance instance = mge::instantiateModel(registry, model);
         for (const mge::Entity e : instance.rootEntities) registry.add<mge::Parent>(e, mge::Parent{holder});
-        m_entities.insert(m_entities.end(), instance.entities.begin(), instance.entities.end());
+        out.insert(out.end(), instance.entities.begin(), instance.entities.end());
+        m_entities.insert(m_entities.end(), out.begin(), out.end());
+        return out;
+    }
+
+    void Actor::detach(mge::Registry& registry, Attachment& attachment) {
+        for (const mge::Entity e : attachment)
+            if (registry.valid(e)) registry.destroy(e);
+        attachment.clear();
     }
 
     void Actor::destroy(mge::Registry& registry) {

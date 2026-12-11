@@ -12,7 +12,7 @@ TEST_CASE("Progress round-trips through the save file") {
     p.bestDepth = 6;
     p.totalKills = 90;
     p.victories = 1;
-    p.echo = {5, 777};
+    p.onBossDefeated(3);
     const auto file = std::filesystem::temp_directory_path() / "hd_progress_test.sav";
     REQUIRE(p.save(file));
     Progress q;
@@ -21,10 +21,26 @@ TEST_CASE("Progress round-trips through the save file") {
     CHECK(q.bestDepth == 6);
     CHECK(q.totalKills == 90);
     CHECK(q.victories == 1);
-    CHECK(q.echo.depth == 5);
-    CHECK(q.echo.souls == 777);
+    CHECK(q.classUnlocked(PlayerClass::Barbarian));
+    CHECK(q.actsUnlocked == 2);
     std::filesystem::remove(file);
     CHECK_FALSE(Progress::load(file, q));
+}
+
+TEST_CASE("Only options unlock: classes and starting acts") {
+    Progress p;
+    CHECK(p.classUnlocked(PlayerClass::Knight));
+    CHECK_FALSE(p.classUnlocked(PlayerClass::Barbarian));
+    CHECK(p.onBossDefeated(1) == 0u); // Not an act's Warden
+    CHECK(p.onBossDefeated(3) == (1u << unsigned(PlayerClass::Barbarian)));
+    CHECK(p.actsUnlocked == 2);
+    p.onDepthReached(5);
+    CHECK(p.classUnlocked(PlayerClass::Rogue));
+    p.onBossDefeated(6);
+    CHECK(p.classUnlocked(PlayerClass::Mage));
+    CHECK(p.actsUnlocked == 3);
+    p.onBossDefeated(9);
+    CHECK(p.actsUnlocked == 3);
 }
 
 TEST_CASE("Run seeds change with every run") {

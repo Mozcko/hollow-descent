@@ -1,7 +1,6 @@
 #pragma once
 
 #include "game/Dungeon.h"
-#include "game/Progress.h"
 #include "game/Rules.h"
 
 #include <glm/glm.hpp>
@@ -9,13 +8,16 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
-// The rules of a run, headless and deterministic at 60 Hz: the player (stamina-gated light / heavy attacks,
-// shield block with guard breaks, a dodge roll with i-frames, healing flasks), skeletons that notice, chase
-// along the navmesh, attack in readable windows or cast bolts from range, chests with relics, a bonfire per
-// floor (rest once, level up with souls), the way down, a boss every third floor and permadeath: dying ends
-// the run and leaves your souls as an echo for the next one.
+// The rules of a run, headless and deterministic at 60 Hz.
+// Player: light combos, heavies, a shield block with parries and guard breaks, ripostes and backstabs, a
+// dodge roll with i-frames, healing flasks, two weapon slots. Enemies: skeletons that notice, chase along the
+// navmesh, attack in readable windows or cast bolts from range; elites with modifiers; a boss at the end of
+// every floor behind closing gates. Relic choices from chests, traps, breakable props. Permadeath: dying ends
+// the run.
 namespace hd {
 
     enum class PlayerAction : std::uint8_t {
@@ -23,6 +25,7 @@ namespace hd {
         Roll,
         LightAttack,
         HeavyAttack,
+        Riposte,
         Hit,
         GuardBreak,
         Flask,
@@ -34,19 +37,35 @@ namespace hd {
         Wander,
         Notice,
         Chase,
-        Retreat, // Mages keep their distance
+        Retreat, // Casters keep their distance
         Windup,
         Strike,
         Recover,
         Stagger,
-        Return, // Lost the player: back home
+        Parried, // Open to a riposte
+        Return,  // Lost the player: back home
         Dead
+    };
+
+    // Bosses' special attacks (the current one while winding up / striking)
+    enum class Ability : std::uint8_t {
+        Melee,
+        Bolt,
+        Volley, // Three bolts in a fan
+        Slam,   // A shockwave around the boss
+        Dash,   // A charge across the room
+        Summon  // Raises two minions
     };
 
     enum class RunOutcome : std::uint8_t {
         Running,
         Died,
         Victory
+    };
+
+    struct RunConfig {
+        PlayerClass playerClass = PlayerClass::Knight;
+        int startAct = 0; // Later acts start with relic picks and souls to catch up
     };
 
     struct Input {
@@ -56,6 +75,7 @@ namespace hd {
         bool roll = false;
         bool interact = false;
         bool flask = false;
+        bool swap = false;  // Switch weapon slots
         bool block = false; // Held
         // Locked on: the player faces lockYaw (strafing) and attacks towards it
         bool lockOn = false;
@@ -64,28 +84,40 @@ namespace hd {
 
     struct Enemy {
         EnemyKind kind = EnemyKind::Minion;
+        Elite elite = Elite::None;
         glm::vec3 position{0.0f};
         glm::vec3 home{0.0f};
-        float yaw = 0.0f; // Radians, 0 = facing +z
+        glm::vec3 knockback{0.0f}; // Velocity, decays
+        float yaw = 0.0f;          // Radians, 0 = facing +z
         float health = 0.0f;
         float maxHealth = 0.0f;
         float damage = 0.0f;
         EnemyState state = EnemyState::Idle;
+        Ability ability = Ability::Melee;
         float timer = 0.0f;
-        bool struck = false; // This strike already hit
-        int combo = 0;       // Bosses chain a second swing
+        float abilityCooldown = 0.0f;
+        float summonCooldown = 8.0f;
+        float hazardTimer = 0.0f; // Burning elites drop fire
+        bool struck = false;      // This strike already hit
+        int combo = 0;            // Bosses chain a second swing
+        int attacks = 0;          // Attacks made (bosses alternate abilities)
+        bool phase2 = false;      // The Warden below half health
+        bool summoned = false;
+        float fuse = -1.0f; // Explosive elites: seconds left after death (−1 = none)
         std::vector<glm::vec3> path;
         float repath = 0.0f;
         glm::vec3 wanderTarget{0.0f};
         glm::vec3 lastSeen{0.0f};
         float memory = 0.0f;
         float poiseDamage = 0.0f;
+        float spikeCooldown = 0.0f;
         int room = -1;
         bool alive() const { return state != EnemyState::Dead; }
         bool aggressive() const {
             return state != EnemyState::Idle && state != EnemyState::Wander && state != EnemyState::Return &&
                    state != EnemyState::Dead;
         }
+        bool attacking() const { return state == EnemyState::Windup || state == EnemyState::Strike; }
         glm::vec3 forward() const { return {std::sin(yaw), 0.0f, std::cos(yaw)}; }
     };
 
@@ -94,46 +126,83 @@ namespace hd {
         glm::vec3 velocity{0.0f};
         float damage = 0.0f;
         float life = 0.0f;
+        bool fromPlayer = false;
+    };
+
+    // Fire on the ground: embers from rolls (hurt enemies) or burning elites (hurt the player)
+    struct Hazard {
+        glm::vec3 position{0.0f};
+        float radius = 1.0f;
+        float life = 3.0f;
+        bool hurtsPlayer = false;
     };
 
     struct Chest {
         glm::vec3 position{0.0f};
         float yaw = 0.0f;
+        ChestKind kind = ChestKind::Wooden;
         bool opened = false;
-        Relic relic = Relic::Count; // What it gave (Count = souls instead: every relic was owned)
     };
 
-    struct EchoDrop {
-        bool active = false;
+    struct WeaponPickup {
         glm::vec3 position{0.0f};
-        int souls = 0;
+        WeaponId weapon = WeaponId::Sword;
+        bool taken = false;
+    };
+
+    enum class PickupKind : std::uint8_t {
+        Souls,
+        Heal
+    };
+    struct Pickup {
+        glm::vec3 position{0.0f};
+        PickupKind kind = PickupKind::Souls;
+        int amount = 0;
     };
 
     enum class EventKind : std::uint8_t {
         PlayerHit,
         Blocked,
+        Parried,
         GuardBroken,
         PlayerDied,
+        SecondWind,
         Rolled,
         Attack,
+        Critical, // Backstab or riposte (value 1 = riposte)
         EnemyHit,
         EnemyStaggered,
         EnemyNoticed,
         EnemyKilled,
         EnemyCast,
+        EnemySlam,
+        EnemyDash,
+        EnemySummoned,
+        BossAwake,
+        BossPhase,
+        BossDefeated,
+        Explosion,
+        Shockwave,
+        Nova,
         BoltHit,
         BoltFizzled,
+        SpikeHit,
+        PropBroken,
+        PickedUp, // Souls or health orb (value = amount; position)
         Rested,
         LeveledUp,
         FlaskUsed,
         FlaskEmpty,
         ChestOpened,
-        EchoRecovered,
+        RelicChosen,
+        WeaponTaken,
+        WeaponSwapped,
+        GatesClosed,
+        GatesOpened,
         Descended,
-        BossDefeated,
         Victory,
         NotEnoughStamina,
-        NeedBoss // Tried the way down with the boss alive
+        NeedBoss // Tried the trapdoor while it is shut
     };
     struct Event {
         EventKind kind;
@@ -146,12 +215,14 @@ namespace hd {
         static constexpr float kStep = 1.0f / 60.0f;
         Rules rules;
 
-        // A new run from the first floor. `echo` = the souls a previous run left behind
-        explicit Game(std::uint32_t runSeed = 1, Echo echo = {});
+        explicit Game(std::uint32_t runSeed = 1, RunConfig config = {});
+        // While a relic choice is pending the world waits (no step happens)
         void step(const Input& input);
 
         // --- The run ---
         std::uint32_t runSeed() const { return m_runSeed; }
+        PlayerClass playerClass() const { return m_config.playerClass; }
+        const ClassDef& classDef() const { return hd::classDef(m_config.playerClass); }
         int depth() const { return m_depth; }
         RunOutcome outcome() const { return m_outcome; }
         int souls() const { return m_souls; }
@@ -161,20 +232,41 @@ namespace hd {
         int nextLevelCost() const { return Rules::levelCost(levelsBought()); }
         bool hasRelic(Relic r) const { return (m_relics >> unsigned(r)) & 1u; }
         std::vector<Relic> relics() const;
-        // The echo still waiting somewhere deeper (or on this floor, until it is picked up)
-        Echo pendingEcho() const { return m_echo; }
-        // The echo this run leaves behind once it has ended in death
-        Echo deathEcho() const { return {m_outcome == RunOutcome::Died ? m_depth : 0, m_droppedSouls}; }
+
+        // Relic choices: three to pick one from (from a chest, a shrine, a boss or a late start)
+        bool choosingRelic() const { return !m_choices.empty(); }
+        const std::array<Relic, 3>& relicChoice() const { return m_choices.front(); }
+        int relicChoiceCount() const { return int(m_choices.size()); }
+        void chooseRelic(int index); // 0..2; -1 = skip
+
+        // --- Weapons ---
+        WeaponId weapon() const { return m_weapons[std::size_t(m_slot)]; }
+        WeaponId otherWeapon() const { return m_weapons[std::size_t(1 - m_slot)]; }
+        const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
+        bool canBlock() const { return classDef().shield && weaponDef().grip == Grip::OneHanded; }
+        bool canParry() const { return canBlock() || classDef().parryOnly; }
 
         // --- The floor ---
         const Dungeon& dungeon() const { return m_dungeon; }
         const std::vector<Enemy>& enemies() const { return m_enemies; }
         const std::vector<Bolt>& bolts() const { return m_bolts; }
+        const std::vector<Hazard>& hazards() const { return m_hazards; }
         const std::vector<Chest>& chests() const { return m_chests; }
-        const EchoDrop& echoDrop() const { return m_echoDrop; }
+        const std::vector<WeaponPickup>& weaponPickups() const { return m_weaponPickups; }
+        const std::vector<Pickup>& pickups() const { return m_pickups; }
         bool restedHere() const { return m_rested; }
-        int bossIndex() const { return m_boss; } // -1 on floors without a boss
+        int bossIndex() const { return m_boss; }
         bool bossAlive() const;
+        bool bossFight() const { return m_bossFight; }
+        bool trapdoorOpen() const { return !bossAlive(); }
+        // Spike traps: 0 = down, 1 = rising (warning), 2 = up (deadly)
+        int trapState(std::size_t trap) const;
+        float time() const { return m_time; }
+        float hitstop() const { return m_hitstop; }
+        // Cells the player has seen (the minimap)
+        bool seen(const glm::ivec2& cell) const;
+        // Seconds an enemy's current wind-up lasts (for the view's warnings)
+        float windupTime(const Enemy& e) const;
 
         // --- The player ---
         glm::vec3 playerPosition() const { return m_position; }
@@ -187,16 +279,20 @@ namespace hd {
         int maxFlasks() const;
         PlayerAction action() const { return m_action; }
         float actionTime() const { return m_actionTime; } // Seconds into the current action
+        int comboStep() const { return m_comboStep; }     // Light attack in the chain (0..2)
         bool blocking() const { return m_blocking; }
         bool invulnerable() const;
         bool dead() const { return m_action == PlayerAction::Dead; }
         float damageMultiplier() const;
         float moveSpeed() const;
+        float rollTime() const { return rules.player.rollTime; }
+        const AttackDef& currentAttack() const;
 
-        // What E would do here (for the prompt): nothing, open a chest, rest, descend
+        // What E would do here (for the prompt)
         enum class Interaction : std::uint8_t {
             None,
             Chest,
+            Weapon,
             Bonfire,
             Descend
         };
@@ -215,44 +311,67 @@ namespace hd {
         void setHealth(float health) { m_health = health; }
         void setSouls(int souls) { m_souls = souls; }
         void giveRelic(Relic r) { m_relics |= 1u << unsigned(r); }
+        void giveWeapon(WeaponId w) { m_weapons[std::size_t(m_slot)] = w; }
         Enemy& enemy(std::size_t i) { return m_enemies[i]; }
-        void clearEnemies() {
-            m_enemies.clear();
-            m_hitThisSwing.clear();
-            m_boss = -1;
-        }
-        void addEnemy(EnemyKind kind, const glm::vec3& position, float yaw = 0.0f);
+        void clearEnemies();
+        void addEnemy(EnemyKind kind, const glm::vec3& position, float yaw = 0.0f, Elite elite = Elite::None);
         void startFloor(int depth);
+        void clearHitstop() { m_hitstop = 0.0f; }
 
     private:
         void updatePlayer(const Input& input);
+        void updateAttack();
         void updateEnemy(std::size_t index);
+        void updateBoss(Enemy& e, std::size_t index, bool sees, float distance);
         void updateBolts();
+        void updateHazards();
+        void updateTraps();
+        void updatePickups();
+        void updateBossRoom();
         void separate();
-        void damageEnemy(std::size_t index, float damage, bool heavy);
-        void hitPlayer(float damage, const glm::vec3& from, bool unblockable = false);
+        void markSeen();
+        void damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
+                         bool critical = false);
+        void killEnemy(std::size_t index);
+        void explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer);
+        void hitPlayer(float damage, const glm::vec3& from, bool unblockable = false, int attacker = -1);
         void alertNear(const glm::vec3& position, float radius);
         bool spend(float cost);
         void interact();
+        void offerRelics(RelicSource source, int salt);
+        void spawnSummons(const Enemy& caster);
         bool moveCapsule(glm::vec3& feet, const glm::vec3& delta, float radius, bool& grounded) const;
+        float attackDamage(const AttackDef& a) const;
 
         std::uint32_t m_runSeed = 1;
+        RunConfig m_config;
         int m_depth = 1;
         RunOutcome m_outcome = RunOutcome::Running;
         int m_souls = 0;
-        int m_droppedSouls = 0;
         int m_kills = 0;
         std::array<int, 3> m_levels{0, 0, 0};
         std::uint32_t m_relics = 0;
-        Echo m_echo;
+        std::vector<std::array<Relic, 3>> m_choices;
+        int m_choiceSalt = 0;
+        std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
+        int m_slot = 0;
 
         Dungeon m_dungeon;
         std::vector<Enemy> m_enemies;
         std::vector<Bolt> m_bolts;
+        std::vector<Hazard> m_hazards;
         std::vector<Chest> m_chests;
-        EchoDrop m_echoDrop;
+        std::vector<WeaponPickup> m_weaponPickups;
+        std::vector<Pickup> m_pickups;
+        std::vector<std::uint8_t> m_seen;
+        std::vector<float> m_trapCooldown; // Per trap: the player was already hit this cycle
         bool m_rested = false;
         int m_boss = -1;
+        bool m_bossFight = false;
+        bool m_secondWindUsed = false;
+        float m_time = 0.0f;
+        float m_hitstop = 0.0f;
+        Input m_buffered; // Presses during hitstop or a relic choice, applied on the next step
 
         glm::vec3 m_position{0.0f};
         float m_yaw = 3.14159265f;
@@ -264,9 +383,18 @@ namespace hd {
         int m_flasks = 3;
         bool m_flaskHealed = false;
         bool m_blocking = false;
+        float m_blockTime = 0.0f; // Seconds the block has been held (parry window at the start)
+        bool m_blockWasHeld = false;
         PlayerAction m_action = PlayerAction::Move;
         float m_actionTime = 0.0f;
+        int m_comboStep = 0;
+        bool m_comboQueued = false;
+        bool m_projectileFired = false;
+        int m_riposteTarget = -1;
         glm::vec2 m_rollDirection{0.0f};
+        float m_emberTimer = 0.0f;
+        bool m_lockOn = false;
+        std::vector<std::pair<glm::vec3, int>> m_summonQueue; // Position, room: added after the enemy loop
         std::vector<bool> m_hitThisSwing;
         std::vector<Event> m_events;
     };

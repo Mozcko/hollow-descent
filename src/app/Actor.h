@@ -15,14 +15,18 @@
 // The view decides the clip and its time every frame from the rules (play), then calls update.
 namespace hd {
 
+    // The entities of something attached to a joint (destroy with Actor::detach)
+    using Attachment = std::vector<mge::Entity>;
+
     class Actor {
     public:
-        // Instantiates `model` (its first skin) and hides the named mesh nodes (e.g. the spare weapons)
+        // Instantiates `model` (its first skin) and hides the named mesh nodes (e.g. the built-in weapons)
         void spawn(mge::Registry& registry, const mge::GpuModel& model,
-                   std::initializer_list<std::string_view> hidden = {});
+                   const std::vector<std::string_view>& hidden = {});
         // A static model held by a joint (e.g. "handslot.r"), offset in the joint's space
-        void attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
-                    const mge::Transform& offset = {});
+        Attachment attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
+                          const mge::Transform& offset = {});
+        static void detach(mge::Registry& registry, Attachment& attachment);
         void destroy(mge::Registry& registry);
         bool valid() const { return m_model != nullptr; }
 
@@ -33,7 +37,6 @@ namespace hd {
         // Places the root and computes the pose (call once per frame, before TransformSystem::update)
         void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                     float scale = 1.0f);
-
         mge::Entity root() const { return m_root; }
 
     private:
