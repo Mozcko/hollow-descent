@@ -3,9 +3,10 @@
 The one rule: **everything in the game looks like it was made by the same hand.** Low poly, faceted, a fixed
 palette, readable silhouettes. Mood comes from light, fog and post-processing – not from texture detail.
 
-Sources are reference and raw material (Quaternius packs, KayKit while it is phased out, models made in Blender by
-Claude through MCP). Nothing goes into the game without passing through this guide and the stylizer
-(`tools/blender/stylize.py`).
+**Models are made from scratch**, in Blender, by Claude (headless scripts here, or interactively through Blender MCP).
+Third-party packs are **reference only** (shapes, ideas, proportions) – with one exception: the Quaternius universal
+humanoid rig and its Universal Animation Library (CC0), which our own character meshes are skinned to, so every
+humanoid shares one skeleton and hundreds of clips. KayKit is being phased out.
 
 ## Look
 
@@ -74,11 +75,16 @@ dead, hair and eyes, light and magic, nature and misc. The list (names and sRGB 
 ## Pipeline
 
 ```
-assets-src/<source>/...        raw downloads and Blender work (any format)
-        │  tools/blender/stylize.py (decimate to budget, palette recolour, flat shading, export .glb)
+assets-src/custom/<name>.py     the model as a Blender script (tools/blender/hd_build.py primitives) – reproducible
+assets-src/custom/<name>.blend  or a work file made interactively through Blender MCP
+        │  export .glb (palette material, flat shading, +Y up)
         ▼
 assets/game/<kind>/<name>.glb   what the game loads
 ```
+
+`tools/blender/hd_build.py` gives palette-coloured low-poly primitives (tapered tubes, boxes, balls, extruded
+outlines) and a preview render. `tools/blender/stylize.py` converts third-party models to the palette; it is for
+checks and placeholders, not for shipping assets.
 
 Naming: `snake_case`, prefixed by kind – `chr_` characters, `enm_` enemies, `wpn_` weapons, `prop_` props,
 `env_` architecture, `fx_` effect meshes. Example: `enm_drowned_knight.glb`.
@@ -87,8 +93,10 @@ Naming: `snake_case`, prefixed by kind – `chr_` characters, `enm_` enemies, `w
 
 1. Read this file; pick the budget row and the palette colours by name.
 2. Model low poly with flat faces; keep the silhouette strong; front faces −Y; pivot on the ground.
-3. For humanoids, start from the universal rig (Quaternius base character) – don't build a new skeleton.
-4. Save the work file under `assets-src/custom/` (`.blend`), export `.glb` next to it.
-5. Run the stylizer to the matching budget and render its preview:
-   `blender -b --python tools/blender/stylize.py -- IN.glb assets/game/<kind>/<name>.glb --budget N --preview PREVIEW.png`
+3. Humanoids are modelled in **A-pose** on the universal rig's proportions and skinned to that rig – never a new
+   skeleton.
+4. Prefer a script in `assets-src/custom/<name>.py` (built with `hd_build.py`): it can be re-run and tweaked. Work
+   files from MCP sessions go there too (`.blend`).
+5. Export `.glb` to `assets/game/<kind>/<name>.glb` and render a preview
+   (`blender -b --python assets-src/custom/<name>.py -- OUT.glb PREVIEW.png`).
 6. Check the preview against this guide (silhouette, palette, scale against a 1.8 m human) before committing.
