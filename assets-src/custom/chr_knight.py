@@ -1,4 +1,5 @@
-"""The Knight, modelled from scratch: a slim low-poly armoured human, 1.8 m, A-pose (ready for the universal rig).
+"""Concept sketch of the Knight (not rigged, not used by the game): a slim low-poly armoured human, 1.8 m, with a
+longsword and a heater shield. The game model is made on the universal rig (see docs/ART_DIRECTION.md).
 
     blender -b --python assets-src/custom/chr_knight.py -- OUT.glb [PREVIEW.png]
 """

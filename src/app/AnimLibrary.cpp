@@ -5,6 +5,7 @@
 #include <mge/gltf/GltfLoader.h>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 namespace hd {
 
@@ -35,7 +36,8 @@ namespace hd {
     const std::vector<mge::AnimationClip>& AnimLibrary::clipsFor(const mge::Skeleton& target) {
         auto it = m_retargeted.find(&target);
         if (it != m_retargeted.end()) return it->second;
-        // Joint map by name, and the hip height ratio for the pelvis translation
+        // Joint map by name, and the hip height ratio for the pelvis translation. Rotations are retargeted as
+        // offsets from the rest pose (target rest × source rest⁻¹ × clip)
         std::vector<int> map(std::size_t(m_source.jointCount()), -1);
         for (int j = 0; j < m_source.jointCount(); ++j)
             map[std::size_t(j)] = target.find(m_source.joint(j).name);
@@ -58,8 +60,18 @@ namespace hd {
                 if (ch.path == mge::AnimationPath::Translation && ch.joint != srcPelvis) continue;
                 mge::AnimationChannel copy = ch;
                 copy.joint = joint;
-                if (ch.path == mge::AnimationPath::Translation)
+                if (ch.path == mge::AnimationPath::Translation) {
                     for (glm::vec4& v : copy.values) v = glm::vec4(glm::vec3(v) * ratio, v.w);
+                } else {
+                    // The clip's rotation relative to the source rest, applied on the target's rest: models
+                    // whose bones rest a little differently (other proportions) keep the pose's intent
+                    const glm::quat correction = target.joint(joint).rest.rotation *
+                                                 glm::inverse(m_source.joint(ch.joint).rest.rotation);
+                    for (glm::vec4& v : copy.values) {
+                        const glm::quat q = correction * glm::quat(v.w, v.x, v.y, v.z);
+                        v = glm::vec4(q.x, q.y, q.z, q.w);
+                    }
+                }
                 c.channels.push_back(std::move(copy));
             }
             c.computeDuration();

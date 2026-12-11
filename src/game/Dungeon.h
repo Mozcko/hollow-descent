@@ -158,7 +158,12 @@ namespace hd {
 
         glm::vec3 playerStart() const { return m_playerStart; }
         glm::vec3 bonfire() const { return m_bonfire; }
-        glm::vec3 trapdoor() const { return m_rooms[std::size_t(m_bossRoom)].center(); }
+        // The way down: the centre of a cell next to the boss room's middle (a whole floor tile of its own)
+        glm::vec3 trapdoor() const { return cellCenter(trapdoorCell()); }
+        glm::ivec2 trapdoorCell() const {
+            const Room& r = m_rooms[std::size_t(m_bossRoom)];
+            return r.min + r.size() / 2;
+        }
         const std::vector<Piece>& pieces() const { return m_pieces; }
         const std::vector<EnemySpawn>& enemies() const { return m_enemies; }
         const std::vector<ChestSpawn>& chests() const { return m_chests; }
