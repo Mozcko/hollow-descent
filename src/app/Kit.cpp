@@ -1,0 +1,84 @@
+#include "app/Kit.h"
+
+#include <mge/core/Log.h>
+#include <mge/gltf/GltfLoader.h>
+
+#include <algorithm>
+
+namespace hd {
+
+    bool Kit::loadModel(mge::GpuDevice& device, const std::string& path, mge::GpuModel& out) {
+        const std::optional<mge::GltfModel> model = mge::loadGltfFile("kaykit/" + path);
+        if (!model) {
+            MGE_LOG_ERROR("Kit", "Could not load kaykit/", path);
+            return false;
+        }
+        out = mge::uploadModel(device, *model);
+        return out.valid();
+    }
+
+    bool Kit::load(mge::GpuDevice& device) {
+        bool ok = loadModel(device, "characters/Knight.glb", m_knight);
+        const char* skeletons[] = {"Skeleton_Minion", "Skeleton_Warrior", "Skeleton_Rogue", "Skeleton_Mage"};
+        for (std::size_t i = 0; i < m_skeletons.size(); ++i)
+            ok &= loadModel(device, std::string("characters/") + skeletons[i] + ".glb", m_skeletons[i]);
+
+        const char* floors[3][2] = {{"floor_tile_large", "floor_tile_big_grate"},
+                                    {"floor_dirt_large", "floor_dirt_large_rocky"},
+                                    {"floor_wood_large_dark", "floor_tile_large_rocks"}};
+        for (std::size_t act = 0; act < 3; ++act)
+            for (std::size_t v = 0; v < 2; ++v)
+                ok &= loadModel(device, std::string("dungeon/") + floors[act][v] + ".glb", m_floors[act][v]);
+        ok &= loadModel(device, "dungeon/wall.glb", m_wall);
+        ok &= loadModel(device, "dungeon/wall_cracked.glb", m_wallCracked);
+        ok &= loadModel(device, "dungeon/pillar.glb", m_pillar);
+        ok &= loadModel(device, "dungeon/barrel_large.glb", m_barrel);
+        ok &= loadModel(device, "dungeon/crates_stacked.glb", m_crates);
+        ok &= loadModel(device, "dungeon/column.glb", m_column);
+        ok &= loadModel(device, "dungeon/floor_tile_big_grate_open.glb", m_grate);
+        ok &= loadModel(device, "dungeon/torch_mounted.glb", m_torch);
+        ok &= loadModel(device, "dungeon/banner_patternA_red.glb", m_banners[0]);
+        ok &= loadModel(device, "dungeon/banner_thin_red.glb", m_banners[1]);
+        ok &= loadModel(device, "dungeon/banner_red.glb", m_banners[2]);
+        ok &= loadModel(device, "dungeon/chest.glb", m_chest);
+        ok &= loadModel(device, "dungeon/chest_gold.glb", m_chestGold);
+        ok &= loadModel(device, "dungeon/coin_stack_large.glb", m_coins);
+        ok &= loadModel(device, "dungeon/sword_shield_broken.glb", m_bonfireSword);
+        ok &= loadModel(device, "dungeon/candle_triple.glb", m_candles);
+
+        ok &= loadModel(device, "weapons/Skeleton_Blade.gltf", m_blade);
+        ok &= loadModel(device, "weapons/Skeleton_Axe.gltf", m_axe);
+        ok &= loadModel(device, "weapons/Skeleton_Staff.gltf", m_staff);
+        ok &= loadModel(device, "weapons/Skeleton_Shield_Small_A.gltf", m_smallShield);
+        ok &= loadModel(device, "weapons/Skeleton_Shield_Large_A.gltf", m_largeShield);
+        return ok;
+    }
+
+    void Kit::clear() {
+        *this = Kit();
+    }
+
+    const mge::GpuModel& Kit::skeleton(EnemyKind kind) const {
+        if (kind == EnemyKind::Boss) return m_skeletons[std::size_t(EnemyKind::Warrior)];
+        return m_skeletons[std::size_t(kind)];
+    }
+
+    const mge::GpuModel* Kit::piece(PieceKind kind, int act) const {
+        const std::size_t a = std::size_t(std::clamp(act, 0, 2));
+        switch (kind) {
+        case PieceKind::Floor: return &m_floors[a][0];
+        case PieceKind::FloorAlt: return &m_floors[a][1];
+        case PieceKind::Wall:
+        case PieceKind::WallTorch:
+        case PieceKind::WallBanner: return &m_wall;
+        case PieceKind::WallCracked: return &m_wallCracked;
+        case PieceKind::Pillar: return &m_pillar;
+        case PieceKind::Barrel: return &m_barrel;
+        case PieceKind::Crates: return &m_crates;
+        case PieceKind::Column: return &m_column;
+        case PieceKind::Grate: return &m_grate;
+        }
+        return nullptr;
+    }
+
+} // namespace hd
