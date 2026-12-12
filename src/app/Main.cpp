@@ -5,12 +5,12 @@
 // bonfire).
 //
 // Keyboard + mouse: WASD move, mouse look, LMB light (combo), RMB heavy, Shift block, Shift + LMB parry,
-// Space roll, R flask, E interact, F swap weapon, Q / MMB lock-on, M map, Esc pause. Gamepad: left stick
-// move, right stick look, RB light, RT heavy, LB block, LB + RB parry, B roll, X flask, A interact, Y swap,
-// R3 lock-on, Back map, Start pause. Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame
-// HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class;
-// HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look;
-// HD_SHOWCASE=1 lines up every enemy in the boss room.
+// Space roll, R flask, E interact, F swap weapon, Q / MMB lock-on (flick to switch), M map, Esc pause.
+// Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, LB + RB parry, B roll, X flask, A
+// interact, Y swap, R3 lock-on, Back map, Start pause. Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png
+// saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the
+// class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the
+// look; HD_SHOWCASE=1 lines up every enemy in the boss room.
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -427,6 +427,7 @@ namespace {
                 const mge::Vec2f mouse = m_platform->input().mouseDelta();
                 look.lookX = mouse.x + m_platform->axis("LookX") * 600.0f * dt;
                 look.lookY = mouse.y + m_platform->axis("LookY") * 600.0f * dt;
+                flickLockOn(mouse.x, m_platform->axis("LookX"), dt);
             }
             m_camera.config().sensitivity = m_sensitivity;
             m_camera.config().invertY = m_invertY;
@@ -1159,6 +1160,46 @@ namespace {
             }
             m_lockedEnemy = target;
             if (target >= 0) play(m_sndClick, 0.4f);
+        }
+
+        // While locked on, a flick of the mouse (or the right stick) to one side moves the lock to the
+        // nearest enemy on that side. Slow drift is forgotten; a short cooldown stops one flick from skipping
+        // several
+        void flickLockOn(float mouseX, float stickX, float dt) {
+            m_flickCooldown = std::max(0.0f, m_flickCooldown - dt);
+            m_flickMouse *= std::exp(-dt * 12.0f); // Only the last ~0.1 s of movement counts
+            if (m_lockedEnemy < 0) {
+                m_flickMouse = 0.0f;
+                m_stickFlicked = false;
+                return;
+            }
+            m_flickMouse += mouseX;
+            int direction = 0;
+            if (std::abs(m_flickMouse) > 90.0f) direction = m_flickMouse > 0.0f ? 1 : -1;
+            const bool stick = std::abs(stickX) > 0.7f;
+            if (stick && !m_stickFlicked) direction = stickX > 0.0f ? 1 : -1;
+            m_stickFlicked = stick || (m_stickFlicked && std::abs(stickX) > 0.3f);
+            if (direction == 0 || m_flickCooldown > 0.0f) return;
+            m_flickMouse = 0.0f;
+            m_flickCooldown = 0.25f;
+
+            std::vector<glm::vec3> positions;
+            std::vector<int> indices;
+            std::size_t current = std::size_t(-1);
+            for (std::size_t i = 0; i < m_game->enemies().size(); ++i) {
+                const hd::Enemy& e = m_game->enemies()[i];
+                if (!e.alive()) continue;
+                if (int(i) == m_lockedEnemy) current = positions.size();
+                positions.push_back(e.position);
+                indices.push_back(int(i));
+            }
+            const glm::vec3 forward = m_camera.forward();
+            const glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
+            if (auto next = mge::switchLockOnTarget(m_camera.position(), forward, right, positions, current,
+                                                    direction, 22.0f)) {
+                m_lockedEnemy = indices[*next];
+                play(m_sndClick, 0.3f);
+            }
         }
 
         void updateLockOn() {
@@ -2159,6 +2200,8 @@ namespace {
         int m_demoTick = 0;
         std::string m_capturePath;
         int m_captureFrame = 90;
+        float m_flickMouse = 0.0f, m_flickCooldown = 0.0f; // Lock-on target switching
+        bool m_stickFlicked = false;
     };
 
 } // namespace
