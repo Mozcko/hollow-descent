@@ -48,6 +48,7 @@ from the same pieces. `HD_SHOWCASE=1` lines up every enemy in the boss room.
 | Drink a flask | R | X / West |
 | Interact (bonfire, chest, weapon, trapdoor) | E | A / South |
 | Swap weapon | F | Y / North |
+| Inventory (change gear at a bonfire) | I | D-pad up |
 | Lock-on (flick the mouse / right stick to switch target) | Q / MMB | R3 |
 | Map | M / Tab | Back |
 | Pause | Esc | Start |
