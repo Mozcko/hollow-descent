@@ -42,7 +42,8 @@ from the same pieces. `HD_SHOWCASE=1` lines up every enemy in the boss room.
 |---|---|---|
 | Move / look | WASD / mouse | Left / right stick |
 | Light attack (combo) / heavy | LMB / RMB (J / K) | RB / RT |
-| Block / parry (hold / tap just before a hit) | Left Shift (L) | LB |
+| Block (hold) | Left Shift (L) | LB |
+| Parry (just before a hit; a miss leaves you open) | Left Shift + LMB | LB + RB |
 | Roll | Space | B / East |
 | Drink a flask | R | X / West |
 | Interact (bonfire, chest, weapon, trapdoor) | E | A / South |

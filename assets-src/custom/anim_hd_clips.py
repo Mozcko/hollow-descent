@@ -1,0 +1,115 @@
+"""Hollow Descent's own animation clips on the Quaternius universal rig (assets/anim/hd_clips.glb).
+
+    blender -b --python assets-src/custom/anim_hd_clips.py [-- assets/anim/hd_clips.glb]
+
+Clips are posed from a UAL pose plus rotations about world axes (Blender: front = -Y, up = +Z, the character's
+left = +X) and keyed at a few times. The file holds the rig, a one-triangle anchor mesh (the exporter writes a
+skin only for a skinned mesh) and the clips; the game retargets them by joint name like the UAL clips.
+
+  HD_Parry  0.60 s  From the shield guard, a short inward feint, then the left forearm sweeps out and forward
+                    with a twist of the chest (the deflection at 0.18 s), held, then back to the guard. Also the
+                    rogue's bare-handed parry.
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Quaternion, Vector
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = os.path.join(ROOT, args[0]) if args else os.path.join(ROOT, "assets", "anim", "hd_clips.glb")
+FPS = 24
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "anim", "ual2.gltf"), bone_heuristic="BLENDER")
+arm = bpy.data.objects["Armature"]
+for o in list(bpy.data.objects):
+    if o is not arm:
+        bpy.data.objects.remove(o, do_unlink=True)
+scene = bpy.context.scene
+scene.render.fps = FPS
+bones = arm.pose.bones
+
+
+def sample(action_name, frame):
+    """Local rotations and the pelvis location of a UAL action at a frame."""
+    arm.animation_data.action = bpy.data.actions[action_name]
+    try:
+        arm.animation_data.action_slot = bpy.data.actions[action_name].slots[0]
+    except (AttributeError, IndexError):
+        pass
+    scene.frame_set(frame)
+    pose = {pb.name: pb.rotation_quaternion.copy() for pb in bones}
+    return pose, bones["pelvis"].location.copy()
+
+
+def apply(pose, pelvis):
+    for pb in bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = pose[pb.name]
+    bones["pelvis"].location = pelvis
+    bpy.context.view_layer.update()
+
+
+def turn(bone, axis, degrees):
+    """Rotates a bone about a world axis through its current pose (children follow)."""
+    pb = bones[bone]
+    local = (arm.matrix_world @ pb.matrix).to_3x3().normalized().inverted() @ Vector(axis)
+    pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(local.normalized(), math.radians(degrees))
+    bpy.context.view_layer.update()
+
+
+def make_clip(name, keys):
+    """keys: [(seconds, base pose, pelvis, [(bone, axis, degrees), ...])] keyed in order."""
+    action = bpy.data.actions.new(name)
+    arm.animation_data.action = action
+    for seconds, pose, pelvis, turns in keys:
+        apply(pose, pelvis)
+        for bone, axis, degrees in turns:
+            turn(bone, axis, degrees)
+        frame = seconds * FPS
+        for pb in bones:
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
+        bones["pelvis"].keyframe_insert("location", frame=frame)
+    return action
+
+
+Z, X, Y = (0, 0, 1), (1, 0, 0), (0, 1, 0)
+guard, guard_pelvis = sample("Idle_Shield_Loop", 0)
+feint = [("spine_03", Z, -8), ("upperarm_l", Z, -10), ("lowerarm_l", Z, -12)]
+deflect = [("spine_02", Z, 10), ("spine_03", Z, 14), ("upperarm_l", Z, 18), ("upperarm_l", X, -28),
+           ("lowerarm_l", Z, 46), ("hand_l", Y, -20), ("Head", Z, -10)]
+hold = [(b, a, d * 0.92) for b, a, d in deflect]
+make_clip("HD_Parry", [(0.0, guard, guard_pelvis, []), (0.06, guard, guard_pelvis, feint),
+                               (0.18, guard, guard_pelvis, deflect), (0.30, guard, guard_pelvis, hold),
+                               (0.60, guard, guard_pelvis, [])])
+
+# Only our clips go into the file
+for a in list(bpy.data.actions):
+    if not a.name.startswith("HD_"):
+        bpy.data.actions.remove(a)
+arm.animation_data.action = None
+for pb in bones:
+    pb.rotation_quaternion = (1, 0, 0, 0)
+    pb.location = (0, 0, 0)
+# The anchor: one tiny triangle on the pelvis, so the exporter writes the skin
+mesh = bpy.data.meshes.new("HD_Anchor")
+mesh.from_pydata([(0, 0, 0.9), (0.01, 0, 0.9), (0, 0, 0.91)], [], [(0, 1, 2)])
+anchor = bpy.data.objects.new("HD_Anchor", mesh)
+scene.collection.objects.link(anchor)
+anchor.parent = arm
+anchor.vertex_groups.new(name="pelvis").add([0, 1, 2], 1.0, "REPLACE")
+anchor.modifiers.new("Armature", "ARMATURE").object = arm
+for track in list(arm.animation_data.nla_tracks):
+    arm.animation_data.nla_tracks.remove(track)
+
+bpy.ops.object.select_all(action="DESELECT")
+arm.select_set(True)
+anchor.select_set(True)
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_yup=True,
+                          export_skins=True, export_animations=True, export_animation_mode="ACTIONS",
+                          export_cameras=False, export_lights=False, export_materials="NONE")
+print("[hd_clips]", OUT, [a.name for a in bpy.data.actions])

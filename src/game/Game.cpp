@@ -323,6 +323,13 @@ namespace hd {
         return r.hitWall;
     }
 
+    bool Game::parrying() const {
+        const PlayerRules& pr = rules.player;
+        const float window = pr.parryWindow + (canBlock() ? 0.0f : pr.bareParryBonus);
+        return m_action == PlayerAction::Parry && m_actionTime >= pr.parryStart &&
+               m_actionTime < pr.parryStart + window;
+    }
+
     void Game::hitPlayer(float damage, const glm::vec3& from, bool unblockable, int attacker) {
         if (invulnerable() || dead()) return;
         const PlayerRules& pr = rules.player;
@@ -332,15 +339,14 @@ namespace hd {
             if (hasRelic(Relic::ThornGuard) && attacker >= 0 && m_enemies[std::size_t(attacker)].alive())
                 damageEnemy(std::size_t(attacker), amount * 0.6f, false, m_position);
         };
-        // Parry: the guard raised just before the blow
-        const float window = classDef().parryOnly ? pr.parryWindow + 0.05f : pr.parryWindow;
-        if (canParry() && m_blockWasHeld && m_blockTime < window && !unblockable && attacker >= 0 && facing &&
-            (m_action == PlayerAction::Move || m_action == PlayerAction::Flask)) {
+        // Parry: a melee blow from the front during the parry's active window
+        if (parrying() && !unblockable && attacker >= 0 && facing) {
             Enemy& e = m_enemies[std::size_t(attacker)];
             e.state = EnemyState::Parried;
             e.timer = 0.0f;
             e.combo = 0;
             m_hitstop = std::max(m_hitstop, 0.12f);
+            m_actionTime = std::max(m_actionTime, pr.parryTime - 0.2f); // A clean deflect recovers quickly
             if (hasRelic(Relic::ParryBloom)) {
                 m_health = std::min(maxHealth(), m_health + 15.0f);
                 m_stamina = maxStamina();
@@ -473,9 +479,6 @@ namespace hd {
         const float dt = kStep;
         m_actionTime += dt;
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
-        if (input.block && !m_blockWasHeld) m_blockTime = 0.0f;
-        if (input.block) m_blockTime += dt;
-        m_blockWasHeld = input.block;
         m_lockOn = input.lockOn;
         if (m_action == PlayerAction::Dead) return;
         const glm::vec2 move = glm::length(input.move) > 1.0f ? glm::normalize(input.move) : input.move;
@@ -528,6 +531,14 @@ namespace hd {
                     m_riposteTarget = target;
                     m_yaw = yawOf(m_enemies[std::size_t(target)].position - m_position);
                     m_events.push_back({EventKind::Attack, m_position, 2});
+                } else if (input.block && canParry()) {
+                    if (spend(pr.parryCost)) {
+                        m_action = PlayerAction::Parry;
+                        m_actionTime = 0.0f;
+                        m_comboStep = 0;
+                        faceAttack();
+                        m_events.push_back({EventKind::Attack, m_position, 3});
+                    }
                 } else if (spend(weaponDef().combo[0].cost)) {
                     beginAttack(PlayerAction::LightAttack, 0);
                 }
@@ -614,6 +625,9 @@ namespace hd {
             break;
         case PlayerAction::GuardBreak:
             if (m_actionTime >= pr.guardBreakTime) m_action = PlayerAction::Move;
+            break;
+        case PlayerAction::Parry:
+            if (m_actionTime >= pr.parryTime) m_action = PlayerAction::Move;
             break;
         case PlayerAction::Dead: return;
         }
