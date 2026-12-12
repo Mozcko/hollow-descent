@@ -468,9 +468,14 @@ TEST_CASE("Races trade health and damage for speed; the human is the baseline") 
     auto make = [](Race r) { return Game(5, {PlayerClass::Knight, 0, r}); };
     const Game human = make(Race::Human), elf = make(Race::Elf), orc = make(Race::Orc);
     CHECK(human.maxHealth() == doctest::Approx(hd::classDef(PlayerClass::Knight).health));
-    CHECK(human.damageMultiplier() == doctest::Approx(1.0f));
+    CHECK(human.damageMultiplier(DamageType::Physical) == doctest::Approx(1.0f));
+    CHECK(human.damageMultiplier(DamageType::Magic) == doctest::Approx(1.0f));
     CHECK(orc.maxHealth() > human.maxHealth());
-    CHECK(orc.damageMultiplier() > human.damageMultiplier());
+    // Orcs hit harder with weapons, elves with magic; each is weaker at the other
+    CHECK(orc.damageMultiplier(DamageType::Physical) > human.damageMultiplier(DamageType::Physical));
+    CHECK(orc.damageMultiplier(DamageType::Magic) < human.damageMultiplier(DamageType::Magic));
+    CHECK(elf.damageMultiplier(DamageType::Magic) > human.damageMultiplier(DamageType::Magic));
+    CHECK(elf.damageMultiplier(DamageType::Physical) < human.damageMultiplier(DamageType::Physical));
     CHECK(orc.moveSpeed() < human.moveSpeed());
     CHECK(elf.maxHealth() < human.maxHealth());
     CHECK(elf.moveSpeed() > human.moveSpeed());
@@ -491,4 +496,23 @@ TEST_CASE("Races trade health and damage for speed; the human is the baseline") 
     const int h = attackSteps(Race::Human), e = attackSteps(Race::Elf), o = attackSteps(Race::Orc);
     CHECK(e < h);
     CHECK(o > h);
+}
+
+TEST_CASE("Staffs deal magic damage: an elf mage's bolt hurts more than an orc's") {
+    auto boltDamage = [](Race r) {
+        Game g(5, {PlayerClass::Mage, 0, r});
+        g.clearEnemies();
+        g.setPlayer(g.playerPosition(), kPi);
+        CHECK(g.weaponDamageType() == DamageType::Magic);
+        g.addEnemy(EnemyKind::Warrior, ahead(g, 3.0f), 0.0f);
+        const float hp = g.enemies()[0].health;
+        g.step(press(&Input::light));
+        run(g, 1.0f);
+        return hp - g.enemies()[0].health;
+    };
+    const float human = boltDamage(Race::Human), elf = boltDamage(Race::Elf), orc = boltDamage(Race::Orc);
+    CHECK(human > 0.0f);
+    CHECK(elf > human);
+    CHECK(orc < human);
+    CHECK(quiet().weaponDamageType() == DamageType::Physical); // The knight's sword
 }

@@ -52,6 +52,12 @@ namespace hd {
     };
     inline constexpr int kClassCount = int(PlayerClass::Count);
 
+    // What a blow is made of: races (and later gear) favour one or the other
+    enum class DamageType : std::uint8_t {
+        Physical, // Weapons, shockwaves
+        Magic     // Staffs and wands (bolts, novas), fire
+    };
+
     // The hero's race: a look and a trade-off (the human is the baseline)
     enum class Race : std::uint8_t {
         Human, // Balanced
