@@ -153,16 +153,18 @@ namespace hd {
         std::string_view name;
         std::string_view description;
         float health = 1.0f;
-        float damage = 1.0f;
+        float physicalDamage = 1.0f;
+        float magicDamage = 1.0f;
         float speed = 1.0f;       // Run speed
         float attackSpeed = 1.0f; // Attacks (and their animations) play this much faster
     };
 
     inline const RaceDef& raceDef(Race r) {
         static const std::array<RaceDef, kRaceCount> kRaces{{
-            {"Human", "Balanced.", 1.0f, 1.0f, 1.0f, 1.0f},
-            {"Elf", "Less health; moves and attacks faster.", 0.88f, 1.0f, 1.08f, 1.1f},
-            {"Orc", "More health and damage; slower.", 1.15f, 1.12f, 0.9f, 0.92f},
+            {"Human", "Balanced.", 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+            {"Elf", "Less health; stronger magic; moves and attacks faster.", 0.88f, 0.95f, 1.12f, 1.08f,
+             1.1f},
+            {"Orc", "More health; harder blows, weaker magic; slower.", 1.15f, 1.12f, 0.9f, 0.9f, 0.92f},
         }};
         return kRaces[std::size_t(r)];
     }

@@ -307,7 +307,8 @@ namespace hd {
         bool blocking() const { return m_blocking; }
         bool invulnerable() const;
         bool dead() const { return m_action == PlayerAction::Dead; }
-        float damageMultiplier() const;
+        float damageMultiplier(DamageType type = DamageType::Physical) const;
+        DamageType weaponDamageType() const; // Magic for staffs and wands
         float moveSpeed() const;
         float rollTime() const { return rules.player.rollTime; }
         const AttackDef& currentAttack() const;

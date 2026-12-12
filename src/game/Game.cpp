@@ -72,8 +72,9 @@ namespace hd {
         if (hasRelic(Relic::VampirePact)) return 0;
         return rules.player.flasks + (hasRelic(Relic::DeepFlask) ? 1 : 0);
     }
-    float Game::damageMultiplier() const {
-        float m = raceDef().damage * (1.0f + rules.player.damagePerStrength * float(level(Stat::Strength)));
+    float Game::damageMultiplier(DamageType type) const {
+        const float race = type == DamageType::Magic ? raceDef().magicDamage : raceDef().physicalDamage;
+        float m = race * (1.0f + rules.player.damagePerStrength * float(level(Stat::Strength)));
         if (hasRelic(Relic::Whetstone)) m *= 1.15f;
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
@@ -85,8 +86,11 @@ namespace hd {
         return rules.player.runSpeed * classDef().speed * raceDef().speed *
                (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
     }
+    DamageType Game::weaponDamageType() const {
+        return weaponDef().grip == Grip::Magic ? DamageType::Magic : DamageType::Physical;
+    }
     float Game::attackDamage(const AttackDef& a) const {
-        return a.damage * damageMultiplier() * Rules::forgeDamage(weaponLevel());
+        return a.damage * damageMultiplier(weaponDamageType()) * Rules::forgeDamage(weaponLevel());
     }
     const AttackDef& Game::currentAttack() const {
         const WeaponDef& w = weaponDef();
@@ -1288,7 +1292,7 @@ namespace hd {
                 if (!e.alive() ||
                     flatDistance(h.position, e.position) > h.radius + rules.stats(e.kind).radius)
                     continue;
-                e.health -= rules.fireDps * damageMultiplier() * dt;
+                e.health -= rules.fireDps * damageMultiplier(DamageType::Magic) * dt;
                 if (e.health <= 0.0f) killEnemy(i);
             }
         }
