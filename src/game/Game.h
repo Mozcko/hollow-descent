@@ -153,6 +153,18 @@ namespace hd {
         int level = 0; // Forge level (a weapon you drop keeps it)
     };
 
+    struct ArmorPickup {
+        glm::vec3 position{0.0f};
+        ArmorId armor = ArmorId::LeatherCap;
+        bool taken = false;
+    };
+
+    // A weapon in the bag (not in one of the two hands)
+    struct StoredWeapon {
+        WeaponId weapon = WeaponId::Sword;
+        int level = 0;
+    };
+
     struct FloorItem {
         glm::vec3 position{0.0f};
         ItemKind kind = ItemKind::Map;
@@ -204,8 +216,11 @@ namespace hd {
         FlaskEmpty,
         ChestOpened,
         RelicChosen,
-        WeaponTaken,
+        WeaponTaken, // value = WeaponId (in hand, or the bag when both hands are full)
         WeaponSwapped,
+        ArmorTaken,  // value = ArmorId (into the bag)
+        GearChanged, // At a bonfire
+        PoiseHeld,   // A blow that didn't make the hero flinch
         GatesClosed,
         GatesOpened,
         Descended,
@@ -261,6 +276,23 @@ namespace hd {
         int upgradeCost() const { return Rules::forgeCost(weaponLevel()); }
         bool upgradeWeapon();
         WeaponId otherWeapon() const { return m_weapons[std::size_t(1 - m_slot)]; }
+
+        // --- Armour and the bag ---
+        // Gear is seen anywhere but changed only at a bonfire; the bag holds any number of pieces
+        ArmorId armor(ArmorSlot slot) const { return m_armor[std::size_t(slot)]; }
+        const std::vector<ArmorId>& storedArmor() const { return m_storedArmor; }
+        const std::vector<StoredWeapon>& storedWeapons() const { return m_storedWeapons; }
+        const std::vector<ArmorPickup>& armorPickups() const { return m_armorPickups; }
+        float defence() const;    // Fraction of damage taken off
+        float poise() const;      // Damage absorbed before flinching
+        float equipLoad() const;  // Total armour weight
+        float loadFactor() const; // 0 (no armour) .. 1 (heavyLoad or more)
+        float rollSpeed() const;
+        bool canChangeGear() const;
+        bool equipArmor(std::size_t bagIndex);            // Into its slot; what was there goes to the bag
+        bool unequipArmor(ArmorSlot slot);                // Into the bag
+        bool equipWeapon(std::size_t bagIndex, int hand); // Hand 0 or 1; what was there goes to the bag
+        bool storeWeapon(int hand); // The hand not in use goes to the bag (one weapon always stays)
         const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
         bool canBlock() const { return classDef().shield && weaponDef().grip == Grip::OneHanded; }
         bool canParry() const { return canBlock() || classDef().parryOnly; }
@@ -318,6 +350,7 @@ namespace hd {
             None,
             Chest,
             Weapon,
+            Armor,
             Forge,
             Bonfire,
             Descend
@@ -339,6 +372,8 @@ namespace hd {
         void setSouls(int souls) { m_souls = souls; }
         void giveRelic(Relic r) { m_relics |= 1u << unsigned(r); }
         void giveWeapon(WeaponId w) { m_weapons[std::size_t(m_slot)] = w; }
+        void giveArmor(ArmorId a) { m_storedArmor.push_back(a); }
+        void setArmor(ArmorSlot slot, ArmorId a) { m_armor[std::size_t(slot)] = a; }
         Enemy& enemy(std::size_t i) { return m_enemies[i]; }
         void clearEnemies();
         void addEnemy(EnemyKind kind, const glm::vec3& position, float yaw = 0.0f, Elite elite = Elite::None);
@@ -366,6 +401,8 @@ namespace hd {
         bool spend(float cost);
         void interact();
         void offerRelics(RelicSource source, int salt);
+        // A random armour piece: lighter sets early, plate more likely deeper down
+        ArmorId randomArmor(std::uint32_t seed) const;
         void spawnSummons(const Enemy& caster);
         bool moveCapsule(glm::vec3& feet, const glm::vec3& delta, float radius, bool& grounded) const;
         float attackDamage(const AttackDef& a) const;
@@ -382,6 +419,11 @@ namespace hd {
         int m_choiceSalt = 0;
         std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
         int m_slot = 0;
+        std::array<ArmorId, kArmorSlotCount> m_armor{};
+        std::vector<ArmorId> m_storedArmor;
+        std::vector<StoredWeapon> m_storedWeapons;
+        std::vector<ArmorPickup> m_armorPickups;
+        float m_poiseDamage = 0.0f, m_poiseTimer = 0.0f;
         std::array<int, 2> m_weaponLevels{0, 0};
         std::vector<FloorItem> m_items;
         bool m_mapRevealed = false;

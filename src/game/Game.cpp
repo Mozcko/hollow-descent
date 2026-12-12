@@ -48,6 +48,7 @@ namespace hd {
 
     Game::Game(std::uint32_t runSeed, RunConfig config) : m_runSeed(runSeed), m_config(config) {
         m_weapons = {classDef().weapon, WeaponId::Count};
+        m_armor = classDef().armor;
         m_health = maxHealth();
         m_stamina = maxStamina();
         m_flasks = maxFlasks();
@@ -83,12 +84,95 @@ namespace hd {
         return m;
     }
     float Game::moveSpeed() const {
-        return rules.player.runSpeed * classDef().speed * raceDef().speed *
+        const PlayerRules& pr = rules.player;
+        return pr.runSpeed * classDef().speed * raceDef().speed *
+               (pr.lightSpeed - pr.loadSpeedLoss * loadFactor()) *
                (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
     }
     DamageType Game::weaponDamageType() const {
         return weaponDef().grip == Grip::Magic ? DamageType::Magic : DamageType::Physical;
     }
+    float Game::defence() const {
+        float d = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) d += armorDef(a).defence;
+        return d;
+    }
+    float Game::poise() const {
+        float p = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) p += armorDef(a).poise;
+        return p;
+    }
+    float Game::equipLoad() const {
+        float w = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) w += armorDef(a).weight;
+        return w;
+    }
+    float Game::loadFactor() const {
+        return std::clamp(equipLoad() / rules.player.heavyLoad, 0.0f, 1.0f);
+    }
+    float Game::rollSpeed() const {
+        const PlayerRules& pr = rules.player;
+        return pr.rollSpeed * (pr.lightRoll - pr.loadRollLoss * loadFactor());
+    }
+
+    ArmorId Game::randomArmor(std::uint32_t seed) const {
+        mge::Pcg32 rng(seed);
+        const float roll = rng.nextFloat01() + 0.25f * float(actOf(m_depth));
+        const int set = roll < 0.5f ? 0 : roll < 0.95f ? 1 : 2; // Leather, chain, plate
+        return ArmorId(set * kArmorSlotCount + int(rng.nextBounded(kArmorSlotCount)));
+    }
+
+    // --- Gear (only at a bonfire) ---
+
+    bool Game::canChangeGear() const {
+        return nearBonfire() && !dead() && m_action == PlayerAction::Move && !bossFight();
+    }
+    bool Game::equipArmor(std::size_t bagIndex) {
+        if (!canChangeGear() || bagIndex >= m_storedArmor.size()) return false;
+        const ArmorId piece = m_storedArmor[bagIndex];
+        ArmorId& slot = m_armor[std::size_t(armorDef(piece).slot)];
+        m_storedArmor.erase(m_storedArmor.begin() + std::ptrdiff_t(bagIndex));
+        if (slot != ArmorId::Count) m_storedArmor.push_back(slot);
+        slot = piece;
+        m_events.push_back({EventKind::GearChanged, m_position});
+        return true;
+    }
+    bool Game::unequipArmor(ArmorSlot s) {
+        ArmorId& slot = m_armor[std::size_t(s)];
+        if (!canChangeGear() || slot == ArmorId::Count) return false;
+        m_storedArmor.push_back(slot);
+        slot = ArmorId::Count;
+        m_events.push_back({EventKind::GearChanged, m_position});
+        return true;
+    }
+    bool Game::equipWeapon(std::size_t bagIndex, int hand) {
+        if (!canChangeGear() || bagIndex >= m_storedWeapons.size() || hand < 0 || hand > 1) return false;
+        const StoredWeapon w = m_storedWeapons[bagIndex];
+        m_storedWeapons.erase(m_storedWeapons.begin() + std::ptrdiff_t(bagIndex));
+        const auto h = std::size_t(hand);
+        if (m_weapons[h] != WeaponId::Count) m_storedWeapons.push_back({m_weapons[h], m_weaponLevels[h]});
+        m_weapons[h] = w.weapon;
+        m_weaponLevels[h] = w.level;
+        m_comboStep = 0;
+        m_events.push_back({EventKind::GearChanged, m_position});
+        return true;
+    }
+    bool Game::storeWeapon(int hand) {
+        if (!canChangeGear() || hand < 0 || hand > 1) return false;
+        const auto h = std::size_t(hand);
+        if (m_weapons[h] == WeaponId::Count || m_weapons[1 - h] == WeaponId::Count) return false;
+        m_storedWeapons.push_back({m_weapons[h], m_weaponLevels[h]});
+        m_weapons[h] = WeaponId::Count;
+        m_weaponLevels[h] = 0;
+        m_slot = int(1 - h); // The other hand holds the weapon now
+        m_comboStep = 0;
+        m_events.push_back({EventKind::GearChanged, m_position});
+        return true;
+    }
+
     float Game::attackDamage(const AttackDef& a) const {
         return a.damage * damageMultiplier(weaponDamageType()) * Rules::forgeDamage(weaponLevel());
     }
@@ -165,6 +249,8 @@ namespace hd {
             if (!c.opened && flatDistance(m_position, c.position) < r) return Interaction::Chest;
         for (const WeaponPickup& w : m_weaponPickups)
             if (!w.taken && flatDistance(m_position, w.position) < r * 0.8f) return Interaction::Weapon;
+        for (const ArmorPickup& a : m_armorPickups)
+            if (!a.taken && flatDistance(m_position, a.position) < r * 0.8f) return Interaction::Armor;
         if (nearForge()) return Interaction::Forge;
         if (nearBonfire()) return Interaction::Bonfire;
         if (flatDistance(m_position, m_dungeon.trapdoor()) < r && !bossAlive()) return Interaction::Descend;
@@ -187,8 +273,15 @@ namespace hd {
         m_chests.clear();
         for (const ChestSpawn& c : m_dungeon.chests()) m_chests.push_back({c.position, c.yaw, c.kind, false});
         m_weaponPickups.clear();
-        for (const WeaponSpawn& w : m_dungeon.weapons())
-            m_weaponPickups.push_back({w.position, w.weapon, false});
+        m_armorPickups.clear();
+        for (std::size_t i = 0; i < m_dungeon.weapons().size(); ++i) {
+            const WeaponSpawn& w = m_dungeon.weapons()[i];
+            mge::Pcg32 rng(mge::hash3i(int(m_runSeed), depth, int(i), 0xa77u));
+            if (rng.nextFloat01() < 0.5f)
+                m_armorPickups.push_back({w.position, randomArmor(rng.nextU32()), false});
+            else
+                m_weaponPickups.push_back({w.position, w.weapon, false});
+        }
         m_items.clear();
         for (const ItemSpawn& it : m_dungeon.items())
             m_items.push_back(
@@ -340,6 +433,7 @@ namespace hd {
         if (invulnerable() || dead()) return;
         const PlayerRules& pr = rules.player;
         if (hasRelic(Relic::IronSkin)) damage *= 0.85f;
+        damage *= 1.0f - std::clamp(defence(), 0.0f, 0.8f);
         const bool facing = inReach(m_position, m_yaw, from, 1000.0f, pr.blockConeDegrees);
         auto thorns = [&](float amount) {
             if (hasRelic(Relic::ThornGuard) && attacker >= 0 && m_enemies[std::size_t(attacker)].alive())
@@ -403,8 +497,15 @@ namespace hd {
             return;
         }
         m_events.push_back({EventKind::PlayerHit, m_position, int(damage)});
-        // Two-handed heavies don't flinch
+        // Two-handed heavies don't flinch; armour's poise soaks blows until it breaks
         if (m_action == PlayerAction::HeavyAttack && weaponDef().superArmor) return;
+        m_poiseTimer = 0.0f;
+        m_poiseDamage += damage;
+        if (m_poiseDamage < poise()) {
+            m_events.push_back({EventKind::PoiseHeld, m_position});
+            return;
+        }
+        m_poiseDamage = 0.0f;
         m_action = PlayerAction::Hit;
         m_actionTime = 0.0f;
         m_comboStep = 0;
@@ -441,19 +542,29 @@ namespace hd {
         case Interaction::Weapon:
             for (WeaponPickup& w : m_weaponPickups) {
                 if (w.taken || flatDistance(m_position, w.position) >= r * 0.8f) continue;
-                // An empty slot takes it; otherwise it replaces the weapon in hand, which is left on the
-                // floor
-                if (m_weapons[1] == WeaponId::Count) {
-                    m_weapons[1] = w.weapon;
-                    m_weaponLevels[1] = w.level;
-                    m_slot = 1;
-                    w.taken = true;
+                // An empty hand takes it; otherwise it goes to the bag (changed at a bonfire)
+                w.taken = true;
+                const int empty = m_weapons[0] == WeaponId::Count   ? 0
+                                  : m_weapons[1] == WeaponId::Count ? 1
+                                                                    : -1;
+                if (empty >= 0) {
+                    m_weapons[std::size_t(empty)] = w.weapon;
+                    m_weaponLevels[std::size_t(empty)] = w.level;
+                    m_slot = empty;
+                    m_comboStep = 0;
                 } else {
-                    std::swap(m_weapons[std::size_t(m_slot)], w.weapon);
-                    std::swap(m_weaponLevels[std::size_t(m_slot)], w.level);
+                    m_storedWeapons.push_back({w.weapon, w.level});
                 }
-                m_comboStep = 0;
-                m_events.push_back({EventKind::WeaponTaken, w.position, int(weapon())});
+                m_events.push_back({EventKind::WeaponTaken, w.position, int(w.weapon)});
+                break;
+            }
+            break;
+        case Interaction::Armor:
+            for (ArmorPickup& a : m_armorPickups) {
+                if (a.taken || flatDistance(m_position, a.position) >= r * 0.8f) continue;
+                a.taken = true;
+                m_storedArmor.push_back(a.armor);
+                m_events.push_back({EventKind::ArmorTaken, a.position, int(a.armor)});
                 break;
             }
             break;
@@ -486,6 +597,8 @@ namespace hd {
         const bool attacking = m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack;
         m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
+        m_poiseTimer += dt;
+        if (m_poiseTimer >= pr.poiseRecovery) m_poiseDamage = 0.0f;
         m_lockOn = input.lockOn;
         if (m_action == PlayerAction::Dead) return;
         const glm::vec2 move = glm::length(input.move) > 1.0f ? glm::normalize(input.move) : input.move;
@@ -595,7 +708,7 @@ namespace hd {
             }
             break;
         case PlayerAction::Roll:
-            delta = glm::vec3(m_rollDirection.x, 0.0f, m_rollDirection.y) * pr.rollSpeed * dt *
+            delta = glm::vec3(m_rollDirection.x, 0.0f, m_rollDirection.y) * rollSpeed() * dt *
                     (1.0f - m_actionTime / pr.rollTime * 0.5f);
             if (hasRelic(Relic::EmberTrail)) {
                 m_emberTimer -= dt;
@@ -839,9 +952,12 @@ namespace hd {
         m_events.push_back({EventKind::EnemyKilled, e.position, int(souls)});
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(index), 0xd20bu));
         if (e.elite == Elite::Explosive) e.fuse = rules.explosionFuse;
-        if (e.elite != Elite::None && rng.nextFloat01() < 0.35f)
-            m_weaponPickups.push_back({e.position, WeaponId(rng.nextBounded(kWeaponCount)), false});
-        else if (!isBoss(e.kind) && rng.nextFloat01() < 0.08f)
+        if (e.elite != Elite::None && rng.nextFloat01() < 0.35f) {
+            if (rng.nextFloat01() < 0.5f)
+                m_armorPickups.push_back({e.position, randomArmor(rng.nextU32()), false});
+            else
+                m_weaponPickups.push_back({e.position, WeaponId(rng.nextBounded(kWeaponCount)), false});
+        } else if (!isBoss(e.kind) && rng.nextFloat01() < 0.08f)
             m_pickups.push_back(
                 {e.position + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(maxHealth() * 0.12f)});
         if (isBoss(e.kind)) {

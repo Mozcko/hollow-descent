@@ -1931,6 +1931,11 @@ namespace {
                         if (!w.taken && glm::distance(w.position, g.playerPosition()) < 2.0f)
                             prompt = "E / A: take the " + std::string(hd::weaponDef(w.weapon).name);
                     break;
+                case hd::Game::Interaction::Armor:
+                    for (const hd::ArmorPickup& a : g.armorPickups())
+                        if (!a.taken && glm::distance(a.position, g.playerPosition()) < 2.0f)
+                            prompt = "E / A: take the " + std::string(hd::armorDef(a.armor).name);
+                    break;
                 case hd::Game::Interaction::Forge: prompt = "E / A: the forge"; break;
                 case hd::Game::Interaction::Bonfire:
                     prompt = g.restedHere() ? "E / A: the bonfire (level up)" : "E / A: rest at the bonfire";
