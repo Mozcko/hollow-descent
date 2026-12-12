@@ -5,12 +5,14 @@
 // bonfire).
 //
 // Keyboard + mouse: WASD move, mouse look, LMB light (combo), RMB heavy, Shift block, Shift + LMB parry,
-// Space roll, R flask, E interact, F swap weapon, Q / MMB lock-on (flick to switch), M map, Esc pause.
+// Space roll, R flask, E interact, F swap weapon, I inventory, Q / MMB lock-on (flick to switch), M map,
+// Esc pause.
 // Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, LB + RB parry, B roll, X flask, A
-// interact, Y swap, R3 lock-on, Back map, Start pause. Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png
-// saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the
-// class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the
-// look; HD_SHOWCASE=1 lines up every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order).
+// interact, Y swap, R3 lock-on, D-pad up inventory, Back map, Start pause. Debug: HD_DEMO=1 plays by itself;
+// HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n;
+// HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf,
+// orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up every enemy in the boss room; HD_SCREEN=n opens a
+// menu (Screen order).
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -50,6 +52,7 @@ namespace {
         Bonfire,
         Relic,
         Forge,
+        Inventory,
         Dead,
         Victory
     };
@@ -318,6 +321,8 @@ namespace {
             m_soulMesh = device.uploadMesh(mge::primitives::uvSphere(0.18f, 12, 8, {0.5f, 0.9f, 1.0f, 1.0f}));
             m_healMesh =
                 device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.25f, 0.25f, 1.0f}));
+            for (int a = 0; a < hd::kArmorCount; ++a)
+                m_armorMeshes[std::size_t(a)] = device.uploadMesh(armorMesh(hd::ArmorId(a)));
 
             mge::ThirdPersonCameraConfig cameraConfig;
             cameraConfig.distance = 5.5f;
@@ -405,6 +410,8 @@ namespace {
                     m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
                 else if (m_screen == Screen::ClassSelect)
                     m_screen = Screen::Title;
+                else if (m_screen == Screen::Inventory)
+                    m_screen = m_inventoryFrom;
                 m_platform->setCursorLocked(m_screen == Screen::Game && !m_headless);
             }
             if (m_screen == Screen::Game && m_game) {
@@ -419,6 +426,7 @@ namespace {
                 m_pending.swap |= m_platform->wasActionPressed("Swap");
                 if (m_platform->wasActionPressed("LockOn")) toggleLockOn();
                 if (m_platform->wasActionPressed("Map")) m_bigMap = !m_bigMap;
+                if (m_platform->wasActionPressed("Inventory")) openInventory(Screen::Game);
             }
             updatePreview(dt);
             if (!m_game) {
@@ -491,6 +499,7 @@ namespace {
             m_playerBoltMesh = {};
             m_soulMesh = {};
             m_healMesh = {};
+            for (mge::GpuMesh& mesh : m_armorMeshes) mesh = {};
             m_shadows.reset();
             m_instances.reset();
             m_palette.reset();
@@ -553,6 +562,8 @@ namespace {
             actions.bind("Map", mge::Key::M);
             actions.bind("Map", mge::Key::Tab);
             actions.bind("Map", mge::GamepadButton::Back);
+            actions.bind("Inventory", mge::Key::I);
+            actions.bind("Inventory", mge::GamepadButton::DpadUp);
             actions.bind("Pause", mge::Key::Escape);
             actions.bind("Pause", mge::GamepadButton::Start);
         }
@@ -1109,10 +1120,20 @@ namespace {
                 break;
             }
             case EventKind::WeaponTaken:
-            case EventKind::WeaponSwapped:
-                showMessage(std::string(hd::weaponDef(hd::WeaponId(e.value)).name), 1.5f);
+            case EventKind::WeaponSwapped: {
+                const auto w = hd::WeaponId(e.value);
+                const bool inHand = m_game->weapon() == w || m_game->otherWeapon() == w;
+                showMessage(std::string(hd::weaponDef(w).name) + (inHand ? "" : "  -  to the bag [I]"), 1.8f);
                 play(m_sndClick, 0.5f);
                 break;
+            }
+            case EventKind::ArmorTaken:
+                showMessage(std::string(hd::armorDef(hd::ArmorId(e.value)).name) + "  -  to the bag [I]",
+                            2.0f);
+                play(m_sndClick, 0.5f);
+                break;
+            case EventKind::GearChanged: play(m_sndClick, 0.4f); break;
+            case EventKind::PoiseHeld: m_sparks.burst(6, e.position + glm::vec3(0.0f, 1.3f, 0.0f)); break;
             case EventKind::NeedBoss: showMessage("Sealed while the boss lives", 2.0f); break;
             case EventKind::ForgeOpened:
                 play(m_sndClick, 0.5f);
@@ -1725,6 +1746,14 @@ namespace {
                     else
                         m_renderer->draw(m_healMesh, glm::translate(at, glm::vec3(0, 0.2f, 0)));
                 }
+                for (const hd::ArmorPickup& a : m_game->armorPickups()) {
+                    if (a.taken) continue;
+                    const float bob = 0.1f * std::sin(m_clock * 2.0f + a.position.x);
+                    m_renderer->draw(m_armorMeshes[std::size_t(a.armor)],
+                                     glm::rotate(glm::translate(glm::mat4(1.0f),
+                                                                a.position + glm::vec3(0, 0.35f + bob, 0)),
+                                                 m_clock * 1.2f, glm::vec3(0, 1, 0)));
+                }
                 if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
                 const glm::mat4 inv = glm::inverse(view);
                 const glm::vec3 right(inv[0]), up(inv[1]);
@@ -1754,7 +1783,8 @@ namespace {
             const glm::vec2 screen{float(width), float(height)};
             const bool menu = m_screen != Screen::Game;
             m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
-            const bool inRun = m_game && !titleOnly && m_screen != Screen::ClassSelect;
+            const bool inRun =
+                m_game && !titleOnly && m_screen != Screen::ClassSelect && m_screen != Screen::Inventory;
             if (inRun) hud(viewProj, screen);
             switch (m_screen) {
             case Screen::Title: titleMenu(); break;
@@ -1764,6 +1794,7 @@ namespace {
             case Screen::Bonfire: bonfireMenu(); break;
             case Screen::Relic: relicMenu(); break;
             case Screen::Forge: forgeMenu(); break;
+            case Screen::Inventory: inventoryMenu(); break;
             case Screen::Dead: deathMenu(); break;
             case Screen::Victory: victoryMenu(); break;
             case Screen::Game: break;
@@ -2145,7 +2176,111 @@ namespace {
                     std::string(s.name) + " " + std::to_string(g.level(s.stat)) + "  (" + s.effect + ")";
                 if (m_ui.button(label)) play(g.levelUp(s.stat) ? m_sndRest : m_sndClick, 0.4f);
             }
+            if (m_ui.button("Equipment")) openInventory(Screen::Bonfire);
             if (m_ui.button("Leave") || m_ui.backPressed()) resume();
+            m_ui.endPanel();
+            for (const hd::Event& e : g.events()) onEvent(e);
+            g.events().clear();
+        }
+
+        void openInventory(Screen from) {
+            m_inventoryFrom = from;
+            m_screen = Screen::Inventory;
+            m_platform->setCursorLocked(false);
+        }
+
+        // Equipment and the bag: seen anywhere, changed only at a bonfire (click a piece to put it on or
+        // take it off)
+        void inventoryMenu() {
+            hd::Game& g = *m_game;
+            const bool edit = g.canChangeGear();
+            auto pct = [](float f) { return std::to_string(int(std::lround(f * 100.0f))) + "%"; };
+            auto pieceNote = [&](hd::ArmorId a, bool slot) {
+                const hd::ArmorDef& d = hd::armorDef(a);
+                return (slot ? std::string(hd::armorSlotName(d.slot)) + ":  " : std::string()) + "def " +
+                       pct(d.defence) + "  poise " + std::to_string(int(d.poise)) + "  wt " +
+                       std::to_string(int(std::lround(d.weight)));
+            };
+            auto weaponName = [](hd::WeaponId w, int level) {
+                return std::string(hd::weaponDef(w).name) + (level > 0 ? " +" + std::to_string(level) : "");
+            };
+            const float load = g.loadFactor();
+            m_ui.beginPanel("inventory", mge::ui::Anchor::Center, {1000, 0}, mge::ui::Axis::Column, {0, 20});
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            m_ui.label("EQUIPMENT", center);
+            note(edit ? "At the bonfire: click a piece to put it on or take it off"
+                      : "Gear can only be changed at a bonfire",
+                 true);
+            wrapped("Defence " + pct(g.defence()) + "   Poise " + std::to_string(int(g.poise())) +
+                    "   Load " + std::to_string(int(std::lround(g.equipLoad()))) + " (" +
+                    (load < 0.34f   ? "light"
+                     : load < 0.75f ? "medium"
+                                    : "heavy") +
+                    ")   Speed " + pct(g.moveSpeed() / g.rules.player.runSpeed));
+            m_ui.beginRow();
+            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+            m_ui.label("Hands");
+            for (int hand = 0; hand < 2; ++hand) {
+                const hd::WeaponId w = g.weaponIn(hand);
+                m_ui.pushId("hand" + std::to_string(hand));
+                const std::string text =
+                    w == hd::WeaponId::Count ? std::string("(empty)") : weaponName(w, g.weaponLevelIn(hand));
+                if (m_ui.button(text) && edit && !g.storeWeapon(hand)) play(m_sndClick, 0.3f);
+                note(hand == g.activeHand() ? "In hand" : "[F] to switch", false);
+                m_ui.popId();
+            }
+            m_ui.label("Armour");
+            for (int slot = 0; slot < hd::kArmorSlotCount; ++slot) {
+                const hd::ArmorId a = g.armor(hd::ArmorSlot(slot));
+                m_ui.pushId("slot" + std::to_string(slot));
+                if (m_ui.button(a == hd::ArmorId::Count
+                                    ? std::string("(no ") + hd::armorSlotName(hd::ArmorSlot(slot)) + ")"
+                                    : std::string(hd::armorDef(a).name)) &&
+                    edit)
+                    g.unequipArmor(hd::ArmorSlot(slot));
+                if (a != hd::ArmorId::Count) note(pieceNote(a, false));
+                m_ui.popId();
+            }
+            m_ui.endLayout();
+            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+            m_ui.label("Bag");
+            m_ui.beginScroll("bag", 420.0f);
+            if (g.storedWeapons().empty() && g.storedArmor().empty()) note("Empty");
+            for (std::size_t i = 0; i < g.storedWeapons().size(); ++i) {
+                const hd::StoredWeapon& w = g.storedWeapons()[i];
+                m_ui.pushId("weapon" + std::to_string(i));
+                if (m_ui.button(weaponName(w.weapon, w.level)) && edit) {
+                    // Into an empty hand, else the one not in use
+                    const int hand = g.weaponIn(1 - g.activeHand()) == hd::WeaponId::Count
+                                         ? 1 - g.activeHand()
+                                     : g.weaponIn(g.activeHand()) == hd::WeaponId::Count ? g.activeHand()
+                                                                                         : 1 - g.activeHand();
+                    g.equipWeapon(i, hand);
+                    m_ui.popId();
+                    break; // The bag changed
+                }
+                note("Weapon");
+                m_ui.popId();
+            }
+            for (std::size_t i = 0; i < g.storedArmor().size(); ++i) {
+                const hd::ArmorId a = g.storedArmor()[i];
+                m_ui.pushId("armor" + std::to_string(i));
+                if (m_ui.button(std::string(hd::armorDef(a).name)) && edit) {
+                    g.equipArmor(i);
+                    m_ui.popId();
+                    break;
+                }
+                note(pieceNote(a, true));
+                m_ui.popId();
+            }
+            m_ui.endScroll();
+            m_ui.endLayout();
+            m_ui.endLayout();
+            if (m_ui.button("Back") || m_ui.backPressed()) {
+                m_screen = m_inventoryFrom;
+                if (m_screen == Screen::Game) resume();
+            }
             m_ui.endPanel();
             for (const hd::Event& e : g.events()) onEvent(e);
             g.events().clear();
@@ -2220,6 +2355,42 @@ namespace {
         }
 
         // A ring of stones and ashes under the KayKit sword
+        // A test shape per armour piece (the slot's silhouette in the set's colour), until our own models
+        static mge::MeshData armorMesh(hd::ArmorId id) {
+            static const glm::vec4 colours[3] = {
+                {0.42f, 0.27f, 0.15f, 1.0f}, {0.5f, 0.52f, 0.55f, 1.0f}, {0.78f, 0.8f, 0.84f, 1.0f}};
+            const glm::vec4 c = colours[std::size_t(id) / hd::kArmorSlotCount];
+            const glm::vec4 trim = c * glm::vec4(0.7f, 0.7f, 0.7f, 1.0f);
+            mge::MeshData mesh;
+            auto part = [&](const glm::vec3& size, const glm::vec3& at, const glm::vec4& colour) {
+                mge::MeshData box = mge::primitives::box(size, colour);
+                for (glm::vec3& p : box.positions) p += at;
+                mge::appendMesh(mesh, box);
+            };
+            switch (hd::armorDef(id).slot) {
+            case hd::ArmorSlot::Helm:
+                part({0.28f, 0.3f, 0.3f}, {0, 0.15f, 0}, c);
+                part({0.3f, 0.06f, 0.32f}, {0, 0.02f, 0}, trim);
+                break;
+            case hd::ArmorSlot::Chest:
+                part({0.46f, 0.5f, 0.26f}, {0, 0.25f, 0}, c);
+                part({0.6f, 0.12f, 0.28f}, {0, 0.48f, 0}, trim);
+                break;
+            case hd::ArmorSlot::Gauntlets:
+                part({0.12f, 0.12f, 0.24f}, {-0.1f, 0.06f, 0}, c);
+                part({0.12f, 0.12f, 0.24f}, {0.1f, 0.06f, 0}, c);
+                break;
+            case hd::ArmorSlot::Greaves:
+                part({0.13f, 0.42f, 0.14f}, {-0.1f, 0.21f, 0}, c);
+                part({0.13f, 0.42f, 0.14f}, {0.1f, 0.21f, 0}, c);
+                part({0.14f, 0.08f, 0.22f}, {-0.1f, 0.04f, 0.04f}, trim);
+                part({0.14f, 0.08f, 0.22f}, {0.1f, 0.04f, 0.04f}, trim);
+                break;
+            case hd::ArmorSlot::Count: break;
+            }
+            return mesh;
+        }
+
         static mge::MeshData bonfireMesh() {
             mge::MeshData mesh;
             for (int i = 0; i < 9; ++i) {
@@ -2313,6 +2484,8 @@ namespace {
         std::unique_ptr<mge::ShadowMap> m_shadows;
         mge::RenderQueue m_queue;
         mge::GpuMesh m_bonfireMesh, m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
+        std::array<mge::GpuMesh, hd::kArmorCount> m_armorMeshes; // Test shapes until our own models
+        Screen m_inventoryFrom = Screen::Game;
         mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
         mge::ui::Context m_ui;
         Screen m_screen = Screen::Title;

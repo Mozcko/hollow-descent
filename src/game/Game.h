@@ -276,6 +276,9 @@ namespace hd {
         int upgradeCost() const { return Rules::forgeCost(weaponLevel()); }
         bool upgradeWeapon();
         WeaponId otherWeapon() const { return m_weapons[std::size_t(1 - m_slot)]; }
+        WeaponId weaponIn(int hand) const { return m_weapons[std::size_t(hand & 1)]; }
+        int weaponLevelIn(int hand) const { return m_weaponLevels[std::size_t(hand & 1)]; }
+        int activeHand() const { return m_slot; }
 
         // --- Armour and the bag ---
         // Gear is seen anywhere but changed only at a bonfire; the bag holds any number of pieces
