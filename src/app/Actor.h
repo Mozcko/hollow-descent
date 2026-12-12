@@ -41,7 +41,12 @@ namespace hd {
         void play(int clip, float time, bool loop, float fade = 0.15f);
         // Places the root and computes the pose (call once per frame, before TransformSystem::update)
         void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
-                    float scale = 1.0f);
+                    float scale = 1.0f) {
+            update(registry, dt, position, yaw, glm::vec3(scale));
+        }
+        // Per-axis scale: a build (broader, slimmer, taller) on the same rig and clips
+        void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
+                    const glm::vec3& scale);
         mge::Entity root() const { return m_root; }
 
     private:

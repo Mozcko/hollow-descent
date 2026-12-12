@@ -109,15 +109,14 @@ namespace {
     }
     // --- Placeholder characters (Quaternius, temporary: our own models replace them) ---
 
-    enum class Race : std::uint8_t {
-        Human,
-        Elf,
-        Orc,
-        Count
-    };
-    const char* raceName(Race r) {
-        static const char* names[] = {"Human", "Elf", "Orc"};
-        return names[std::size_t(r)];
+    using hd::Race;
+    // The race's build on the shared rig: width (x, z) and height (y)
+    glm::vec3 raceBuild(Race r) {
+        switch (r) {
+        case Race::Elf: return {0.94f, 1.04f, 0.94f};
+        case Race::Orc: return {1.1f, 1.05f, 1.1f};
+        default: return glm::vec3(1.0f);
+        }
     }
     struct Appearance {
         Race race = Race::Human;
@@ -265,6 +264,7 @@ namespace {
             m_look.female = std::getenv("HD_FEMALE") != nullptr;
             if (const char* cls = std::getenv("HD_CLASS"))
                 m_class = hd::PlayerClass(std::clamp(std::atoi(cls), 0, hd::kClassCount - 1));
+            m_previewClass = m_class;
             m_showcase = std::getenv("HD_SHOWCASE") != nullptr;
             m_headless =
                 m_showcase || m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
@@ -420,7 +420,11 @@ namespace {
                 if (m_platform->wasActionPressed("LockOn")) toggleLockOn();
                 if (m_platform->wasActionPressed("Map")) m_bigMap = !m_bigMap;
             }
-            if (!m_game) return;
+            updatePreview(dt);
+            if (!m_game) {
+                mge::TransformSystem::update(m_registry);
+                return;
+            }
             if (!m_showcase) updateLockOn();
 
             mge::ThirdPersonCameraInput look;
@@ -631,7 +635,7 @@ namespace {
                 seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
             ++m_progress.runs;
             saveProgress();
-            m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct});
+            m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race});
             if (const char* weapon = std::getenv("HD_WEAPON"))
                 m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
             m_deathTimer = 0.0f;
@@ -640,17 +644,7 @@ namespace {
             m_camera.clearLockOn();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_player.destroy(m_registry);
-            // Our own class model (assets/game/characters/chr_<class>.glb) if there is one, else the
-            // placeholder race body and outfit
-            std::string own = "chr_" + std::string(hd::classDef(playerClass).name);
-            std::transform(own.begin(), own.end(), own.begin(),
-                           [](unsigned char c) { return char(std::tolower(c)); });
-            if (m_kit.hasPlaceholder(own) && !m_kit.placeholder(own).skins.empty())
-                spawnHumanoid(m_player, own, {});
-            else
-                spawnHumanoid(
-                    m_player, bodyModel(m_look.race, m_look.female), outfitParts(playerClass, m_look.female),
-                    m_look.race == Race::Human ? (m_look.female ? "hair_long" : "hair_buzzed") : "");
+            spawnHero(m_player, playerClass, m_look);
             const hd::Actor& p = m_player;
             m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
                            p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
@@ -659,6 +653,36 @@ namespace {
             buildFloor();
             m_screen = Screen::Game;
             m_platform->setCursorLocked(!m_headless);
+        }
+
+        // The hero of a class: our own model (assets/game/characters/chr_<class>.glb) if there is one, else
+        // the placeholder race body and outfit
+        void spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look) {
+            std::string own = "chr_" + std::string(hd::classDef(playerClass).name);
+            std::transform(own.begin(), own.end(), own.begin(),
+                           [](unsigned char c) { return char(std::tolower(c)); });
+            if (m_kit.hasPlaceholder(own) && !m_kit.placeholder(own).skins.empty())
+                spawnHumanoid(actor, own, {});
+            else
+                spawnHumanoid(actor, bodyModel(look.race, look.female), outfitParts(playerClass, look.female),
+                              look.race == Race::Human ? (look.female ? "hair_long" : "hair_buzzed") : "");
+        }
+
+        // A weapon in the right hand, and a second one or the shield in the left
+        void attachGear(hd::Actor& actor, hd::WeaponId weapon, bool shield,
+                        std::vector<hd::Attachment>& out) {
+            const bool kaykit = isKayKit(weapon);
+            out.push_back(
+                actor.attach(m_registry, weaponModel(weapon), "hand_r", scaled(rightGrip(), kaykit)));
+            if (hd::weaponDef(weapon).grip == hd::Grip::Dual)
+                out.push_back(
+                    actor.attach(m_registry, weaponModel(weapon), "hand_l", scaled(leftGrip(), kaykit)));
+            else if (shield)
+                out.push_back(
+                    actor.attach(m_registry,
+                                 m_kit.placeholder(m_kit.hasPlaceholder("wpn_shield") ? "wpn_shield"
+                                                                                      : "wpn_shield_wooden"),
+                                 "hand_l", shieldGrip()));
         }
 
         // A body on the universal rig, its outfit pieces and hair as layers, the shared animations
@@ -737,19 +761,8 @@ namespace {
             m_gearWeapon = m_game->weapon();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_playerGear.clear();
-            const bool kaykit = isKayKit(m_gearWeapon);
-            m_playerGear.push_back(m_player.attach(m_registry, weaponModel(m_gearWeapon), "hand_r",
-                                                   scaled(rightGrip(), kaykit)));
+            attachGear(m_player, m_gearWeapon, m_game->canBlock(), m_playerGear);
             const hd::WeaponDef& w = hd::weaponDef(m_gearWeapon);
-            if (w.grip == hd::Grip::Dual)
-                m_playerGear.push_back(m_player.attach(m_registry, weaponModel(m_gearWeapon), "hand_l",
-                                                       scaled(leftGrip(), kaykit)));
-            else if (m_game->canBlock())
-                m_playerGear.push_back(m_player.attach(m_registry,
-                                                       m_kit.placeholder(m_kit.hasPlaceholder("wpn_shield")
-                                                                             ? "wpn_shield"
-                                                                             : "wpn_shield_wooden"),
-                                                       "hand_l", shieldGrip()));
             // Clips for this grip (Universal Animation Library)
             const hd::Actor& p = m_player;
             const int idle = p.clip("Idle_Loop");
@@ -1365,7 +1378,7 @@ namespace {
             case PlayerAction::Flask: normalized(c.drink, t, pr.flaskTime); break;
             case PlayerAction::Dead: p.play(c.death, m_deathTimer, false, 0.1f); break;
             }
-            p.update(m_registry, dt, position, m_game->playerYaw());
+            p.update(m_registry, dt, position, m_game->playerYaw(), raceBuild(m_game->race()));
 
             while (m_enemyViews.size() < m_game->enemies().size()) addEnemyView(); // Summoned minions
             for (std::size_t i = 0; i < m_enemyViews.size(); ++i) {
@@ -1526,8 +1539,85 @@ namespace {
             return l;
         }
 
+        // --- Class select preview: the hero as the class, race and body chosen, turning on a stage far below
+        // the dungeon (nothing of a floor is in view) ---
+
+        static constexpr glm::vec3 kPreviewSpot{0.0f, -500.0f, 0.0f};
+
+        void updatePreview(float dt) {
+            const bool show = m_screen == Screen::ClassSelect && !m_pickAct;
+            const PreviewKey key{show ? int(m_previewClass) : -1, m_look.race, m_look.female};
+            if (!(key == m_previewKey)) {
+                m_preview.destroy(m_registry);
+                m_previewKey = key;
+                if (key.playerClass >= 0) {
+                    const hd::ClassDef& def = hd::classDef(m_previewClass);
+                    std::vector<hd::Attachment> gear; // Destroyed with the actor
+                    spawnHero(m_preview, m_previewClass, m_look);
+                    attachGear(m_preview, def.weapon,
+                               def.shield && hd::weaponDef(def.weapon).grip == hd::Grip::OneHanded, gear);
+                }
+            }
+            if (key.playerClass < 0) return;
+            const bool magic = hd::weaponDef(hd::classDef(m_previewClass).weapon).grip == hd::Grip::Magic;
+            int idle = m_preview.clip(magic ? "Spell_Simple_Idle_Loop" : "Sword_Idle");
+            if (idle < 0) idle = m_preview.clip("Idle_Loop");
+            m_preview.play(idle, m_clock, true, 0.2f);
+            m_preview.update(m_registry, dt, kPreviewSpot, std::sin(m_clock * 0.4f) * 0.9f,
+                             raceBuild(m_look.race));
+        }
+
+        void renderPreview(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
+                           std::uint32_t height) {
+            SDL_GPUTexture* scene = target;
+            std::uint32_t sceneW = width, sceneH = height;
+            if (m_post) {
+                scene = m_post->beginScene(width, height);
+                if (!scene) return;
+                sceneW = m_post->sceneWidth();
+                sceneH = m_post->sceneHeight();
+            }
+            const float aspect = float(sceneW) / float(sceneH > 0 ? sceneH : 1);
+            // The camera looks left of the hero, so it stands on the right of the screen beside the menu
+            const glm::vec3 eye = kPreviewSpot + glm::vec3(0.0f, 1.25f, 4.6f);
+            const glm::vec3 at = kPreviewSpot + glm::vec3(-1.25f, 0.95f, 0.0f);
+            const glm::mat4 view = glm::lookAt(eye, at, glm::vec3(0.0f, 1.0f, 0.0f));
+            const glm::mat4 viewProj = glm::perspectiveRH_ZO(glm::radians(40.0f), aspect, 0.1f, 30.0f) * view;
+
+            mge::Lighting light;
+            light.sunDirection = glm::normalize(glm::vec3(-0.5f, -0.8f, -0.6f));
+            light.sunColor = glm::vec3(0.75f, 0.68f, 0.6f);
+            light.skyAmbient = glm::vec3(0.3f, 0.31f, 0.38f);
+            light.groundAmbient = glm::vec3(0.12f, 0.1f, 0.09f);
+            light.fog = false;
+            m_renderer->setLighting(light);
+            m_renderer->setShadows(nullptr);
+            m_renderer->setLocalLights({mge::LocalLight::point(kPreviewSpot + glm::vec3(1.6f, 1.6f, 1.2f),
+                                                               {1.0f, 0.6f, 0.3f}, 1.4f, 6.0f)});
+            const bool skinned = mge::prepareSkinnedModels(m_registry, *m_palette);
+            m_queue.clear();
+            mge::enqueueModelEntities(m_registry, m_queue);
+            m_queue.sort(eye, glm::normalize(at - eye));
+            m_instances->clear();
+            const std::vector<mge::InstanceBatch> batches =
+                mge::batchQueue(m_queue, m_instances->instances());
+            m_instances->upload();
+            if (m_renderer->begin(cmd, scene, sceneW, sceneH, glm::vec4(0.025f, 0.022f, 0.03f, 1.0f))) {
+                m_renderer->setCamera(viewProj, eye);
+                m_renderer->submit(batches, *m_instances);
+                if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
+                m_renderer->end();
+            }
+            if (m_post) m_post->apply(cmd, target, m_clock);
+            drawUi(cmd, target, width, height, viewProj, false);
+        }
+
         void renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                       std::uint32_t height) {
+            if (m_previewKey.playerClass >= 0) {
+                renderPreview(cmd, target, width, height);
+                return;
+            }
             if (!m_game) {
                 drawUi(cmd, target, width, height, glm::mat4(1.0f), true);
                 return;
@@ -1664,7 +1754,8 @@ namespace {
             const glm::vec2 screen{float(width), float(height)};
             const bool menu = m_screen != Screen::Game;
             m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
-            if (!titleOnly && m_game) hud(viewProj, screen);
+            const bool inRun = m_game && !titleOnly && m_screen != Screen::ClassSelect;
+            if (inRun) hud(viewProj, screen);
             switch (m_screen) {
             case Screen::Title: titleMenu(); break;
             case Screen::ClassSelect: classMenu(); break;
@@ -1679,8 +1770,8 @@ namespace {
             }
             m_ui.end();
             m_ui2d->begin(width, height, 1);
-            if (titleOnly || !m_game) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
-            if (m_game && !titleOnly) minimap(screen);
+            if (titleOnly) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
+            if (inRun) minimap(screen);
             if (m_fade > 0.0f) m_ui2d->rect({0, 0}, screen, {0, 0, 0, std::min(1.0f, m_fade)});
             if (m_game && m_bannerTimer > 0.0f && m_screen == Screen::Game) {
                 const float a = std::min(1.0f, m_bannerTimer);
@@ -1904,21 +1995,26 @@ namespace {
         void classMenu() {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.beginPanel("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column, {0, 50});
+            m_ui.beginPanel("classes", mge::ui::Anchor::Center, {560, 0}, mge::ui::Axis::Column,
+                            {m_pickAct ? 0.0f : -250.0f, 50});
             if (!m_pickAct) {
                 m_ui.label("CHOOSE YOUR CLASS", center);
                 m_ui.beginRow();
-                if (m_ui.button(std::string("Race: ") + raceName(m_look.race)))
-                    m_look.race = Race((int(m_look.race) + 1) % int(Race::Count));
+                if (m_ui.button(std::string("Race: ") + std::string(hd::raceDef(m_look.race).name)))
+                    m_look.race = Race((int(m_look.race) + 1) % hd::kRaceCount);
                 if (m_ui.button(m_look.female ? "Body: female" : "Body: male"))
                     m_look.female = !m_look.female;
                 m_ui.endLayout();
+                note(std::string(hd::raceDef(m_look.race).description), true);
                 for (int c = 0; c < hd::kClassCount; ++c) {
                     const auto pc = hd::PlayerClass(c);
                     const hd::ClassDef& def = hd::classDef(pc);
                     const bool unlocked = m_progress.classUnlocked(pc);
                     m_ui.pushId(def.name);
-                    if (m_ui.button(unlocked ? std::string(def.name) : std::string("Locked"))) {
+                    const bool pressed =
+                        m_ui.button(unlocked ? std::string(def.name) : std::string("Locked"));
+                    if (unlocked && (m_ui.lastHovered() || m_ui.lastFocused())) m_previewClass = pc;
+                    if (pressed) {
                         if (!unlocked) {
                             play(m_sndClick, 0.3f);
                         } else {
@@ -2177,6 +2273,17 @@ namespace {
         mge::Registry m_registry;
         hd::Actor m_player;
         std::vector<hd::Attachment> m_playerGear;
+        struct PreviewKey {
+            int playerClass = -1; // -1: no preview
+            Race race = Race::Human;
+            bool female = false;
+            bool operator==(const PreviewKey& o) const {
+                return playerClass == o.playerClass && race == o.race && female == o.female;
+            }
+        };
+        hd::Actor m_preview; // The class select's hero
+        PreviewKey m_previewKey;
+        hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
         hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
         HeroClips m_heroClips{};
         GripClips m_gripClips{};
