@@ -463,3 +463,32 @@ TEST_CASE("Floor items reveal the map") {
     }
     FAIL("no floor with a map");
 }
+
+TEST_CASE("Races trade health and damage for speed; the human is the baseline") {
+    auto make = [](Race r) { return Game(5, {PlayerClass::Knight, 0, r}); };
+    const Game human = make(Race::Human), elf = make(Race::Elf), orc = make(Race::Orc);
+    CHECK(human.maxHealth() == doctest::Approx(hd::classDef(PlayerClass::Knight).health));
+    CHECK(human.damageMultiplier() == doctest::Approx(1.0f));
+    CHECK(orc.maxHealth() > human.maxHealth());
+    CHECK(orc.damageMultiplier() > human.damageMultiplier());
+    CHECK(orc.moveSpeed() < human.moveSpeed());
+    CHECK(elf.maxHealth() < human.maxHealth());
+    CHECK(elf.moveSpeed() > human.moveSpeed());
+    CHECK(orc.health() == doctest::Approx(orc.maxHealth())); // Starts full
+
+    // Attack speed: the same light attack ends sooner for the elf, later for the orc
+    auto attackSteps = [&](Race r) {
+        Game g = make(r);
+        g.clearEnemies();
+        g.step(press(&Input::light));
+        int steps = 1;
+        while (g.action() == PlayerAction::LightAttack && steps < 600) {
+            g.step({});
+            ++steps;
+        }
+        return steps;
+    };
+    const int h = attackSteps(Race::Human), e = attackSteps(Race::Elf), o = attackSteps(Race::Orc);
+    CHECK(e < h);
+    CHECK(o > h);
+}

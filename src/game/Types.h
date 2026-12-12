@@ -52,6 +52,15 @@ namespace hd {
     };
     inline constexpr int kClassCount = int(PlayerClass::Count);
 
+    // The hero's race: a look and a trade-off (the human is the baseline)
+    enum class Race : std::uint8_t {
+        Human, // Balanced
+        Elf,   // Frail, but quicker on the feet and with the blade
+        Orc,   // Tough and hard-hitting, but slower
+        Count
+    };
+    inline constexpr int kRaceCount = int(Race::Count);
+
     enum class WeaponId : std::uint8_t {
         Sword,
         Axe,
