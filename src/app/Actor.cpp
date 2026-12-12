@@ -142,12 +142,13 @@ namespace hd {
         m_loop = loop;
     }
 
-    void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw, float scale) {
+    void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
+                       const glm::vec3& scale) {
         if (!m_body.model) return;
         mge::Transform& root = registry.get<mge::Transform>(m_root);
         root.position = position;
         root.rotation = glm::angleAxis(yaw, glm::vec3(0.0f, 1.0f, 0.0f));
-        root.scale = glm::vec3(scale);
+        root.scale = scale;
         if (!m_body.skeleton) return;
 
         const auto& all = clips();
