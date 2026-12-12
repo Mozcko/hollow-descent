@@ -61,7 +61,8 @@ namespace hd {
     // --- Derived stats ---
 
     float Game::maxHealth() const {
-        return classDef().health + rules.player.healthPerVigor * float(level(Stat::Vigor)) +
+        return classDef().health * raceDef().health +
+               rules.player.healthPerVigor * float(level(Stat::Vigor)) +
                (hasRelic(Relic::EmberHeart) ? 30.0f : 0.0f);
     }
     float Game::maxStamina() const {
@@ -72,7 +73,7 @@ namespace hd {
         return rules.player.flasks + (hasRelic(Relic::DeepFlask) ? 1 : 0);
     }
     float Game::damageMultiplier() const {
-        float m = 1.0f + rules.player.damagePerStrength * float(level(Stat::Strength));
+        float m = raceDef().damage * (1.0f + rules.player.damagePerStrength * float(level(Stat::Strength)));
         if (hasRelic(Relic::Whetstone)) m *= 1.15f;
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
@@ -81,7 +82,8 @@ namespace hd {
         return m;
     }
     float Game::moveSpeed() const {
-        return rules.player.runSpeed * classDef().speed * (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
+        return rules.player.runSpeed * classDef().speed * raceDef().speed *
+               (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
     }
     float Game::attackDamage(const AttackDef& a) const {
         return a.damage * damageMultiplier() * Rules::forgeDamage(weaponLevel());
@@ -477,7 +479,8 @@ namespace hd {
     void Game::updatePlayer(const Input& input) {
         const PlayerRules& pr = rules.player;
         const float dt = kStep;
-        m_actionTime += dt;
+        const bool attacking = m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack;
+        m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
         m_lockOn = input.lockOn;
         if (m_action == PlayerAction::Dead) return;

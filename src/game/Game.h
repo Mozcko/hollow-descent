@@ -67,6 +67,7 @@ namespace hd {
     struct RunConfig {
         PlayerClass playerClass = PlayerClass::Knight;
         int startAct = 0; // Later acts start with relic picks and souls to catch up
+        Race race = Race::Human;
     };
 
     struct Input {
@@ -234,6 +235,8 @@ namespace hd {
         std::uint32_t runSeed() const { return m_runSeed; }
         PlayerClass playerClass() const { return m_config.playerClass; }
         const ClassDef& classDef() const { return hd::classDef(m_config.playerClass); }
+        Race race() const { return m_config.race; }
+        const RaceDef& raceDef() const { return hd::raceDef(m_config.race); }
         int depth() const { return m_depth; }
         RunOutcome outcome() const { return m_outcome; }
         int souls() const { return m_souls; }
