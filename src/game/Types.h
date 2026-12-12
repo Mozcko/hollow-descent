@@ -58,6 +58,32 @@ namespace hd {
         Magic     // Staffs and wands (bolts, novas), fire
     };
 
+    // Armour: four slots; every piece adds defence and poise, and weight that slows moving and rolling
+    enum class ArmorSlot : std::uint8_t {
+        Helm,
+        Chest,
+        Gauntlets,
+        Greaves,
+        Count
+    };
+    inline constexpr int kArmorSlotCount = int(ArmorSlot::Count);
+    enum class ArmorId : std::uint8_t {
+        LeatherCap,
+        LeatherJerkin,
+        LeatherGloves,
+        LeatherBoots,
+        ChainCoif,
+        ChainHauberk,
+        ChainGauntlets,
+        ChainLeggings,
+        PlateHelm,
+        PlateCuirass,
+        PlateGauntlets,
+        PlateGreaves,
+        Count // = nothing in the slot
+    };
+    inline constexpr int kArmorCount = int(ArmorId::Count);
+
     // The hero's race: a look and a trade-off (the human is the baseline)
     enum class Race : std::uint8_t {
         Human, // Balanced

@@ -135,6 +135,37 @@ namespace hd {
         return kWeapons[std::size_t(id)];
     }
 
+    struct ArmorDef {
+        std::string_view name;
+        ArmorSlot slot = ArmorSlot::Chest;
+        float defence = 0.0f; // Fraction of every blow taken off (summed over the pieces)
+        float poise = 0.0f;   // Damage absorbed without flinching (summed; recovers when not hit)
+        float weight = 0.0f;
+    };
+
+    // Three sets of four: leather (light), chain (medium), plate (heavy)
+    inline const ArmorDef& armorDef(ArmorId a) {
+        static const std::array<ArmorDef, kArmorCount> kArmor{{
+            {"Leather Cap", ArmorSlot::Helm, 0.02f, 2, 1.5f},
+            {"Leather Jerkin", ArmorSlot::Chest, 0.05f, 5, 4.0f},
+            {"Leather Gloves", ArmorSlot::Gauntlets, 0.015f, 1, 1.0f},
+            {"Leather Boots", ArmorSlot::Greaves, 0.015f, 2, 1.5f},
+            {"Chain Coif", ArmorSlot::Helm, 0.04f, 5, 3.0f},
+            {"Chain Hauberk", ArmorSlot::Chest, 0.09f, 12, 8.0f},
+            {"Chain Gauntlets", ArmorSlot::Gauntlets, 0.025f, 3, 2.5f},
+            {"Chain Leggings", ArmorSlot::Greaves, 0.035f, 6, 4.5f},
+            {"Plate Helm", ArmorSlot::Helm, 0.06f, 8, 5.0f},
+            {"Plate Cuirass", ArmorSlot::Chest, 0.13f, 20, 13.0f},
+            {"Plate Gauntlets", ArmorSlot::Gauntlets, 0.035f, 5, 4.0f},
+            {"Plate Greaves", ArmorSlot::Greaves, 0.055f, 9, 7.0f},
+        }};
+        return kArmor[std::size_t(a)];
+    }
+    inline const char* armorSlotName(ArmorSlot s) {
+        static const char* names[] = {"Helm", "Chest", "Gauntlets", "Greaves"};
+        return names[std::size_t(s)];
+    }
+
     struct ClassDef {
         std::string_view name;
         std::string_view description;
@@ -146,6 +177,8 @@ namespace hd {
         bool shield = false;    // Can block (with one-handed weapons)
         bool parryOnly = false; // Parries bare-handed (a longer window) but has no lasting guard
         WeaponId weapon = WeaponId::Sword;
+        std::array<ArmorId, kArmorSlotCount> armor{ArmorId::Count, ArmorId::Count, ArmorId::Count,
+                                                   ArmorId::Count}; // Helm, chest, gauntlets, greaves
     };
 
     // Multipliers on the class's numbers
@@ -171,14 +204,50 @@ namespace hd {
 
     inline const ClassDef& classDef(PlayerClass c) {
         static const std::array<ClassDef, kClassCount> kClasses{{
-            {"Knight", "Sword and shield. Blocks and parries.", 100, 100, 1.0f, 1.0f, 2.0f, true, false,
-             WeaponId::Sword},
-            {"Barbarian", "Greataxe. Huge swings, unstoppable heavies. No shield.", 135, 95, 1.15f, 0.95f,
-             2.0f, false, false, WeaponId::Greataxe},
-            {"Rogue", "Daggers. Fast, cheap rolls, deadly backstabs. Parries bare-handed.", 85, 110, 0.6f,
-             1.1f, 3.5f, false, true, WeaponId::Daggers},
-            {"Mage", "Staff. Bolts and fire novas from range. Fragile.", 80, 120, 1.0f, 1.0f, 2.0f, false,
-             false, WeaponId::Staff},
+            {"Knight",
+             "Sword and shield. Blocks and parries.",
+             100,
+             100,
+             1.0f,
+             1.0f,
+             2.0f,
+             true,
+             false,
+             WeaponId::Sword,
+             {ArmorId::PlateHelm, ArmorId::PlateCuirass, ArmorId::ChainGauntlets, ArmorId::ChainLeggings}},
+            {"Barbarian",
+             "Greataxe. Huge swings, unstoppable heavies. No shield.",
+             135,
+             95,
+             1.15f,
+             0.95f,
+             2.0f,
+             false,
+             false,
+             WeaponId::Greataxe,
+             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::ChainLeggings}},
+            {"Rogue",
+             "Daggers. Fast, cheap rolls, deadly backstabs. Parries bare-handed.",
+             85,
+             110,
+             0.6f,
+             1.1f,
+             3.5f,
+             false,
+             true,
+             WeaponId::Daggers,
+             {ArmorId::LeatherCap, ArmorId::LeatherJerkin, ArmorId::LeatherGloves, ArmorId::LeatherBoots}},
+            {"Mage",
+             "Staff. Bolts and fire novas from range. Fragile.",
+             80,
+             120,
+             1.0f,
+             1.0f,
+             2.0f,
+             false,
+             false,
+             WeaponId::Staff,
+             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::LeatherBoots}},
         }};
         return kClasses[std::size_t(c)];
     }
@@ -207,6 +276,11 @@ namespace hd {
         float flaskHeal = 0.45f; // Of max health
         float flaskTime = 1.1f, flaskHealAt = 0.6f;
         float interactRadius = 2.2f;
+        // Equip load: 0 at no armour, 1 at heavyLoad; moving and rolling get slower as it grows
+        float heavyLoad = 30.0f;
+        float lightSpeed = 1.1f, loadSpeedLoss = 0.2f; // Run speed × (lightSpeed − loss × load)
+        float lightRoll = 1.1f, loadRollLoss = 0.25f;  // Roll speed × (lightRoll − loss × load)
+        float poiseRecovery = 2.0f;                    // Seconds without being hit restore full poise
     };
 
     // One kind of enemy. Health and damage grow with the depth (see Rules::scaled*)

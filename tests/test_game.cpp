@@ -286,7 +286,7 @@ TEST_CASE("Chests offer three relics to choose from; the world waits") {
     if (choice[1] != Relic::Count) CHECK(g.hasRelic(choice[1]));
 }
 
-TEST_CASE("Weapons on the floor fill the second slot, then swap with the one in hand") {
+TEST_CASE("Weapons on the floor fill the empty hand, then go to the bag") {
     for (std::uint32_t seed = 1; seed < 200; ++seed) {
         Game g(seed);
         if (g.weaponPickups().empty()) continue;
@@ -297,8 +297,10 @@ TEST_CASE("Weapons on the floor fill the second slot, then swap with the one in 
         g.step(press(&Input::interact));
         CHECK(g.weapon() == found);
         CHECK(g.otherWeapon() == WeaponId::Sword);
+        CHECK(g.weaponPickups()[0].taken);
         g.step(press(&Input::swap));
         CHECK(g.weapon() == WeaponId::Sword);
+        CHECK(g.storedWeapons().empty());
         return;
     }
     FAIL("no floor with a weapon");
@@ -515,4 +517,155 @@ TEST_CASE("Staffs deal magic damage: an elf mage's bolt hurts more than an orc's
     CHECK(elf > human);
     CHECK(orc < human);
     CHECK(quiet().weaponDamageType() == DamageType::Physical); // The knight's sword
+}
+
+namespace {
+    // Stands at the bonfire, where gear can be changed
+    void atBonfire(Game& g) {
+        g.clearEnemies();
+        g.setPlayer(g.dungeon().bonfire() + glm::vec3(1.2f, 0.0f, 0.0f), 0.0f);
+        REQUIRE(g.nearBonfire());
+    }
+    Game bare(PlayerClass c = PlayerClass::Knight) {
+        Game g = quiet(c);
+        for (int s = 0; s < kArmorSlotCount; ++s) g.setArmor(ArmorSlot(s), ArmorId::Count);
+        return g;
+    }
+} // namespace
+
+TEST_CASE("Classes start in their armour; the knight's is heavy, the mage's light") {
+    const Game knight = quiet(PlayerClass::Knight), mage = quiet(PlayerClass::Mage);
+    CHECK(knight.armor(ArmorSlot::Helm) == ArmorId::PlateHelm);
+    CHECK(knight.armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
+    CHECK(mage.armor(ArmorSlot::Chest) == ArmorId::Count);
+    CHECK(knight.equipLoad() > mage.equipLoad());
+    CHECK(knight.defence() > mage.defence());
+    CHECK(knight.poise() > mage.poise());
+}
+
+TEST_CASE("Armour trades speed for defence: no armour moves and rolls faster but takes more damage") {
+    Game armoured = quiet(), naked = bare();
+    CHECK(naked.moveSpeed() > armoured.moveSpeed());
+    CHECK(naked.rollSpeed() > armoured.rollSpeed());
+    CHECK(naked.defence() == doctest::Approx(0.0f));
+    // The same blow from the same warrior
+    auto blow = [](Game& g) {
+        g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
+        g.enemy(0).state = EnemyState::Windup;
+        run(g, 1.3f);
+        return g.maxHealth() - g.health();
+    };
+    const float a = blow(armoured), n = blow(naked);
+    CHECK(a > 0.0f);
+    CHECK(n > a);
+    CHECK(a == doctest::Approx(n * (1.0f - armoured.defence())).epsilon(0.02));
+    // And rolls cover more ground without armour
+    auto rollDistance = [](Game& g) {
+        g.clearEnemies();
+        g.setPlayer(g.dungeon().bonfire() + glm::vec3(1.5f, 0.0f, 0.0f), 0.0f);
+        const glm::vec3 from = g.playerPosition();
+        Input in;
+        in.roll = true;
+        in.move = {1.0f, 0.0f}; // Away from the bonfire, across the room
+        g.step(in);
+        run(g, 0.7f);
+        return glm::length(g.playerPosition() - from);
+    };
+    Game r1 = quiet(), r2 = bare();
+    CHECK(rollDistance(r2) > rollDistance(r1));
+}
+
+TEST_CASE("Poise soaks blows until it breaks; without armour every blow staggers") {
+    Game naked = bare();
+    naked.addEnemy(EnemyKind::Minion, ahead(naked, 1.5f), 0.0f);
+    naked.enemy(0).state = EnemyState::Windup;
+    run(naked, 0.8f);
+    REQUIRE(hasEvent(naked, EventKind::PlayerHit));
+    CHECK(hasEvent(naked, EventKind::PlayerHit));
+    CHECK_FALSE(hasEvent(naked, EventKind::PoiseHeld));
+
+    Game knight = quiet(); // Plate: a minion's blow doesn't break the poise
+    knight.addEnemy(EnemyKind::Minion, ahead(knight, 1.5f), 0.0f);
+    knight.enemy(0).state = EnemyState::Windup;
+    bool flinched = false;
+    for (int i = 0; i < 48 && !hasEvent(knight, EventKind::PoiseHeld); ++i) {
+        knight.step({});
+        flinched |= knight.action() == PlayerAction::Hit;
+    }
+    CHECK(hasEvent(knight, EventKind::PoiseHeld));
+    CHECK_FALSE(flinched);
+    CHECK(knight.health() < knight.maxHealth()); // Still hurt, just not staggered
+}
+
+TEST_CASE("Gear changes only at a bonfire; what is taken off goes to the bag") {
+    Game g = quiet();
+    g.setPlayer(g.dungeon().trapdoor() + glm::vec3(2.5f, 0.0f, 0.0f), 0.0f);
+    REQUIRE_FALSE(g.nearBonfire());
+    g.giveArmor(ArmorId::LeatherJerkin);
+    REQUIRE(g.storedArmor().size() == 1);
+    CHECK_FALSE(g.equipArmor(0)); // Not at a bonfire
+    CHECK_FALSE(g.unequipArmor(ArmorSlot::Helm));
+    CHECK(g.armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
+
+    atBonfire(g);
+    const float speed = g.moveSpeed();
+    CHECK(g.equipArmor(0));
+    CHECK(g.armor(ArmorSlot::Chest) == ArmorId::LeatherJerkin);
+    REQUIRE(g.storedArmor().size() == 1);
+    CHECK(g.storedArmor()[0] == ArmorId::PlateCuirass); // Swapped into the bag
+    CHECK(g.moveSpeed() > speed);
+    CHECK(g.unequipArmor(ArmorSlot::Helm));
+    CHECK(g.armor(ArmorSlot::Helm) == ArmorId::Count);
+    CHECK(g.storedArmor().size() == 2);
+    CHECK(hasEvent(g, EventKind::GearChanged));
+}
+
+TEST_CASE("Weapons in the bag: two in hand, the rest stored; one weapon always stays") {
+    for (std::uint32_t seed = 1; seed < 300; ++seed) {
+        Game g(seed);
+        if (g.weaponPickups().size() < 2) continue;
+        g.clearEnemies();
+        for (std::size_t i = 0; i < 2; ++i) {
+            g.setPlayer(g.weaponPickups()[i].position + glm::vec3(0.5f, 0, 0), 0.0f);
+            if (g.interaction() != Game::Interaction::Weapon) break;
+            g.step(press(&Input::interact));
+        }
+        if (g.storedWeapons().size() != 1) continue; // Pickups too close together to take one at a time
+        const WeaponId stored = g.storedWeapons()[0].weapon;
+        CHECK(g.otherWeapon() != WeaponId::Count);
+        CHECK_FALSE(g.equipWeapon(0, 0)); // Not at a bonfire
+
+        atBonfire(g);
+        CHECK(g.storeWeapon(1)); // The second hand goes to the bag...
+        CHECK(g.storedWeapons().size() == 2);
+        CHECK(g.otherWeapon() == WeaponId::Count);
+        CHECK_FALSE(g.storeWeapon(0)); // ...but the last weapon stays in hand
+        CHECK_FALSE(g.storeWeapon(1));
+        CHECK(g.weapon() != WeaponId::Count);
+        std::size_t index = 0;
+        while (g.storedWeapons()[index].weapon != stored) ++index;
+        CHECK(g.equipWeapon(index, 1));
+        CHECK(g.storedWeapons().size() == 1);
+        CHECK(g.otherWeapon() == stored); // Into hand 1; hand 0 stays in use
+        return;
+    }
+    FAIL("no floor with two weapons");
+}
+
+TEST_CASE("Floors hold armour pieces to find; they go to the bag") {
+    for (std::uint32_t seed = 1; seed < 200; ++seed) {
+        Game g(seed);
+        if (g.armorPickups().empty()) continue;
+        g.clearEnemies();
+        const ArmorId found = g.armorPickups()[0].armor;
+        g.setPlayer(g.armorPickups()[0].position + glm::vec3(0.5f, 0, 0), 0.0f);
+        REQUIRE(g.interaction() == Game::Interaction::Armor);
+        g.step(press(&Input::interact));
+        REQUIRE(g.storedArmor().size() == 1);
+        CHECK(g.storedArmor()[0] == found);
+        CHECK(g.armorPickups()[0].taken);
+        CHECK(hasEvent(g, EventKind::ArmorTaken));
+        return;
+    }
+    FAIL("no floor with armour");
 }
