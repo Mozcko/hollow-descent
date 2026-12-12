@@ -10,7 +10,7 @@
 // interact, Y swap, R3 lock-on, Back map, Start pause. Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png
 // saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the
 // class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the
-// look; HD_SHOWCASE=1 lines up every enemy in the boss room.
+// look; HD_SHOWCASE=1 lines up every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order).
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -340,6 +340,7 @@ namespace {
                     m_game->startFloor(m_startDepth);
                     buildFloor();
                 }
+                if (const char* screen = std::getenv("HD_SCREEN")) openScreen(std::atoi(screen));
             } else {
                 m_screen = Screen::Title;
                 m_platform->setCursorLocked(false);
@@ -1220,6 +1221,21 @@ namespace {
             }
         }
 
+        // HD_SCREEN: opens a menu over the run, for captures of the UI
+        void openScreen(int screen) {
+            const auto s = Screen(std::clamp(screen, 0, int(Screen::Victory)));
+            if (s == Screen::Relic) {
+                if (m_game->chests().empty()) return;
+                m_game->setPlayer(m_game->chests()[0].position + glm::vec3(1.2f, 0.0f, 0.0f), 0.0f);
+                hd::Input open;
+                open.interact = true;
+                m_game->step(open);
+                m_game->events().clear();
+                if (!m_game->choosingRelic()) return;
+            }
+            m_screen = s;
+        }
+
         void openRelicChoice() {
             if (m_demo) {
                 m_game->chooseRelic(0);
@@ -1789,10 +1805,12 @@ namespace {
             if (g.otherWeapon() != hd::WeaponId::Count)
                 weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name) +
                            level(g.otherWeaponLevel());
-            m_ui.label(weapons);
+            mge::ui::TextOptions wrap;
+            wrap.wrap = true;
+            m_ui.label(weapons, wrap);
             for (const hd::Relic r : g.relics()) {
                 const hd::RelicInfo info = hd::relicInfo(r);
-                m_ui.label((info.rarity == hd::Rarity::Cursed ? "! " : "* ") + std::string(info.name));
+                m_ui.label((info.rarity == hd::Rarity::Cursed ? "! " : "* ") + std::string(info.name), wrap);
             }
             m_ui.endPanel();
 
@@ -1812,6 +1830,7 @@ namespace {
 
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
+            center.wrap = true;
             if (m_screen == Screen::Game && !g.dead()) {
                 std::string prompt;
                 switch (g.interaction()) {
@@ -1842,6 +1861,22 @@ namespace {
                 m_ui.label(m_message, center);
                 m_ui.endPanel();
             }
+        }
+
+        // A description under a button: muted, wrapped to the panel (buttons don't wrap, so they keep short
+        // names)
+        void note(const std::string& text, bool centered = false) {
+            mge::ui::TextOptions o;
+            o.wrap = true;
+            o.muted = true;
+            if (centered) o.align = mge::ui::Align::Center;
+            m_ui.label(text, o);
+        }
+        void wrapped(const std::string& text) {
+            mge::ui::TextOptions o;
+            o.wrap = true;
+            o.align = mge::ui::Align::Center;
+            m_ui.label(text, o);
         }
 
         void titleMenu() {
@@ -1882,11 +1917,8 @@ namespace {
                     const auto pc = hd::PlayerClass(c);
                     const hd::ClassDef& def = hd::classDef(pc);
                     const bool unlocked = m_progress.classUnlocked(pc);
-                    const std::string label =
-                        unlocked ? std::string(def.name) + "  -  " + std::string(def.description)
-                                 : std::string("Locked  -  ") + hd::Progress::unlockHint(pc);
                     m_ui.pushId(def.name);
-                    if (m_ui.button(label)) {
+                    if (m_ui.button(unlocked ? std::string(def.name) : std::string("Locked"))) {
                         if (!unlocked) {
                             play(m_sndClick, 0.3f);
                         } else {
@@ -1897,15 +1929,16 @@ namespace {
                                 newRun(pc, 0);
                         }
                     }
+                    note(unlocked ? std::string(def.description) : hd::Progress::unlockHint(pc), true);
                     m_ui.popId();
                 }
             } else {
                 m_ui.label("WHERE DO YOU BEGIN?", center);
                 for (int a = 0; a < m_progress.actsUnlocked; ++a) {
-                    const std::string label = std::string("Act ") + romanAct(a) + "  -  " +
-                                              actName(hd::firstDepthOfAct(a)) +
-                                              (a > 0 ? "  (" + std::to_string(2 * a) + " relic picks)" : "");
-                    if (m_ui.button(label)) newRun(m_class, a);
+                    if (m_ui.button(std::string("Act ") + romanAct(a) + "  -  " +
+                                    actName(hd::firstDepthOfAct(a))))
+                        newRun(m_class, a);
+                    if (a > 0) note("Starts with " + std::to_string(2 * a) + " relic picks", true);
                 }
             }
             if (m_ui.button("Back") || m_ui.backPressed()) {
@@ -1930,11 +1963,12 @@ namespace {
             const std::array<hd::Relic, 3> choice = g.relicChoice();
             for (int i = 0; i < 3; ++i) {
                 const hd::Relic r = choice[std::size_t(i)];
-                std::string label = "A pile of souls  -  " + std::to_string(80 * g.depth());
+                std::string label = "A pile of souls",
+                            description = std::to_string(80 * g.depth()) + " souls";
                 if (r != hd::Relic::Count) {
                     const hd::RelicInfo info = hd::relicInfo(r);
-                    label = std::string(info.name) + " (" + rarityName(info.rarity) + ")  -  " +
-                            std::string(info.description);
+                    label = std::string(info.name) + " (" + rarityName(info.rarity) + ")";
+                    description = info.description;
                 }
                 m_ui.pushId(std::to_string(i));
                 if (m_ui.button(label)) {
@@ -1942,6 +1976,7 @@ namespace {
                     for (const hd::Event& e : g.events()) onEvent(e);
                     g.events().clear();
                 }
+                note(description, true);
                 m_ui.popId();
             }
             if (m_ui.button("Leave it")) g.chooseRelic(-1);
@@ -2024,10 +2059,10 @@ namespace {
             m_ui.label("Souls " + std::to_string(g.souls()), center);
             const std::string name = std::string(g.weaponDef().name) + " +" + std::to_string(g.weaponLevel());
             if (g.weaponLevel() >= hd::kMaxWeaponLevel) {
-                m_ui.label(name + "  (fully reinforced)", center);
+                wrapped(name + "  (fully reinforced)");
             } else {
-                m_ui.label(name + "  ->  +" + std::to_string(g.weaponLevel() + 1) + "   (+12% damage)",
-                           center);
+                wrapped(name + "  ->  +" + std::to_string(g.weaponLevel() + 1));
+                note("+12% damage", true);
                 if (m_ui.button("Reinforce  -  " + std::to_string(g.upgradeCost()) + " souls")) {
                     if (!g.upgradeWeapon()) play(m_sndClick, 0.3f);
                 }
@@ -2055,9 +2090,8 @@ namespace {
             m_ui.beginPanel("dead", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.label("Fell at depth " + std::to_string(m_game->depth()) + "  -  " +
-                           std::to_string(m_game->kills()) + " kills",
-                       center);
+            wrapped("Fell at depth " + std::to_string(m_game->depth()) + "  -  " +
+                    std::to_string(m_game->kills()) + " kills");
             if (m_ui.button("Descend again")) {
                 m_pickAct = false;
                 m_screen = Screen::ClassSelect;
@@ -2070,7 +2104,7 @@ namespace {
             m_ui.beginPanel("victory", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.label("The Hollow Throne is empty. " + std::to_string(m_game->kills()) + " kills", center);
+            wrapped("The Hollow Throne is empty. " + std::to_string(m_game->kills()) + " kills");
             if (m_ui.button("A new descent")) {
                 m_pickAct = false;
                 m_screen = Screen::ClassSelect;
