@@ -25,7 +25,7 @@ namespace {
     glm::vec3 ahead(const Game& g, float metres) {
         return g.playerPosition() + glm::vec3(0, 0, -metres);
     }
-    Input press(bool Input::*button) {
+    Input press(bool Input::* button) {
         Input in;
         in.*button = true;
         return in;
@@ -102,29 +102,62 @@ TEST_CASE("Backstabs crit unaware enemies") {
     CHECK(hp - g.enemies()[0].health >= weaponDef(WeaponId::Sword).combo[0].damage * 1.9f);
 }
 
-TEST_CASE("Parrying opens the enemy to a riposte") {
+namespace {
+    // Block + light: the parry input (Shift + LMB, LB + RB)
+    Input parryInput() {
+        Input in;
+        in.block = true;
+        in.light = true;
+        return in;
+    }
+    // Starts a parry so that its active window is open when the enemy's blow lands
+    void parryJustBefore(Game& g, Enemy& e, float early = 0.1f) {
+        run(g, g.windupTime(e) - early);
+        g.step(parryInput());
+    }
+} // namespace
+
+TEST_CASE("Block + light parries and opens the enemy to a riposte") {
     Game g = quiet();
     g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
     Enemy& e = g.enemy(0);
     e.state = EnemyState::Windup;
     e.timer = 0.0f;
-    // Raise the shield just before the blow
-    run(g, g.windupTime(e) - 0.08f);
+    parryJustBefore(g, e);
+    CHECK(g.action() == PlayerAction::Parry);
+    CHECK(g.stamina() < g.maxStamina());
     Input block;
     block.block = true;
     run(g, 0.3f, block);
     CHECK(hasEvent(g, EventKind::Parried));
     CHECK(g.health() == doctest::Approx(g.maxHealth()));
     CHECK(g.enemies()[0].state == EnemyState::Parried);
+    run(g, 0.3f, block);
+    CHECK(g.action() == PlayerAction::Move); // A clean deflect recovers quickly
+    // The riposte comes out of the same input, even with the guard still up
     g.events().clear();
-    g.step(press(&Input::light));
+    g.step(parryInput());
     CHECK(g.action() == PlayerAction::Riposte);
     CHECK(g.invulnerable());
     run(g, 1.0f);
     CHECK(hasEvent(g, EventKind::Critical));
 }
 
-TEST_CASE("Holding the shield blocks; a late guard is not a parry") {
+TEST_CASE("Raising the shield just in time blocks but doesn't parry") {
+    Game g = quiet();
+    g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
+    Enemy& e = g.enemy(0);
+    e.state = EnemyState::Windup;
+    e.timer = 0.0f;
+    run(g, g.windupTime(e) - 0.08f);
+    Input block;
+    block.block = true;
+    run(g, 0.3f, block);
+    CHECK(hasEvent(g, EventKind::Blocked));
+    CHECK_FALSE(hasEvent(g, EventKind::Parried));
+}
+
+TEST_CASE("Holding the shield blocks") {
     Game g = quiet();
     g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
     g.enemy(0).state = EnemyState::Windup;
@@ -134,6 +167,62 @@ TEST_CASE("Holding the shield blocks; a late guard is not a parry") {
     CHECK(hasEvent(g, EventKind::Blocked));
     CHECK_FALSE(hasEvent(g, EventKind::Parried));
     CHECK(g.stamina() < g.maxStamina());
+}
+
+TEST_CASE("A mistimed parry leaves the guard open: the blow lands in full") {
+    Game g = quiet();
+    g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
+    Enemy& e = g.enemy(0);
+    e.state = EnemyState::Windup;
+    e.timer = 0.0f;
+    parryJustBefore(g, e, 0.4f); // Far too early: the window closes before the blow
+    Input block;
+    block.block = true;
+    run(g, 0.6f, block);
+    CHECK_FALSE(hasEvent(g, EventKind::Parried));
+    CHECK_FALSE(hasEvent(g, EventKind::Blocked));
+    CHECK(hasEvent(g, EventKind::PlayerHit));
+    CHECK(g.health() < g.maxHealth());
+}
+
+TEST_CASE("The rogue parries bare-handed but has no guard") {
+    Game g = quiet(PlayerClass::Rogue);
+    CHECK_FALSE(g.canBlock());
+    CHECK(g.canParry());
+    g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
+    Enemy& e = g.enemy(0);
+    e.state = EnemyState::Windup;
+    e.timer = 0.0f;
+    parryJustBefore(g, e);
+    CHECK(g.action() == PlayerAction::Parry);
+    run(g, 0.3f);
+    CHECK(hasEvent(g, EventKind::Parried));
+
+    Game h = quiet(PlayerClass::Barbarian); // No shield, no parry: block + light is a light attack
+    h.step(parryInput());
+    CHECK(h.action() == PlayerAction::LightAttack);
+}
+
+TEST_CASE("Bolts can't be parried") {
+    // Start the parry at different moments of the bolt's flight: some land inside the window, none is parried
+    bool hitInWindow = false;
+    for (int offset = 0; offset < 12; ++offset) {
+        Game g = quiet();
+        g.addEnemy(EnemyKind::Mage, ahead(g, 4.5f), 0.0f);
+        g.enemy(0).state = EnemyState::Windup;
+        g.enemy(0).ability = Ability::Bolt;
+        run(g, g.windupTime(g.enemies()[0]) + 0.05f);
+        REQUIRE(g.bolts().size() == 1);
+        run(g, offset * 0.05f);
+        g.step(parryInput());
+        for (int i = 0; i < 60 && g.health() == g.maxHealth(); ++i) {
+            const bool window = g.parrying();
+            g.step({});
+            if (g.health() < g.maxHealth()) hitInWindow |= window;
+        }
+        CHECK_FALSE(hasEvent(g, EventKind::Parried));
+    }
+    CHECK(hitInWindow);
 }
 
 TEST_CASE("Rolling dodges a strike") {

@@ -4,14 +4,13 @@
 // synthesized sounds, the HUD with an Isaac-style minimap, and the menus (class select, relic choice,
 // bonfire).
 //
-// Keyboard + mouse: WASD move, mouse look, LMB light (combo), RMB heavy, Shift block / parry, Space roll,
-// R flask, E interact, F swap weapon, Q / MMB lock-on, M map, Esc pause.
-// Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, B roll, X flask, A interact,
-// Y swap, R3 lock-on, Back map, Start pause.
-// Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits;
-// HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon;
-// HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up every enemy in the boss
-// room.
+// Keyboard + mouse: WASD move, mouse look, LMB light (combo), RMB heavy, Shift block, Shift + LMB parry,
+// Space roll, R flask, E interact, F swap weapon, Q / MMB lock-on, M map, Esc pause. Gamepad: left stick
+// move, right stick look, RB light, RT heavy, LB block, LB + RB parry, B roll, X flask, A interact, Y swap,
+// R3 lock-on, Back map, Start pause. Debug: HD_DEMO=1 plays by itself; HD_CAPTURE=file.png saves frame
+// HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n; HD_CLASS=0..3 picks the class;
+// HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look;
+// HD_SHOWCASE=1 lines up every enemy in the boss room.
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -77,8 +76,15 @@ namespace {
     };
 
     // Clips of the hero rig that depend on the weapon in hand
+    // A part of a clip played over an attack: its blow (impact) lands at the rules' hitStart
+    struct Swing {
+        int clip = -1;
+        float start = 0.0f, impact = -1.0f,
+              end = -1.0f; // Seconds in the clip (−1: the whole clip, stretched)
+    };
     struct GripClips {
-        int idle = -1, block = -1, heavy = -1, riposte = -1;
+        int idle = -1, block = -1, riposte = -1, parry = -1;
+        Swing heavy;
         int combo[3] = {-1, -1, -1};
     };
     struct HeroClips {
@@ -755,18 +761,21 @@ namespace {
             g.combo[0] = clipOr("Sword_Regular_A");
             g.combo[1] = clipOr("Sword_Regular_B");
             g.combo[2] = clipOr("Sword_Regular_C");
-            g.heavy = clipOr("Sword_Heavy_Combo");
+            // One heavy overhead blow (the blow at 0.42 s), not the four-swing Sword_Heavy_Combo squeezed
+            // into it
+            g.heavy = {clipOr("Sword_Attack"), 0.0f, 0.42f, 1.0f};
             g.riposte = clipOr("Sword_Dash");
+            g.parry = clipOr("HD_Parry");
             if (w.grip == hd::Grip::Dual) {
                 g.combo[0] = clipOr("Melee_Hook");
                 g.combo[1] = clipOr("Sword_Regular_B");
                 g.combo[2] = clipOr("Sword_Regular_C");
-                g.heavy = clipOr("Sword_Regular_Combo");
+                g.heavy = {clipOr("Sword_Regular_Combo"), 1.1f, 1.54f, 2.1f}; // Its last, lunging stab
             } else if (w.grip == hd::Grip::Magic) {
                 g.idle = clipOr("Spell_Simple_Idle_Loop");
                 g.combo[0] = g.combo[1] = g.combo[2] = clipOr("Spell_Simple_Shoot");
-                g.heavy = clipOr(w.magicHeavy == hd::MagicHeavy::Nova ? "Spell_Simple_Enter"
-                                                                      : "Spell_Simple_Shoot");
+                g.heavy = {clipOr(w.magicHeavy == hd::MagicHeavy::Nova ? "Spell_Simple_Enter"
+                                                                       : "Spell_Simple_Shoot")};
             }
             m_gripClips = g;
         }
@@ -1216,6 +1225,14 @@ namespace {
                 input.heavy = m_demoTick % 170 == 0;
                 input.roll = m_demoTick % 230 == 0;
                 input.block = m_demoTick % 90 > 70;
+                // Parry (block + light) a blow about to land
+                const hd::Enemy& e = m_game->enemies()[std::size_t(nearest)];
+                const float left = m_game->windupTime(e) - e.timer;
+                if (e.state == hd::EnemyState::Windup && left > 0.08f && left < 0.2f && m_game->canParry()) {
+                    input.block = true;
+                    input.light = true;
+                    input.heavy = false;
+                }
             } else if (glm::length(to) > 0.2f) {
                 input.move = glm::normalize(glm::vec2(to.x, to.z));
             }
@@ -1268,7 +1285,23 @@ namespace {
             case PlayerAction::LightAttack:
                 normalized(g.combo[std::clamp(m_game->comboStep(), 0, 2)], t, m_game->currentAttack().time);
                 break;
-            case PlayerAction::HeavyAttack: normalized(g.heavy, t, m_game->currentAttack().time); break;
+            case PlayerAction::HeavyAttack: {
+                const hd::AttackDef& a = m_game->currentAttack();
+                const Swing& s = g.heavy;
+                if (s.impact < 0.0f) {
+                    normalized(s.clip, t, a.time);
+                } else {
+                    // Windup up to the blow at the rules' hitStart, then the follow-through to the end
+                    const float clipTime =
+                        t < a.hitStart
+                            ? s.start + (s.impact - s.start) * (t / a.hitStart)
+                            : s.impact + (s.end - s.impact) *
+                                             std::min(1.0f, (t - a.hitStart) / (a.time - a.hitStart));
+                    p.play(s.clip, clipTime, false, 0.08f);
+                }
+                break;
+            }
+            case PlayerAction::Parry: normalized(g.parry, t, pr.parryTime); break;
             case PlayerAction::Riposte: normalized(g.riposte, t, pr.riposteTime); break;
             case PlayerAction::Hit: normalized(c.hit, t, pr.hitStunTime); break;
             case PlayerAction::GuardBreak: normalized(c.blockHit, t, pr.guardBreakTime * 0.6f); break;

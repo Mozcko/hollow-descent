@@ -28,6 +28,7 @@ namespace hd {
         Riposte,
         Hit,
         GuardBreak,
+        Parry, // Block + light: deflects a blow in its window, else open until it ends
         Flask,
         Dead
     };
@@ -76,7 +77,7 @@ namespace hd {
         bool interact = false;
         bool flask = false;
         bool swap = false;  // Switch weapon slots
-        bool block = false; // Held
+        bool block = false; // Held; a light pressed while blocking parries
         // Locked on: the player faces lockYaw (strafing) and attacks towards it
         bool lockOn = false;
         float lockYaw = 0.0f;
@@ -260,6 +261,7 @@ namespace hd {
         const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
         bool canBlock() const { return classDef().shield && weaponDef().grip == Grip::OneHanded; }
         bool canParry() const { return canBlock() || classDef().parryOnly; }
+        bool parrying() const; // In the active window of a parry
 
         // --- The floor ---
         const Dungeon& dungeon() const { return m_dungeon; }
@@ -409,8 +411,6 @@ namespace hd {
         int m_flasks = 3;
         bool m_flaskHealed = false;
         bool m_blocking = false;
-        float m_blockTime = 0.0f; // Seconds the block has been held (parry window at the start)
-        bool m_blockWasHeld = false;
         PlayerAction m_action = PlayerAction::Move;
         float m_actionTime = 0.0f;
         int m_comboStep = 0;

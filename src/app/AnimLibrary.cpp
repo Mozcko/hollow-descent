@@ -10,21 +10,48 @@
 namespace hd {
 
     bool AnimLibrary::load() {
-        for (const char* file : {"anim/ual1.gltf", "anim/ual2.gltf"}) {
+        // The UAL packs share one joint order; our own clips (hd_clips.glb, re-exported from Blender) may
+        // not, so their channels are mapped by joint name onto the UAL skeleton and its rest pose
+        for (const char* file : {"anim/ual1.gltf", "anim/ual2.gltf", "anim/hd_clips.glb"}) {
             const std::optional<mge::GltfModel> model = mge::loadGltfFile(file);
             if (!model || model->skins.empty()) {
                 MGE_LOG_ERROR("Anim", "Could not load ", file);
                 return false;
             }
-            if (m_source.jointCount() == 0) {
-                if (auto skeleton = mge::buildSkeleton(*model, 0)) m_source = *skeleton;
-            }
+            const std::optional<mge::Skeleton> skeleton = mge::buildSkeleton(*model, 0);
+            if (!skeleton) return false;
+            if (m_source.jointCount() == 0) m_source = *skeleton;
             for (mge::AnimationClip& clip : mge::buildAnimationClips(*model, 0)) {
-                if (find(clip.name) < 0) m_clips.push_back(std::move(clip)); // UAL2 repeats A_TPose
+                if (find(clip.name) >= 0) continue; // UAL2 repeats A_TPose
+                m_clips.push_back(remap(clip, *skeleton));
             }
         }
         MGE_LOG_INFO("Anim", m_clips.size(), " clips on a ", m_source.jointCount(), "-joint skeleton");
         return valid();
+    }
+
+    mge::AnimationClip AnimLibrary::remap(const mge::AnimationClip& clip, const mge::Skeleton& from) const {
+        mge::AnimationClip out;
+        out.name = clip.name;
+        for (const mge::AnimationChannel& ch : clip.channels) {
+            if (ch.joint < 0 || ch.joint >= from.jointCount()) continue;
+            const int joint = m_source.find(from.joint(ch.joint).name);
+            if (joint < 0) continue;
+            mge::AnimationChannel copy = ch;
+            copy.joint = joint;
+            if (ch.path == mge::AnimationPath::Rotation) {
+                const glm::quat correction =
+                    m_source.joint(joint).rest.rotation * glm::inverse(from.joint(ch.joint).rest.rotation);
+                for (glm::vec4& v : copy.values) {
+                    const glm::quat q = correction * glm::quat(v.w, v.x, v.y, v.z);
+                    v = glm::vec4(q.x, q.y, q.z, q.w);
+                }
+            }
+            out.channels.push_back(std::move(copy));
+        }
+        out.computeDuration();
+        out.duration = clip.duration;
+        return out;
     }
 
     int AnimLibrary::find(std::string_view name) const {

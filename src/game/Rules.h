@@ -144,7 +144,7 @@ namespace hd {
         float speed = 1.0f;     // × the base run speed
         float backstab = 2.0f;  // Damage × on backstabs and ripostes
         bool shield = false;    // Can block (with one-handed weapons)
-        bool parryOnly = false; // The block button is a quick parry with no lasting guard
+        bool parryOnly = false; // Parries bare-handed (a longer window) but has no lasting guard
         WeaponId weapon = WeaponId::Sword;
     };
 
@@ -178,7 +178,9 @@ namespace hd {
               rollSpeed = 8.5f;
         float hitStunTime = 0.45f;
         float blockDamage = 0.15f, blockStamina = 1.1f, blockConeDegrees = 150.0f, guardBreakTime = 0.9f;
-        float parryWindow = 0.2f; // Seconds after raising the shield (0.25 for the rogue's bare parry)
+        // Parry (block + light): a short active window, then a recovery that a whiff can be punished in
+        float parryCost = 10.0f, parryTime = 0.6f, parryStart = 0.05f, parryWindow = 0.2f;
+        float bareParryBonus = 0.05f; // Extra window for bare-handed parries (the rogue)
         float riposteTime = 0.9f, riposteHit = 0.35f, riposteDamage = 3.0f; // × the heavy attack
         int flasks = 3;
         float flaskHeal = 0.45f; // Of max health
