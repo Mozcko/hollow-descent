@@ -12,7 +12,7 @@
 // HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n;
 // HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf,
 // orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up every enemy in the boss room; HD_SCREEN=n opens a
-// menu (Screen order).
+// menu (Screen order); HD_UNLOCK=1 unlocks every class and act (not saved).
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -269,6 +269,7 @@ namespace {
                 m_class = hd::PlayerClass(std::clamp(std::atoi(cls), 0, hd::kClassCount - 1));
             m_previewClass = m_class;
             m_showcase = std::getenv("HD_SHOWCASE") != nullptr;
+            m_unlockAll = std::getenv("HD_UNLOCK") != nullptr;
             m_headless =
                 m_showcase || m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
 
@@ -1256,6 +1257,9 @@ namespace {
         }
 
         // HD_SCREEN: opens a menu over the run, for captures of the UI
+        // HD_UNLOCK: every class and starting act, for testing (the save keeps its real unlocks)
+        int actsUnlocked() const { return m_unlockAll ? hd::kActs : m_progress.actsUnlocked; }
+
         void openScreen(int screen) {
             const auto s = Screen(std::clamp(screen, 0, int(Screen::Victory)));
             if (s == Screen::Relic) {
@@ -2045,7 +2049,7 @@ namespace {
                 for (int c = 0; c < hd::kClassCount; ++c) {
                     const auto pc = hd::PlayerClass(c);
                     const hd::ClassDef& def = hd::classDef(pc);
-                    const bool unlocked = m_progress.classUnlocked(pc);
+                    const bool unlocked = m_unlockAll || m_progress.classUnlocked(pc);
                     m_ui.pushId(def.name);
                     const bool pressed =
                         m_ui.button(unlocked ? std::string(def.name) : std::string("Locked"));
@@ -2055,7 +2059,7 @@ namespace {
                             play(m_sndClick, 0.3f);
                         } else {
                             m_class = pc;
-                            if (m_progress.actsUnlocked > 1)
+                            if (actsUnlocked() > 1)
                                 m_pickAct = true;
                             else
                                 newRun(pc, 0);
@@ -2066,7 +2070,7 @@ namespace {
                 }
             } else {
                 m_ui.label("WHERE DO YOU BEGIN?", center);
-                for (int a = 0; a < m_progress.actsUnlocked; ++a) {
+                for (int a = 0; a < actsUnlocked(); ++a) {
                     if (m_ui.button(std::string("Act ") + romanAct(a) + "  -  " +
                                     actName(hd::firstDepthOfAct(a))))
                         newRun(m_class, a);
@@ -2513,6 +2517,7 @@ namespace {
         bool m_bigMap = false;
         bool m_demo = false;
         bool m_showcase = false;
+        bool m_unlockAll = false;
         bool m_showcaseReady = false;
         bool m_headless = false;
         int m_startDepth = 1;
