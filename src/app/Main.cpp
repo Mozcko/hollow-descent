@@ -770,8 +770,9 @@ namespace {
 
         // Weapons in the hero's hands follow the rules' weapon slot
         void refreshPlayerGear() {
-            if (m_gearWeapon == m_game->weapon()) return;
+            if (m_gearWeapon == m_game->weapon() && m_gearShield == m_game->canBlock()) return;
             m_gearWeapon = m_game->weapon();
+            m_gearShield = m_game->canBlock();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_playerGear.clear();
             attachGear(m_player, m_gearWeapon, m_game->canBlock(), m_playerGear);
@@ -1581,7 +1582,9 @@ namespace {
                     std::vector<hd::Attachment> gear; // Destroyed with the actor
                     spawnHero(m_preview, m_previewClass, m_look);
                     attachGear(m_preview, def.weapon,
-                               def.shield && hd::weaponDef(def.weapon).grip == hd::Grip::OneHanded, gear);
+                               def.armor[std::size_t(hd::ArmorSlot::Shield)] != hd::ArmorId::Count &&
+                                   hd::weaponDef(def.weapon).grip == hd::Grip::OneHanded,
+                               gear);
                 }
             }
             if (key.playerClass < 0) return;
@@ -2224,9 +2227,13 @@ namespace {
             auto pct = [](float f) { return std::to_string(int(std::lround(f * 100.0f))) + "%"; };
             auto pieceNote = [&](hd::ArmorId a, bool slot) {
                 const hd::ArmorDef& d = hd::armorDef(a);
-                return (slot ? std::string(hd::armorSlotName(d.slot)) + ":  " : std::string()) + "def " +
-                       pct(d.defence) + "  poise " + std::to_string(int(d.poise)) + "  wt " +
-                       std::to_string(int(std::lround(d.weight)));
+                const std::string head =
+                    slot ? std::string(hd::armorSlotName(d.slot)) + ":  " : std::string();
+                const std::string weight = "  wt " + std::to_string(int(std::lround(d.weight)));
+                if (d.slot == hd::ArmorSlot::Shield) // What gets through a block, and what it costs
+                    return head + "chip " + pct(hd::shieldDef(a).chip) + "  guard " +
+                           pct(1.0f / hd::shieldDef(a).stamina) + weight;
+                return head + "def " + pct(d.defence) + "  poise " + std::to_string(int(d.poise)) + weight;
             };
             auto weaponName = [](hd::WeaponId w, int level) {
                 return std::string(hd::weaponDef(w).name) + (level > 0 ? " +" + std::to_string(level) : "");
@@ -2384,12 +2391,11 @@ namespace {
             m_platform->setCursorLocked(!m_headless);
         }
 
-        // A ring of stones and ashes under the KayKit sword
         // A test shape per armour piece (the slot's silhouette in the set's colour), until our own models
         static mge::MeshData armorMesh(hd::ArmorId id) {
             static const glm::vec4 colours[3] = {
                 {0.42f, 0.27f, 0.15f, 1.0f}, {0.5f, 0.52f, 0.55f, 1.0f}, {0.78f, 0.8f, 0.84f, 1.0f}};
-            const glm::vec4 c = colours[std::size_t(id) / hd::kArmorSlotCount];
+            const glm::vec4 c = colours[std::size_t(hd::armorSet(id))];
             const glm::vec4 trim = c * glm::vec4(0.7f, 0.7f, 0.7f, 1.0f);
             mge::MeshData mesh;
             auto part = [&](const glm::vec3& size, const glm::vec3& at, const glm::vec4& colour) {
@@ -2416,11 +2422,18 @@ namespace {
                 part({0.14f, 0.08f, 0.22f}, {-0.1f, 0.04f, 0.04f}, trim);
                 part({0.14f, 0.08f, 0.22f}, {0.1f, 0.04f, 0.04f}, trim);
                 break;
+            case hd::ArmorSlot::Shield: {
+                const float size = 0.5f + 0.25f * float(hd::armorSet(id)); // Wooden, kite, tower
+                part({size * 0.8f, size, 0.06f}, {0, size * 0.5f, 0}, c);
+                part({0.1f, 0.1f, 0.08f}, {0, size * 0.5f, 0.05f}, trim); // The boss
+                break;
+            }
             case hd::ArmorSlot::Count: break;
             }
             return mesh;
         }
 
+        // A ring of stones and ashes under the KayKit sword
         static mge::MeshData bonfireMesh() {
             mge::MeshData mesh;
             for (int i = 0; i < 9; ++i) {
@@ -2491,6 +2504,7 @@ namespace {
         PreviewKey m_previewKey;
         hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
         hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
+        bool m_gearShield = false;
         HeroClips m_heroClips{};
         GripClips m_gripClips{};
         std::vector<EnemyView> m_enemyViews;
