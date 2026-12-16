@@ -18,6 +18,10 @@
 - Art: our own low-poly models, made from scratch with Blender (MCP), one palette, realistic proportions; packs are
   reference only, except the Quaternius rig + animations. KayKit goes away gradually.
 - A FromSoft-like character creator later, built on body + modular outfit layers (Actor layers already exist).
+- A class is only the start of a run (attributes, kit, one small lasting trait); gear and attributes (Vigor,
+  Endurance, Strength, Dexterity, Intelligence) can take it into any build. The race is fixed for the run.
+- Toward the complete version: rules for free builds → juice → our own modular characters (segmented bodies that
+  hide under armour) → weapons and relics → enemies → dungeon → shaders and lighting on the homogeneous art → UI.
 
 ## Known issues
 - **The game failed to start on the owner's machine** after the placeholder update (it runs in CI-like offscreen

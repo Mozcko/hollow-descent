@@ -256,8 +256,9 @@ namespace hd {
         RunOutcome outcome() const { return m_outcome; }
         int souls() const { return m_souls; }
         int kills() const { return m_kills; }
-        int level(Stat s) const { return m_levels[std::size_t(s)]; }
-        int levelsBought() const { return m_levels[0] + m_levels[1] + m_levels[2]; }
+        // An attribute: the class's start plus the levels bought for it this run
+        int level(Stat s) const { return classDef().stats[std::size_t(s)] + m_levels[std::size_t(s)]; }
+        int levelsBought() const;
         int nextLevelCost() const { return Rules::levelCost(levelsBought()); }
         bool hasRelic(Relic r) const { return (m_relics >> unsigned(r)) & 1u; }
         std::vector<Relic> relics() const;
@@ -298,7 +299,10 @@ namespace hd {
         bool storeWeapon(int hand); // The hand not in use goes to the bag (one weapon always stays)
         const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
         bool canBlock() const { return classDef().shield && weaponDef().grip == Grip::OneHanded; }
-        bool canParry() const { return canBlock() || classDef().parryOnly; }
+        bool canParry() const { return canBlock() || weaponScaling(weapon()).bareParry; }
+        // Damage × from the attributes for a weapon: under 1 below its requirements, over 1 above them
+        float attributeFactor(WeaponId w) const;
+        bool meetsRequirements(WeaponId w) const;
         bool parrying() const; // In the active window of a parry
 
         // --- The floor ---
@@ -409,6 +413,7 @@ namespace hd {
         void spawnSummons(const Enemy& caster);
         bool moveCapsule(glm::vec3& feet, const glm::vec3& delta, float radius, bool& grounded) const;
         float attackDamage(const AttackDef& a) const;
+        float attackCost(const AttackDef& a) const;
 
         std::uint32_t m_runSeed = 1;
         RunConfig m_config;
@@ -416,7 +421,7 @@ namespace hd {
         RunOutcome m_outcome = RunOutcome::Running;
         int m_souls = 0;
         int m_kills = 0;
-        std::array<int, 3> m_levels{0, 0, 0};
+        std::array<int, kStatCount> m_levels{};
         std::uint32_t m_relics = 0;
         std::vector<std::array<Relic, 3>> m_choices;
         int m_choiceSalt = 0;

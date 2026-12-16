@@ -469,7 +469,7 @@ TEST_CASE("Floor items reveal the map") {
 TEST_CASE("Races trade health and damage for speed; the human is the baseline") {
     auto make = [](Race r) { return Game(5, {PlayerClass::Knight, 0, r}); };
     const Game human = make(Race::Human), elf = make(Race::Elf), orc = make(Race::Orc);
-    CHECK(human.maxHealth() == doctest::Approx(hd::classDef(PlayerClass::Knight).health));
+    CHECK(human.maxHealth() == doctest::Approx(100.0f)); // The knight's Vigor 3
     CHECK(human.damageMultiplier(DamageType::Physical) == doctest::Approx(1.0f));
     CHECK(human.damageMultiplier(DamageType::Magic) == doctest::Approx(1.0f));
     CHECK(orc.maxHealth() > human.maxHealth());
@@ -668,4 +668,101 @@ TEST_CASE("Floors hold armour pieces to find; they go to the bag") {
         return;
     }
     FAIL("no floor with armour");
+}
+
+TEST_CASE("Attributes: a weapon hits weaker below its requirements and scales with its own mix above them") {
+    Game g = quiet(); // Knight: Strength 2, Dexterity 2, Intelligence 1; the sword asks 2 / 2 / 0
+    CHECK(g.level(Stat::Strength) == hd::classDef(PlayerClass::Knight).stats[std::size_t(Stat::Strength)]);
+    CHECK(g.meetsRequirements(WeaponId::Sword));
+    CHECK(g.attributeFactor(WeaponId::Sword) == doctest::Approx(1.0f));
+    // The greataxe asks for Strength 5: three points short
+    CHECK_FALSE(g.meetsRequirements(WeaponId::Greataxe));
+    CHECK(g.attributeFactor(WeaponId::Greataxe) ==
+          doctest::Approx(1.0f - 3 * g.rules.player.penaltyPerMissing));
+    // The staff asks for Intelligence 4: far short, but never below the floor
+    g.setSouls(1000000);
+    CHECK(g.attributeFactor(WeaponId::Staff) >= g.rules.player.minRequirementFactor);
+
+    // Strength adds to the sword at half rate (a Strength / Dexterity mix), Intelligence adds nothing
+    CHECK(g.levelUp(Stat::Strength));
+    CHECK(g.attributeFactor(WeaponId::Sword) == doctest::Approx(1.0f + 0.5f * g.rules.player.damagePerPoint));
+    const float sword = g.attributeFactor(WeaponId::Sword);
+    CHECK(g.levelUp(Stat::Intelligence));
+    CHECK(g.attributeFactor(WeaponId::Sword) == doctest::Approx(sword));
+    CHECK(g.attributeFactor(WeaponId::Staff) > g.rules.player.minRequirementFactor);
+    CHECK(g.levelsBought() == 2);
+}
+
+TEST_CASE("Any class can grow into another build: a knight raises Intelligence and casts at full strength") {
+    Game knight = quiet();
+    knight.setSouls(1000000);
+    knight.giveWeapon(WeaponId::Staff);
+    const float weak = knight.attributeFactor(WeaponId::Staff);
+    while (!knight.meetsRequirements(WeaponId::Staff)) REQUIRE(knight.levelUp(Stat::Intelligence));
+    CHECK(knight.attributeFactor(WeaponId::Staff) == doctest::Approx(1.0f));
+    CHECK(knight.attributeFactor(WeaponId::Staff) > weak);
+    CHECK(knight.weaponDamageType() == DamageType::Magic);
+    // Same weapon, same attributes: the knight's staff hits like the mage's
+    Game mage(5, {PlayerClass::Mage, 0});
+    CHECK(knight.attributeFactor(WeaponId::Staff) == doctest::Approx(mage.attributeFactor(WeaponId::Staff)));
+    // Parrying bare-handed belongs to the daggers, not to the rogue
+    knight.giveWeapon(WeaponId::Daggers);
+    CHECK(knight.canParry());
+    Game rogue(5, {PlayerClass::Rogue, 0});
+    rogue.giveWeapon(WeaponId::Greataxe);
+    CHECK_FALSE(rogue.canParry());
+}
+
+TEST_CASE("Each class keeps one small trait for the whole run") {
+    // Knight: a blocked blow drains 25 % less stamina
+    {
+        Game g = quiet();
+        g.addEnemy(EnemyKind::Warrior, ahead(g, 1.6f), 0.0f);
+        g.enemy(0).state = EnemyState::Windup;
+        Input block;
+        block.block = true;
+        bool blocked = false;
+        for (int i = 0; i < 240 && !blocked; ++i) {
+            g.events().clear();
+            const float before = g.stamina();
+            g.step(block);
+            for (const Event& e : g.events())
+                if (e.kind == EventKind::Blocked) {
+                    blocked = true;
+                    const float expected = float(e.value) * g.rules.player.blockStamina * 0.75f;
+                    CHECK(before - g.stamina() == doctest::Approx(expected).epsilon(0.08));
+                }
+        }
+        CHECK(blocked);
+    }
+    // Barbarian: more poise from the same armour
+    Game barbarian = quiet(PlayerClass::Barbarian), knight = quiet();
+    for (int s = 0; s < hd::kArmorSlotCount; ++s)
+        barbarian.setArmor(ArmorSlot(s), knight.armor(ArmorSlot(s)));
+    CHECK(barbarian.poise() == doctest::Approx(knight.poise() * 1.15f));
+    // Mage: the same staff swing costs the mage less stamina than the knight
+    Game mage = quiet(PlayerClass::Mage);
+    knight.giveWeapon(WeaponId::Staff);
+    knight.step(press(&Input::light));
+    mage.step(press(&Input::light));
+    CHECK(mage.maxStamina() - mage.stamina() < knight.maxStamina() - knight.stamina());
+    // Every trait has a line for the menus
+    for (int c = 0; c < kClassCount; ++c) CHECK_FALSE(classDef(PlayerClass(c)).trait.empty());
+}
+
+TEST_CASE("A rogue's backstab beats the same daggers in a knight's hands") {
+    auto backstab = [](PlayerClass c) {
+        Game g = quiet(c);
+        g.giveWeapon(WeaponId::Daggers);
+        g.setSouls(1000000); // The same Dexterity for both
+        while (g.level(Stat::Dexterity) < 4) REQUIRE(g.levelUp(Stat::Dexterity));
+        g.addEnemy(EnemyKind::Warrior, ahead(g, 1.4f), kPi); // Facing away from the player
+        g.enemy(0).health = 1000.0f;
+        g.step(press(&Input::light));
+        run(g, 0.6f);
+        return 1000.0f - g.enemies()[0].health;
+    };
+    const float rogue = backstab(PlayerClass::Rogue), knight = backstab(PlayerClass::Knight);
+    CHECK(knight > 0.0f);
+    CHECK(rogue == doctest::Approx(knight * 1.2f).epsilon(0.02));
 }

@@ -62,12 +62,12 @@ namespace hd {
     // --- Derived stats ---
 
     float Game::maxHealth() const {
-        return classDef().health * raceDef().health +
-               rules.player.healthPerVigor * float(level(Stat::Vigor)) +
+        const PlayerRules& pr = rules.player;
+        return raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
                (hasRelic(Relic::EmberHeart) ? 30.0f : 0.0f);
     }
     float Game::maxStamina() const {
-        return classDef().stamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance));
+        return rules.player.baseStamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance));
     }
     int Game::maxFlasks() const {
         if (hasRelic(Relic::VampirePact)) return 0;
@@ -75,7 +75,7 @@ namespace hd {
     }
     float Game::damageMultiplier(DamageType type) const {
         const float race = type == DamageType::Magic ? raceDef().magicDamage : raceDef().physicalDamage;
-        float m = race * (1.0f + rules.player.damagePerStrength * float(level(Stat::Strength)));
+        float m = race;
         if (hasRelic(Relic::Whetstone)) m *= 1.15f;
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
@@ -85,9 +85,35 @@ namespace hd {
     }
     float Game::moveSpeed() const {
         const PlayerRules& pr = rules.player;
-        return pr.runSpeed * classDef().speed * raceDef().speed *
-               (pr.lightSpeed - pr.loadSpeedLoss * loadFactor()) *
+        return pr.runSpeed * raceDef().speed * (pr.lightSpeed - pr.loadSpeedLoss * loadFactor()) *
                (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
+    }
+    int Game::levelsBought() const {
+        int n = 0;
+        for (const int l : m_levels) n += l;
+        return n;
+    }
+    float Game::attributeFactor(WeaponId w) const {
+        const PlayerRules& pr = rules.player;
+        const WeaponScaling& ws = weaponScaling(w);
+        float bonus = 0.0f;
+        int missing = 0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            const int have = level(Stat(int(Stat::Strength) + int(i)));
+            const int need = ws.requirement[i];
+            if (have < need)
+                missing += need - have;
+            else
+                bonus += ws.scaling[i] * float(have - need);
+        }
+        const float penalty = std::max(pr.minRequirementFactor, 1.0f - pr.penaltyPerMissing * float(missing));
+        return (1.0f + pr.damagePerPoint * bonus) * penalty;
+    }
+    bool Game::meetsRequirements(WeaponId w) const {
+        const WeaponScaling& ws = weaponScaling(w);
+        for (std::size_t i = 0; i < 3; ++i)
+            if (level(Stat(int(Stat::Strength) + int(i))) < ws.requirement[i]) return false;
+        return true;
     }
     DamageType Game::weaponDamageType() const {
         return weaponDef().grip == Grip::Magic ? DamageType::Magic : DamageType::Physical;
@@ -102,7 +128,7 @@ namespace hd {
         float p = 0.0f;
         for (const ArmorId a : m_armor)
             if (a != ArmorId::Count) p += armorDef(a).poise;
-        return p;
+        return p * classDef().poise;
     }
     float Game::equipLoad() const {
         float w = 0.0f;
@@ -174,7 +200,11 @@ namespace hd {
     }
 
     float Game::attackDamage(const AttackDef& a) const {
-        return a.damage * damageMultiplier(weaponDamageType()) * Rules::forgeDamage(weaponLevel());
+        return a.damage * damageMultiplier(weaponDamageType()) * attributeFactor(weapon()) *
+               Rules::forgeDamage(weaponLevel());
+    }
+    float Game::attackCost(const AttackDef& a) const {
+        return a.cost * (weaponDef().grip == Grip::Magic ? classDef().spellCost : 1.0f);
     }
     const AttackDef& Game::currentAttack() const {
         const WeaponDef& w = weaponDef();
@@ -456,7 +486,8 @@ namespace hd {
             return;
         }
         if (m_blocking && !unblockable && facing && !hasRelic(Relic::GlassSoul)) {
-            const float cost = damage * pr.blockStamina;
+            const float perDamage = pr.blockStamina * classDef().blockStamina;
+            const float cost = damage * perDamage;
             if (m_stamina >= cost) {
                 m_stamina -= cost;
                 m_staminaCooldown = pr.staminaDelay;
@@ -465,7 +496,7 @@ namespace hd {
                 thorns(damage);
                 return;
             }
-            damage -= m_stamina / pr.blockStamina; // Guard break: the rest goes through
+            damage -= m_stamina / perDamage; // Guard break: the rest goes through
             m_stamina = 0.0f;
             m_staminaCooldown = pr.staminaDelay * 1.5f;
             m_events.push_back({EventKind::GuardBroken, m_position});
@@ -659,10 +690,10 @@ namespace hd {
                         faceAttack();
                         m_events.push_back({EventKind::Attack, m_position, 3});
                     }
-                } else if (spend(weaponDef().combo[0].cost)) {
+                } else if (spend(attackCost(weaponDef().combo[0]))) {
                     beginAttack(PlayerAction::LightAttack, 0);
                 }
-            } else if (input.heavy && spend(weaponDef().heavy.cost)) {
+            } else if (input.heavy && spend(attackCost(weaponDef().heavy))) {
                 beginAttack(PlayerAction::HeavyAttack, 0);
             } else if (input.flask) {
                 if (m_flasks > 0) {
@@ -766,7 +797,8 @@ namespace hd {
                 if (m_riposteTarget >= 0 && std::size_t(m_riposteTarget) < m_enemies.size()) {
                     Enemy& e = m_enemies[std::size_t(m_riposteTarget)];
                     if (e.alive()) {
-                        float dmg = attackDamage(w.heavy) * pr.riposteDamage * (classDef().backstab / 2.0f);
+                        float dmg = attackDamage(w.heavy) * pr.riposteDamage *
+                                    (weaponScaling(weapon()).backstab / 2.0f) * classDef().backstab;
                         if (hasRelic(Relic::AssassinMark)) dmg *= 1.5f;
                         m_hitstop = std::max(m_hitstop, 0.16f);
                         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 1});
@@ -832,7 +864,8 @@ namespace hd {
                 const bool backstab = behind && !e.attacking() && !isBoss(e.kind);
                 float dmg = attackDamage(a);
                 if (backstab) {
-                    dmg *= classDef().backstab * (e.aggressive() ? 1.0f : 1.5f);
+                    dmg *= weaponScaling(weapon()).backstab * classDef().backstab *
+                           (e.aggressive() ? 1.0f : 1.5f);
                     if (hasRelic(Relic::AssassinMark)) dmg *= 1.5f;
                     critical = true;
                     m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
@@ -874,7 +907,7 @@ namespace hd {
         }
         if (m_actionTime >= a.time) {
             if (m_action == PlayerAction::LightAttack && m_comboQueued && m_comboStep + 1 < w.comboLength &&
-                spend(w.combo[std::size_t(m_comboStep + 1)].cost)) {
+                spend(attackCost(w.combo[std::size_t(m_comboStep + 1)]))) {
                 ++m_comboStep;
                 m_actionTime = 0.0f;
                 m_comboQueued = false;
