@@ -16,8 +16,12 @@ Nothing carries over between runs except *options*: new classes and later starti
   breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
 - **Combat** (`src/game/Game.*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
   hitstop and knockback, parries that open enemies to a riposte, backstabs, roll-cancels, guard breaks.
-- **Classes**: Knight (sword and shield), Barbarian (greataxe, unstoppable heavies), Rogue (daggers, cheap rolls,
-  deadly backstabs, bare-handed parries), Mage (staff: bolts and fire novas). Eleven weapons (sword, axe, mace, greataxe, greatsword, warhammer, halberd, spear, daggers, staff, wand), two slots.
+- **Classes** are where a run starts – attributes, weapon, armour and one lasting trait: Knight (sword and shield;
+  cheaper blocks), Barbarian (greataxe; more poise), Rogue (daggers; harder backstabs, cheaper rolls), Mage (staff;
+  cheaper spells). Gear and levels can take any class into any build; only the race is fixed for the run.
+- **Attributes** (raised at bonfires): Vigor (health), Endurance (stamina), Strength, Dexterity and Intelligence.
+  Each weapon asks for some and scales with its own mix: below a requirement it hits weaker. Eleven weapons (sword,
+  axe, mace, greataxe, greatsword, warhammer, halberd, spear, daggers, staff, wand), two in hand, more in the bag.
 - **Enemies**: skeleton minions, warriors, rogues and mages; elites (burning, armored, swift, explosive); four
   bosses (Bone Brute, Grave Hexer, Shade Stalker, the Hollow Warden with a second phase).
 - **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from.

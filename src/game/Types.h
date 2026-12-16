@@ -158,10 +158,15 @@ namespace hd {
 
     inline constexpr int kMaxWeaponLevel = 5;
 
+    // Attributes, raised with souls at a bonfire. Strength and Dexterity scale weapons (each weapon its own
+    // mix), Intelligence scales magic
     enum class Stat : std::uint8_t {
-        Vigor,
-        Endurance,
-        Strength
+        Vigor,     // Health
+        Endurance, // Stamina
+        Strength,
+        Dexterity,
+        Intelligence
     };
+    inline constexpr int kStatCount = 5;
 
 } // namespace hd

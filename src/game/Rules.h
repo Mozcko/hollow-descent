@@ -166,20 +166,50 @@ namespace hd {
         return names[std::size_t(s)];
     }
 
+    // A class is where a run starts: attributes, weapon and armour, plus one small trait that stays for the
+    // whole run. Everything else comes from gear and levels, so a run can drift into any build
     struct ClassDef {
         std::string_view name;
         std::string_view description;
-        float health = 100.0f;
-        float stamina = 100.0f;
-        float rollCost = 1.0f;  // × the base roll cost
-        float speed = 1.0f;     // × the base run speed
-        float backstab = 2.0f;  // Damage × on backstabs and ripostes
-        bool shield = false;    // Can block (with one-handed weapons)
-        bool parryOnly = false; // Parries bare-handed (a longer window) but has no lasting guard
+        std::array<int, kStatCount> stats{}; // Starting Vigor, Endurance, Strength, Dexterity, Intelligence
+        bool shield = false;                 // Starts with a shield
         WeaponId weapon = WeaponId::Sword;
         std::array<ArmorId, kArmorSlotCount> armor{ArmorId::Count, ArmorId::Count, ArmorId::Count,
                                                    ArmorId::Count}; // Helm, chest, gauntlets, greaves
+        std::string_view trait;                                     // The class's lasting trait, for menus
+        float blockStamina = 1.0f;                                  // × the stamina a blocked blow costs
+        float poise = 1.0f;                                         // × the armour's poise
+        float backstab = 1.0f;                                      // × backstab and riposte damage
+        float rollCost = 1.0f;                                      // × the roll's stamina
+        float spellCost = 1.0f;                                     // × the stamina of magic attacks
     };
+
+    // What a weapon asks of its wielder: below a requirement it hits weaker, above it the weapon's
+    // attributes add damage in its own mix
+    struct WeaponScaling {
+        std::array<int, 3> requirement{}; // Strength, Dexterity, Intelligence
+        std::array<float, 3> scaling{};   // Share of each attribute's bonus (sums to 1)
+        float backstab = 2.0f;            // Damage × on backstabs (half of it on ripostes)
+        bool bareParry = false;           // Parries without a shield (a longer window, no lasting guard)
+    };
+
+    inline const WeaponScaling& weaponScaling(WeaponId id) {
+        //                         Str Dex Int    Str   Dex   Int
+        static const std::array<WeaponScaling, kWeaponCount> kScaling{{
+            {{2, 2, 0}, {0.5f, 0.5f, 0.0f}},             // Sword
+            {{3, 1, 0}, {0.7f, 0.3f, 0.0f}},             // Axe
+            {{5, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Greataxe
+            {{4, 2, 0}, {0.7f, 0.3f, 0.0f}},             // Greatsword
+            {{0, 4, 0}, {0.0f, 1.0f, 0.0f}, 3.0f, true}, // Daggers
+            {{0, 0, 4}, {0.0f, 0.0f, 1.0f}},             // Staff
+            {{0, 1, 3}, {0.0f, 0.0f, 1.0f}},             // Wand
+            {{3, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Mace
+            {{5, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Warhammer
+            {{4, 2, 0}, {0.6f, 0.4f, 0.0f}},             // Halberd
+            {{2, 3, 0}, {0.4f, 0.6f, 0.0f}},             // Spear
+        }};
+        return kScaling[std::size_t(id)];
+    }
 
     // Multipliers on the class's numbers
     struct RaceDef {
@@ -203,60 +233,59 @@ namespace hd {
     }
 
     inline const ClassDef& classDef(PlayerClass c) {
+        //  stats: Vigor, Endurance, Strength, Dexterity, Intelligence
         static const std::array<ClassDef, kClassCount> kClasses{{
             {"Knight",
              "Sword and shield. Blocks and parries.",
-             100,
-             100,
-             1.0f,
-             1.0f,
-             2.0f,
+             {3, 3, 2, 2, 1},
              true,
-             false,
              WeaponId::Sword,
-             {ArmorId::PlateHelm, ArmorId::PlateCuirass, ArmorId::ChainGauntlets, ArmorId::ChainLeggings}},
+             {ArmorId::PlateHelm, ArmorId::PlateCuirass, ArmorId::ChainGauntlets, ArmorId::ChainLeggings},
+             "Trait: blocks cost 25% less stamina.",
+             0.75f},
             {"Barbarian",
              "Greataxe. Huge swings, unstoppable heavies. No shield.",
-             135,
-             95,
-             1.15f,
-             0.95f,
-             2.0f,
-             false,
+             {6, 2, 5, 1, 0},
              false,
              WeaponId::Greataxe,
-             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::ChainLeggings}},
+             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::ChainLeggings},
+             "Trait: 15% more poise.",
+             1.0f,
+             1.15f},
             {"Rogue",
-             "Daggers. Fast, cheap rolls, deadly backstabs. Parries bare-handed.",
-             85,
-             110,
-             0.6f,
-             1.1f,
-             3.5f,
+             "Daggers. Deadly backstabs. Parries bare-handed.",
+             {2, 4, 1, 4, 1},
              false,
-             true,
              WeaponId::Daggers,
-             {ArmorId::LeatherCap, ArmorId::LeatherJerkin, ArmorId::LeatherGloves, ArmorId::LeatherBoots}},
+             {ArmorId::LeatherCap, ArmorId::LeatherJerkin, ArmorId::LeatherGloves, ArmorId::LeatherBoots},
+             "Trait: backstabs +20%, rolls -15%.",
+             1.0f,
+             1.0f,
+             1.2f,
+             0.85f},
             {"Mage",
              "Staff. Bolts and fire novas from range. Fragile.",
-             80,
-             120,
-             1.0f,
-             1.0f,
-             2.0f,
-             false,
+             {1, 5, 0, 1, 4},
              false,
              WeaponId::Staff,
-             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::LeatherBoots}},
+             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::LeatherBoots},
+             "Trait: spells cost 20% less.",
+             1.0f,
+             1.0f,
+             1.0f,
+             1.0f,
+             0.8f},
         }};
         return kClasses[std::size_t(c)];
     }
 
     struct PlayerRules {
-        float healthPerVigor = 12.0f;
-        float staminaPerEndurance = 8.0f;
-        float damagePerStrength = 0.08f; // +8 % damage per level
-        float staminaRegen = 45.0f;      // Per second, after staminaDelay without spending
+        float baseHealth = 64.0f, healthPerVigor = 12.0f;
+        float baseStamina = 76.0f, staminaPerEndurance = 8.0f;
+        float damagePerPoint = 0.08f;    // +8 % per attribute point above a weapon's requirement (by its mix)
+        float penaltyPerMissing = 0.15f; // −15 % per point missing below a requirement…
+        float minRequirementFactor = 0.4f; // …down to this
+        float staminaRegen = 45.0f;        // Per second, after staminaDelay without spending
         float staminaDelay = 0.6f;
         float blockRegenFactor = 0.35f; // Regeneration while blocking
         float runSpeed = 5.5f;
