@@ -729,7 +729,7 @@ TEST_CASE("Each class keeps one small trait for the whole run") {
             for (const Event& e : g.events())
                 if (e.kind == EventKind::Blocked) {
                     blocked = true;
-                    const float expected = float(e.value) * g.rules.player.blockStamina * 0.75f;
+                    const float expected = float(e.value) * shieldDef(ArmorId::KiteShield).stamina * 0.75f;
                     CHECK(before - g.stamina() == doctest::Approx(expected).epsilon(0.08));
                 }
         }
@@ -765,4 +765,38 @@ TEST_CASE("A rogue's backstab beats the same daggers in a knight's hands") {
     const float rogue = backstab(PlayerClass::Rogue), knight = backstab(PlayerClass::Knight);
     CHECK(knight > 0.0f);
     CHECK(rogue == doctest::Approx(knight * 1.2f).epsilon(0.02));
+}
+
+TEST_CASE("Shields are gear: any class can block with one; better shields cost weight") {
+    Game mage = quiet(PlayerClass::Mage);
+    CHECK_FALSE(mage.canBlock());
+    atBonfire(mage);
+    mage.giveWeapon(WeaponId::Sword);
+    mage.giveArmor(ArmorId::KiteShield);
+    const float load = mage.equipLoad();
+    CHECK(mage.equipArmor(0));
+    CHECK(mage.armor(ArmorSlot::Shield) == ArmorId::KiteShield);
+    CHECK(mage.canBlock());
+    CHECK(mage.equipLoad() > load);
+    mage.giveWeapon(WeaponId::Greataxe); // Two hands: the shield stays on the back
+    CHECK_FALSE(mage.canBlock());
+
+    Game knight = quiet();
+    atBonfire(knight);
+    CHECK(knight.canBlock());
+    CHECK(knight.unequipArmor(ArmorSlot::Shield));
+    CHECK_FALSE(knight.canBlock());
+
+    // A tower shield lets less through and costs less stamina than a wooden one, but weighs far more
+    const ShieldDef wooden = shieldDef(ArmorId::WoodenShield), tower = shieldDef(ArmorId::TowerShield);
+    CHECK(tower.chip < wooden.chip);
+    CHECK(tower.stamina < wooden.stamina);
+    CHECK(armorDef(ArmorId::TowerShield).weight > armorDef(ArmorId::WoodenShield).weight);
+    // Shields turn up on the floor like the rest of the armour
+    bool found = false;
+    for (std::uint32_t seed = 1; seed < 400 && !found; ++seed) {
+        Game g(seed);
+        for (const ArmorPickup& p : g.armorPickups()) found |= armorDef(p.armor).slot == ArmorSlot::Shield;
+    }
+    CHECK(found);
 }

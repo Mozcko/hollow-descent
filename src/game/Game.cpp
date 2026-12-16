@@ -148,7 +148,7 @@ namespace hd {
         mge::Pcg32 rng(seed);
         const float roll = rng.nextFloat01() + 0.25f * float(actOf(m_depth));
         const int set = roll < 0.5f ? 0 : roll < 0.95f ? 1 : 2; // Leather, chain, plate
-        return ArmorId(set * kArmorSlotCount + int(rng.nextBounded(kArmorSlotCount)));
+        return armorPiece(ArmorSlot(rng.nextBounded(kArmorSlotCount)), set);
     }
 
     // --- Gear (only at a bonfire) ---
@@ -486,12 +486,13 @@ namespace hd {
             return;
         }
         if (m_blocking && !unblockable && facing && !hasRelic(Relic::GlassSoul)) {
-            const float perDamage = pr.blockStamina * classDef().blockStamina;
+            const ShieldDef shield = shieldDef(armor(ArmorSlot::Shield));
+            const float perDamage = shield.stamina * classDef().blockStamina;
             const float cost = damage * perDamage;
             if (m_stamina >= cost) {
                 m_stamina -= cost;
                 m_staminaCooldown = pr.staminaDelay;
-                m_health = std::max(1.0f, m_health - damage * pr.blockDamage); // Chip damage never kills
+                m_health = std::max(1.0f, m_health - damage * shield.chip); // Chip damage never kills
                 m_events.push_back({EventKind::Blocked, m_position, int(damage)});
                 thorns(damage);
                 return;
