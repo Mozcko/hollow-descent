@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -2035,8 +2036,8 @@ namespace {
         void classMenu() {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.beginPanel("classes", mge::ui::Anchor::Center, {560, 0}, mge::ui::Axis::Column,
-                            {m_pickAct ? 0.0f : -250.0f, 50});
+            m_ui.beginPanel("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column,
+                            {m_pickAct ? 0.0f : -260.0f, 60});
             if (!m_pickAct) {
                 m_ui.label("CHOOSE YOUR CLASS", center);
                 m_ui.beginRow();
@@ -2065,7 +2066,9 @@ namespace {
                                 newRun(pc, 0);
                         }
                     }
-                    note(unlocked ? std::string(def.description) : hd::Progress::unlockHint(pc), true);
+                    note(unlocked ? std::string(def.description) + " " + std::string(def.trait)
+                                  : hd::Progress::unlockHint(pc),
+                         true);
                     m_ui.popId();
                 }
             } else {
@@ -2172,14 +2175,17 @@ namespace {
                 hd::Stat stat;
                 const char* name;
                 const char* effect;
-            } stats[] = {{hd::Stat::Vigor, "Vigor", "+12 HP"},
-                         {hd::Stat::Endurance, "Endurance", "+8 stamina"},
-                         {hd::Stat::Strength, "Strength", "+8% damage"}};
+            } stats[] = {{hd::Stat::Vigor, "Vigor", "health"},
+                         {hd::Stat::Endurance, "Endurance", "stamina"},
+                         {hd::Stat::Strength, "Strength", "heavy"},
+                         {hd::Stat::Dexterity, "Dexterity", "light"},
+                         {hd::Stat::Intelligence, "Intelligence", "magic"}};
             for (const auto& s : stats) {
                 const std::string label =
                     std::string(s.name) + " " + std::to_string(g.level(s.stat)) + "  (" + s.effect + ")";
                 if (m_ui.button(label)) play(g.levelUp(s.stat) ? m_sndRest : m_sndClick, 0.4f);
             }
+            note("In hand: " + weaponNeeds(g, g.weapon()), true);
             if (m_ui.button("Equipment")) openInventory(Screen::Bonfire);
             if (m_ui.button("Leave") || m_ui.backPressed()) resume();
             m_ui.endPanel();
@@ -2195,6 +2201,23 @@ namespace {
 
         // Equipment and the bag: seen anywhere, changed only at a bonfire (click a piece to put it on or
         // take it off)
+        // "Str 2  Dex 2  x1.04": what a weapon asks (short ones marked) and what it gets from the attributes
+        static std::string weaponNeeds(const hd::Game& g, hd::WeaponId w) {
+            static const char* kNames[3] = {"Str", "Dex", "Int"};
+            static const hd::Stat kStats[3] = {hd::Stat::Strength, hd::Stat::Dexterity,
+                                               hd::Stat::Intelligence};
+            const hd::WeaponScaling& ws = hd::weaponScaling(w);
+            std::string out;
+            for (int i = 0; i < 3; ++i) {
+                if (ws.requirement[std::size_t(i)] == 0) continue;
+                out += std::string(kNames[i]) + " " + std::to_string(ws.requirement[std::size_t(i)]) +
+                       (g.level(kStats[i]) < ws.requirement[std::size_t(i)] ? "!" : "") + "  ";
+            }
+            char factor[16];
+            std::snprintf(factor, sizeof factor, "x%.2f", double(g.attributeFactor(w)));
+            return out + factor;
+        }
+
         void inventoryMenu() {
             hd::Game& g = *m_game;
             const bool edit = g.canChangeGear();
@@ -2231,7 +2254,10 @@ namespace {
                 const std::string text =
                     w == hd::WeaponId::Count ? std::string("(empty)") : weaponName(w, g.weaponLevelIn(hand));
                 if (m_ui.button(text) && edit && !g.storeWeapon(hand)) play(m_sndClick, 0.3f);
-                note(hand == g.activeHand() ? "In hand" : "[F] to switch", false);
+                note(w == hd::WeaponId::Count
+                         ? std::string(hand == g.activeHand() ? "In hand" : "[F] to switch")
+                         : weaponNeeds(g, w),
+                     false);
                 m_ui.popId();
             }
             m_ui.label("Armour");
@@ -2264,7 +2290,7 @@ namespace {
                     m_ui.popId();
                     break; // The bag changed
                 }
-                note("Weapon");
+                note(weaponNeeds(g, w.weapon));
                 m_ui.popId();
             }
             for (std::size_t i = 0; i < g.storedArmor().size(); ++i) {
