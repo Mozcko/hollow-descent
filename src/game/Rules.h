@@ -143,7 +143,7 @@ namespace hd {
         float weight = 0.0f;
     };
 
-    // Three sets of four: leather (light), chain (medium), plate (heavy)
+    // Three sets of four: leather (light), chain (medium), plate (heavy); and three shields
     inline const ArmorDef& armorDef(ArmorId a) {
         static const std::array<ArmorDef, kArmorCount> kArmor{{
             {"Leather Cap", ArmorSlot::Helm, 0.02f, 2, 1.5f},
@@ -158,12 +158,36 @@ namespace hd {
             {"Plate Cuirass", ArmorSlot::Chest, 0.13f, 20, 13.0f},
             {"Plate Gauntlets", ArmorSlot::Gauntlets, 0.035f, 5, 4.0f},
             {"Plate Greaves", ArmorSlot::Greaves, 0.055f, 9, 7.0f},
+            {"Wooden Shield", ArmorSlot::Shield, 0.0f, 0, 1.5f},
+            {"Kite Shield", ArmorSlot::Shield, 0.0f, 2, 3.0f},
+            {"Tower Shield", ArmorSlot::Shield, 0.0f, 5, 9.0f},
         }};
         return kArmor[std::size_t(a)];
     }
     inline const char* armorSlotName(ArmorSlot s) {
-        static const char* names[] = {"Helm", "Chest", "Gauntlets", "Greaves"};
+        static const char* names[] = {"Helm", "Chest", "Gauntlets", "Greaves", "Shield"};
         return names[std::size_t(s)];
+    }
+    // The light, medium and heavy piece for a slot
+    inline ArmorId armorPiece(ArmorSlot slot, int set) {
+        if (slot == ArmorSlot::Shield) return ArmorId(int(ArmorId::WoodenShield) + set);
+        return ArmorId(set * 4 + int(slot));
+    }
+    inline int armorSet(ArmorId a) { // 0 light, 1 medium, 2 heavy
+        return a >= ArmorId::WoodenShield ? int(a) - int(ArmorId::WoodenShield) : int(a) / 4;
+    }
+
+    // How a shield takes a blow while blocking
+    struct ShieldDef {
+        float chip = 0.15f;   // Fraction of a blocked blow that still hurts
+        float stamina = 1.1f; // Stamina per point of damage blocked
+    };
+    inline ShieldDef shieldDef(ArmorId a) {
+        switch (a) {
+        case ArmorId::WoodenShield: return {0.25f, 1.35f};
+        case ArmorId::TowerShield: return {0.04f, 0.75f};
+        default: return {0.15f, 1.1f};
+        }
     }
 
     // A class is where a run starts: attributes, weapon and armour, plus one small trait that stays for the
@@ -172,10 +196,10 @@ namespace hd {
         std::string_view name;
         std::string_view description;
         std::array<int, kStatCount> stats{}; // Starting Vigor, Endurance, Strength, Dexterity, Intelligence
-        bool shield = false;                 // Starts with a shield
         WeaponId weapon = WeaponId::Sword;
         std::array<ArmorId, kArmorSlotCount> armor{ArmorId::Count, ArmorId::Count, ArmorId::Count,
-                                                   ArmorId::Count}; // Helm, chest, gauntlets, greaves
+                                                   ArmorId::Count,
+                                                   ArmorId::Count}; // Helm, chest, gauntlets, greaves, shield
         std::string_view trait;                                     // The class's lasting trait, for menus
         float blockStamina = 1.0f;                                  // × the stamina a blocked blow costs
         float poise = 1.0f;                                         // × the armour's poise
@@ -238,26 +262,25 @@ namespace hd {
             {"Knight",
              "Sword and shield. Blocks and parries.",
              {3, 3, 2, 2, 1},
-             true,
              WeaponId::Sword,
-             {ArmorId::PlateHelm, ArmorId::PlateCuirass, ArmorId::ChainGauntlets, ArmorId::ChainLeggings},
+             {ArmorId::PlateHelm, ArmorId::PlateCuirass, ArmorId::ChainGauntlets, ArmorId::ChainLeggings,
+              ArmorId::KiteShield},
              "Trait: blocks cost 25% less stamina.",
              0.75f},
             {"Barbarian",
              "Greataxe. Huge swings, unstoppable heavies. No shield.",
              {6, 2, 5, 1, 0},
-             false,
              WeaponId::Greataxe,
-             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::ChainLeggings},
+             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::ChainLeggings, ArmorId::Count},
              "Trait: 15% more poise.",
              1.0f,
              1.15f},
             {"Rogue",
              "Daggers. Deadly backstabs. Parries bare-handed.",
              {2, 4, 1, 4, 1},
-             false,
              WeaponId::Daggers,
-             {ArmorId::LeatherCap, ArmorId::LeatherJerkin, ArmorId::LeatherGloves, ArmorId::LeatherBoots},
+             {ArmorId::LeatherCap, ArmorId::LeatherJerkin, ArmorId::LeatherGloves, ArmorId::LeatherBoots,
+              ArmorId::Count},
              "Trait: backstabs +20%, rolls -15%.",
              1.0f,
              1.0f,
@@ -266,9 +289,8 @@ namespace hd {
             {"Mage",
              "Staff. Bolts and fire novas from range. Fragile.",
              {1, 5, 0, 1, 4},
-             false,
              WeaponId::Staff,
-             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::LeatherBoots},
+             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::LeatherBoots, ArmorId::Count},
              "Trait: spells cost 20% less.",
              1.0f,
              1.0f,
@@ -296,7 +318,7 @@ namespace hd {
         float rollCost = 20.0f, rollTime = 0.65f, rollIFrameStart = 0.05f, rollIFrameEnd = 0.45f,
               rollSpeed = 8.5f;
         float hitStunTime = 0.45f;
-        float blockDamage = 0.15f, blockStamina = 1.1f, blockConeDegrees = 150.0f, guardBreakTime = 0.9f;
+        float blockConeDegrees = 150.0f, guardBreakTime = 0.9f; // Chip and stamina: the shield (shieldDef)
         // Parry (block + light): a short active window, then a recovery that a whiff can be punished in
         float parryCost = 10.0f, parryTime = 0.6f, parryStart = 0.05f, parryWindow = 0.2f;
         float bareParryBonus = 0.05f; // Extra window for bare-handed parries (the rogue)

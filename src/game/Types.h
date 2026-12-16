@@ -64,6 +64,7 @@ namespace hd {
         Chest,
         Gauntlets,
         Greaves,
+        Shield, // The left hand: blocks with a one-handed weapon
         Count
     };
     inline constexpr int kArmorSlotCount = int(ArmorSlot::Count);
@@ -80,6 +81,9 @@ namespace hd {
         PlateCuirass,
         PlateGauntlets,
         PlateGreaves,
+        WoodenShield,
+        KiteShield,
+        TowerShield,
         Count // = nothing in the slot
     };
     inline constexpr int kArmorCount = int(ArmorId::Count);

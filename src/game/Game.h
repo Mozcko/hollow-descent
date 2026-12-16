@@ -298,7 +298,10 @@ namespace hd {
         bool equipWeapon(std::size_t bagIndex, int hand); // Hand 0 or 1; what was there goes to the bag
         bool storeWeapon(int hand); // The hand not in use goes to the bag (one weapon always stays)
         const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
-        bool canBlock() const { return classDef().shield && weaponDef().grip == Grip::OneHanded; }
+        // A shield on the arm and a one-handed weapon
+        bool canBlock() const {
+            return armor(ArmorSlot::Shield) != ArmorId::Count && weaponDef().grip == Grip::OneHanded;
+        }
         bool canParry() const { return canBlock() || weaponScaling(weapon()).bareParry; }
         // Damage × from the attributes for a weapon: under 1 below its requirements, over 1 above them
         float attributeFactor(WeaponId w) const;
