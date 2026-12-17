@@ -14,7 +14,7 @@
 
 // The rules of a run, headless and deterministic at 60 Hz.
 // Player: light combos, heavies, a shield block with parries and guard breaks, ripostes and backstabs, a
-// dodge roll with i-frames, healing flasks, two weapon slots. Enemies: skeletons that notice, chase along the
+// dodge roll with i-frames, healing flasks, two weapon slots. Enemies: creatures that notice, chase along the
 // navmesh, attack in readable windows or cast bolts from range; elites with modifiers; a boss at the end of
 // every floor behind closing gates. Relic choices from chests, traps, breakable props. Permadeath: dying ends
 // the run.

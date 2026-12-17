@@ -356,13 +356,13 @@ namespace hd {
         std::array<EnemyStats, kEnemyKindCount> enemies{{
             // name, hp, speed, dmg, range, windup, active, recover, stagger, poise, sight, radius, scale,
             // souls
-            {"Skeleton Minion", 45, 3.2f, 14, 1.9f, 0.55f, 0.2f, 0.8f, 0.5f, 0, 11, 0.45f, 0.95f, 30},
-            {"Skeleton Warrior", 110, 2.3f, 30, 2.3f, 0.95f, 0.25f, 1.1f, 0.4f, 40, 11, 0.55f, 1.1f, 80},
-            {"Skeleton Rogue", 55, 4.0f, 16, 1.8f, 0.4f, 0.15f, 0.55f, 0.5f, 0, 13, 0.42f, 1.0f, 50},
-            {"Skeleton Mage", 40, 2.4f, 22, 9.0f, 1.0f, 0.1f, 1.4f, 0.6f, 0, 14, 0.42f, 1.0f, 60, true},
-            {"Bone Brute", 420, 2.4f, 34, 2.8f, 1.0f, 0.3f, 1.1f, 0.7f, 90, 18, 0.85f, 1.6f, 300},
-            {"Grave Hexer", 300, 2.6f, 24, 11.0f, 0.9f, 0.1f, 1.0f, 0.7f, 70, 20, 0.75f, 1.5f, 300, true},
-            {"Shade Stalker", 340, 4.2f, 26, 2.2f, 0.5f, 0.2f, 0.7f, 0.6f, 60, 20, 0.7f, 1.45f, 300},
+            {"Crawler", 45, 3.2f, 14, 1.9f, 0.55f, 0.2f, 0.8f, 0.5f, 0, 11, 0.45f, 0.95f, 30},
+            {"Carapace", 110, 2.3f, 30, 2.3f, 0.95f, 0.25f, 1.1f, 0.4f, 40, 11, 0.55f, 1.1f, 80},
+            {"Crystal Stalker", 55, 4.0f, 16, 1.8f, 0.4f, 0.15f, 0.55f, 0.5f, 0, 13, 0.42f, 1.0f, 50},
+            {"Echo", 40, 2.4f, 22, 9.0f, 1.0f, 0.1f, 1.4f, 0.6f, 0, 14, 0.42f, 1.0f, 60, true},
+            {"The Shellback", 420, 2.4f, 34, 2.8f, 1.0f, 0.3f, 1.1f, 0.7f, 90, 18, 0.85f, 1.6f, 300},
+            {"Echo Matron", 300, 2.6f, 24, 11.0f, 0.9f, 0.1f, 1.0f, 0.7f, 70, 20, 0.75f, 1.5f, 300, true},
+            {"The Gilded Stalker", 340, 4.2f, 26, 2.2f, 0.5f, 0.2f, 0.7f, 0.6f, 60, 20, 0.7f, 1.45f, 300},
             {"The Hollow Warden", 650, 2.6f, 38, 3.2f, 0.9f, 0.3f, 1.0f, 0.7f, 120, 20, 0.9f, 1.7f, 600},
         }};
         float boltSpeed = 10.0f;

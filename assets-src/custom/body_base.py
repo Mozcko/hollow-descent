@@ -13,7 +13,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "blender"))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "qwen-art", "lib"))
 import hd_build as hb  # noqa: E402
 import rig_helper as rig  # noqa: E402
 from mathutils import Vector  # noqa: E402

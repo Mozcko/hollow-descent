@@ -28,14 +28,15 @@ namespace hd {
     }
 
     enum class EnemyKind : std::uint8_t {
-        Minion,
-        Warrior,
-        Rogue,
-        Mage,
+        // The abyss's brood (docs/LORE.md): creatures, never like the playable characters
+        Minion,  // Crawler: blind, clawed, comes in packs
+        Warrior, // Carapace: a stone shell and a slab of an arm it blocks with
+        Rogue,   // Crystal Stalker: fast, Aurelia blades on its forearms
+        Mage,    // Echo: a shape of memory that throws bolts
         // Bosses
-        Brute,   // A huge warrior: heavy swings and a ground slam
-        Hexer,   // A skeleton sorcerer: bolt volleys and summoned minions
-        Stalker, // A rogue that dashes across the room
+        Brute,   // The Shellback, a huge Carapace: heavy swings and a ground slam
+        Hexer,   // The Echo Matron: bolt volleys and summoned crawlers
+        Stalker, // The Gilded Stalker: dashes across the room
         Warden,  // The act's last boss: combos, slams, and a second phase
         Count
     };

@@ -33,8 +33,10 @@ namespace hd {
         if (layer.skeleton) {
             for (const mge::Joint& joint : layer.skeleton->joints()) {
                 mge::Entity found{};
-                for (std::size_t i = 0; i < model.nodes.size(); ++i)
-                    if (model.nodes[i].name == joint.name) found = instance.entities[i];
+                // A joint is a node without a mesh: a mesh node may share a bone's name (a "thigh_l" piece)
+                for (std::size_t i = 0; i < model.nodes.size() && !registry.valid(found); ++i)
+                    if (model.nodes[i].meshIndex < 0 && model.nodes[i].name == joint.name)
+                        found = instance.entities[i];
                 layer.jointEntities.push_back(found);
             }
             layer.pose = layer.skeleton->restPose();
