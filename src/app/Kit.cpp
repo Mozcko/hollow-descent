@@ -137,8 +137,7 @@ namespace hd {
     const mge::GpuModel& Kit::ownPiece(const char* piece, int act, const mge::GpuModel& fallback) const {
         const std::string name =
             std::string("env_") + piece + "_a" + std::to_string(std::clamp(act, 0, 2) + 1);
-        const auto it = m_placeholders.find(name);
-        return it != m_placeholders.end() ? it->second : fallback;
+        return own(name, fallback);
     }
 
     const mge::GpuModel* Kit::piece(PieceKind kind, int act) const {

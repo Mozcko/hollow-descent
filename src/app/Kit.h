@@ -25,15 +25,17 @@ namespace hd {
 
         // The model of a dungeon piece; floors change with the act
         const mge::GpuModel* piece(PieceKind kind, int act) const;
-        const mge::GpuModel& torch() const { return m_torch; }
+        // Wall torches, banners and the bonfire: our own props (assets/game/props) when present, else KayKit
+        const mge::GpuModel& torch() const { return own("prop_torch_wall", m_torch); }
         const mge::GpuModel& banner(int variant) const {
-            return m_banners[std::size_t(variant) % m_banners.size()];
+            const std::size_t v = std::size_t(variant) % m_banners.size();
+            return own(std::string("prop_banner_") + char('a' + v), m_banners[v]);
         }
         const mge::GpuModel& chest(ChestKind kind) const {
             return kind == ChestKind::Golden ? m_chestGold : m_chest;
         }
         const mge::GpuModel& coins() const { return m_coins; }
-        const mge::GpuModel& bonfireSword() const { return m_bonfireSword; }
+        const mge::GpuModel& bonfire() const { return own("prop_bonfire", m_bonfireSword); }
         const mge::GpuModel& breakable(BreakableKind kind) const {
             return kind == BreakableKind::Barrel ? m_barrel : m_crates;
         }
@@ -58,6 +60,11 @@ namespace hd {
 
     private:
         bool loadModel(mge::GpuDevice& device, const std::string& path, mge::GpuModel& out);
+        // The own or placeholder model called `name` if it was loaded, else `fallback`
+        const mge::GpuModel& own(const std::string& name, const mge::GpuModel& fallback) const {
+            const auto it = m_placeholders.find(name);
+            return it != m_placeholders.end() ? it->second : fallback;
+        }
         // assets/game/env/env_<piece>_a<act + 1>.glb if it was loaded, else `fallback`
         const mge::GpuModel& ownPiece(const char* piece, int act, const mge::GpuModel& fallback) const;
 
