@@ -946,13 +946,14 @@ namespace {
             }
             place(m_kit.bonfireSword(), d.bonfire() + glm::vec3(0.0f, 0.15f, 0.0f), 0.6f, 0.8f);
             // The trapdoor: a shut grate until the boss falls
-            m_grateClosed = place(m_kit.grate(false), d.trapdoor() + glm::vec3(0.0f, 0.01f, 0.0f), 0.0f)[0];
-            m_grateOpen = place(m_kit.grate(true), d.trapdoor() + glm::vec3(0.0f, -6.0f, 0.0f), 0.0f)[0];
+            m_grateClosed =
+                place(m_kit.grate(false, act), d.trapdoor() + glm::vec3(0.0f, 0.01f, 0.0f), 0.0f)[0];
+            m_grateOpen = place(m_kit.grate(true, act), d.trapdoor() + glm::vec3(0.0f, -6.0f, 0.0f), 0.0f)[0];
             for (const hd::Gate& g : d.gates())
-                m_gates.push_back(place(m_kit.gate(), g.position + glm::vec3(0, -4.2f, 0), g.yaw)[0]);
+                m_gates.push_back(place(m_kit.gate(act), g.position + glm::vec3(0, -4.2f, 0), g.yaw)[0]);
             for (const hd::SpikeTrap& t : d.traps()) {
-                const std::vector<mge::Entity> placed = place(m_kit.spikes(), t.center, 0.0f);
-                m_spikes.push_back(nodeEntity(m_kit.spikes(), placed, "spikes"));
+                const std::vector<mge::Entity> placed = place(m_kit.spikes(act), t.center, 0.0f);
+                m_spikes.push_back(nodeEntity(m_kit.spikes(act), placed, "spikes"));
             }
             // Barrels and crates (Quaternius placeholders, scaled to the props' collision boxes)
             for (const hd::BreakableSpawn& b : d.breakables()) {

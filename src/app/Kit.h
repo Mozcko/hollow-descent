@@ -37,9 +37,12 @@ namespace hd {
         const mge::GpuModel& breakable(BreakableKind kind) const {
             return kind == BreakableKind::Barrel ? m_barrel : m_crates;
         }
-        const mge::GpuModel& spikes() const { return m_spikes; }
-        const mge::GpuModel& gate() const { return m_gate; }
-        const mge::GpuModel& grate(bool open) const { return open ? m_grateOpen : m_grateClosed; }
+        // Traps, gates and the trapdoor grate: our own act pieces (assets/game/env) when present, else KayKit
+        const mge::GpuModel& spikes(int act) const { return ownPiece("spikes", act, m_spikes); }
+        const mge::GpuModel& gate(int act) const { return ownPiece("gate", act, m_gate); }
+        const mge::GpuModel& grate(bool open, int act) const {
+            return open ? ownPiece("grate_open", act, m_grateOpen) : ownPiece("grate", act, m_grateClosed);
+        }
         // Quaternius placeholders by name (assets/placeholder/<name>.gltf); an empty model if missing
         const mge::GpuModel& placeholder(const std::string& name) const;
         bool hasPlaceholder(const std::string& name) const { return m_placeholders.count(name) != 0; }
@@ -55,6 +58,8 @@ namespace hd {
 
     private:
         bool loadModel(mge::GpuDevice& device, const std::string& path, mge::GpuModel& out);
+        // assets/game/env/env_<piece>_a<act + 1>.glb if it was loaded, else `fallback`
+        const mge::GpuModel& ownPiece(const char* piece, int act, const mge::GpuModel& fallback) const;
 
         std::map<std::string, mge::GpuModel> m_placeholders;
         std::array<mge::GpuModel, kClassCount> m_heroes;

@@ -42,4 +42,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   `python3 tools/check_rig.py <file>`.
 - The game picks our models automatically: `assets/game/characters/chr_<class>.glb`,
   `assets/game/weapons/wpn_<weapon>.glb` (`wpn_sword`, `wpn_greataxe`, … and `wpn_shield`) replace placeholders.
+- Dungeon pieces: `assets-src/custom/env_kit.py` builds `assets/game/env/env_<piece>_a<act>.glb` (floor, floor_alt,
+  wall, wall_cracked, gate, pillar, column, grate, grate_open, spikes) on KayKit's grid and origins; the game uses
+  them per act instead of KayKit's (`Kit::ownPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
+  assets/game/env`.
 - KayKit is being phased out (characters first); don't add new KayKit or placeholder content.

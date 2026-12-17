@@ -37,7 +37,7 @@ namespace hd {
         }
         MGE_LOG_INFO("Kit", m_placeholders.size(), " placeholder models");
         // Our own models (assets/game/...) override placeholders of the same name
-        for (const char* folder : {"game/characters", "game/weapons", "game/props"}) {
+        for (const char* folder : {"game/characters", "game/weapons", "game/props", "game/env"}) {
             for (const auto& entry : std::filesystem::directory_iterator(mge::assetPath(folder), error)) {
                 if (entry.path().extension() != ".glb" && entry.path().extension() != ".gltf") continue;
                 const std::optional<mge::GltfModel> model = mge::loadGltfFile(entry.path());
@@ -134,17 +134,24 @@ namespace hd {
         }
     }
 
+    const mge::GpuModel& Kit::ownPiece(const char* piece, int act, const mge::GpuModel& fallback) const {
+        const std::string name =
+            std::string("env_") + piece + "_a" + std::to_string(std::clamp(act, 0, 2) + 1);
+        const auto it = m_placeholders.find(name);
+        return it != m_placeholders.end() ? it->second : fallback;
+    }
+
     const mge::GpuModel* Kit::piece(PieceKind kind, int act) const {
         const std::size_t a = std::size_t(std::clamp(act, 0, 2));
         switch (kind) {
-        case PieceKind::Floor: return &m_floors[a][0];
-        case PieceKind::FloorAlt: return &m_floors[a][1];
+        case PieceKind::Floor: return &ownPiece("floor", act, m_floors[a][0]);
+        case PieceKind::FloorAlt: return &ownPiece("floor_alt", act, m_floors[a][1]);
         case PieceKind::Wall:
         case PieceKind::WallTorch:
-        case PieceKind::WallBanner: return &m_wall;
-        case PieceKind::WallCracked: return &m_wallCracked;
-        case PieceKind::Pillar: return &m_pillar;
-        case PieceKind::Column: return &m_column;
+        case PieceKind::WallBanner: return &ownPiece("wall", act, m_wall);
+        case PieceKind::WallCracked: return &ownPiece("wall_cracked", act, m_wallCracked);
+        case PieceKind::Pillar: return &ownPiece("pillar", act, m_pillar);
+        case PieceKind::Column: return &ownPiece("column", act, m_column);
         case PieceKind::Candles: return &m_candles;
         case PieceKind::Anvil: return &m_anvil;
         case PieceKind::Grindstone: return &m_grindstone;
