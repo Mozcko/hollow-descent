@@ -5,15 +5,26 @@
 // Shared enums of Hollow Descent's rules
 namespace hd {
 
-    // Nine floors in three acts; every floor ends with a boss (the third one of each act is the act's Warden)
-    inline constexpr int kFloorsPerAct = 3;
-    inline constexpr int kActs = 3;
-    inline constexpr int kFinalDepth = kFloorsPerAct * kActs;
-    inline int actOf(int depth) {
-        return (depth - 1) / kFloorsPerAct; // 0, 1, 2
+    // Seven floors in four strata (acts): the Barracks of the Pact, the Containment Galleries and the Aurelia
+    // Forges have two floors each, the Hollow Heart one. Every floor ends with a boss; the last one of each
+    // stratum is its Warden
+    inline constexpr int kActs = 4;
+    inline constexpr int kFloorsInAct[kActs] = {2, 2, 2, 1};
+    inline constexpr int kFinalDepth = 7;
+    // A run can start at any stratum but the Hollow Heart
+    inline constexpr int kStartingActs = kActs - 1;
+    constexpr int firstDepthOfAct(int act) {
+        int depth = 1;
+        for (int a = 0; a < act && a < kActs; ++a) depth += kFloorsInAct[a];
+        return depth;
     }
-    inline int firstDepthOfAct(int act) {
-        return 1 + act * kFloorsPerAct;
+    constexpr int actOf(int depth) {
+        int act = 0;
+        while (act + 1 < kActs && depth >= firstDepthOfAct(act + 1)) ++act;
+        return act; // 0..3
+    }
+    constexpr bool isLastFloorOfAct(int depth) {
+        return depth == firstDepthOfAct(actOf(depth)) + kFloorsInAct[actOf(depth)] - 1;
     }
 
     enum class EnemyKind : std::uint8_t {

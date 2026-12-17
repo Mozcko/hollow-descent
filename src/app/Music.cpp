@@ -32,8 +32,8 @@ namespace hd::music {
         }
 
         int transposeFor(int act) {
-            constexpr int kShift[] = {0, -2, -4}; // D minor, C minor, A# minor
-            return kShift[act < 0 ? 0 : act > 2 ? 2 : act];
+            constexpr int kShift[] = {0, -2, -4, -7}; // D minor, C minor, A# minor, G minor
+            return kShift[act < 0 ? 0 : act > 3 ? 3 : act];
         }
 
     } // namespace

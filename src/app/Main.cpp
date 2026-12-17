@@ -116,12 +116,13 @@ namespace {
     };
 
     std::string actName(int depth) {
-        static const char* names[] = {"The Ossuary", "The Sunken Halls", "The Hollow Throne"};
-        return names[std::clamp(hd::actOf(depth), 0, 2)];
+        static const char* names[hd::kActs] = {"The Barracks of the Pact", "The Containment Galleries",
+                                               "The Aurelia Forges", "The Hollow Heart"};
+        return names[std::clamp(hd::actOf(depth), 0, hd::kActs - 1)];
     }
     const char* romanAct(int act) {
-        static const char* roman[] = {"I", "II", "III"};
-        return roman[std::clamp(act, 0, 2)];
+        static const char* roman[hd::kActs] = {"I", "II", "III", "IV"};
+        return roman[std::clamp(act, 0, hd::kActs - 1)];
     }
     const char* rarityName(hd::Rarity r) {
         switch (r) {
@@ -426,7 +427,7 @@ namespace {
             mge::SongId want = m_songExplore[0];
             if (m_game && m_screen != Screen::Title && m_screen != Screen::ClassSelect) {
                 const hd::Game& g = *m_game;
-                const auto act = std::size_t(std::clamp(hd::actOf(g.depth()), 0, 2));
+                const auto act = std::size_t(std::clamp(hd::actOf(g.depth()), 0, hd::kActs - 1));
                 want = m_songExplore[act];
                 if (g.bossIndex() >= 0) {
                     const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
@@ -678,7 +679,7 @@ namespace {
 
         void makeSounds() {
             if (!m_audio) return;
-            for (int act = 0; act < 3; ++act) {
+            for (int act = 0; act < hd::kActs; ++act) {
                 m_songExplore[std::size_t(act)] = m_audio->addSong(hd::music::explore(act));
                 m_songBoss[std::size_t(act)] = m_audio->addSong(hd::music::boss(act));
             }
@@ -1185,7 +1186,7 @@ namespace {
             case EventKind::BossDefeated: {
                 slowMotion(0.2f, 1.4f);
                 m_restFlash = 1.0f;
-                showBanner(e.value >= hd::kFinalDepth ? "THE HOLLOW WARDEN FALLS" : "BOSS FELLED",
+                showBanner(e.value >= hd::kFinalDepth ? "THE HOLLOW HEART IS STILL" : "BOSS FELLED",
                            e.value >= hd::kFinalDepth ? "" : "The way down is open");
                 const std::uint32_t unlocked = m_progress.onBossDefeated(e.value);
                 for (int c = 0; c < hd::kClassCount; ++c)
@@ -1366,7 +1367,7 @@ namespace {
 
         // HD_SCREEN: opens a menu over the run, for captures of the UI
         // HD_UNLOCK: every class and starting act, for testing (the save keeps its real unlocks)
-        int actsUnlocked() const { return m_unlockAll ? hd::kActs : m_progress.actsUnlocked; }
+        int actsUnlocked() const { return m_unlockAll ? hd::kStartingActs : m_progress.actsUnlocked; }
 
         void openScreen(int screen) {
             const auto s = Screen(std::clamp(screen, 0, int(Screen::Victory)));
@@ -1658,10 +1659,12 @@ namespace {
             const int act = hd::actOf(m_game->depth());
             mge::Lighting l;
             l.sunDirection = glm::normalize(glm::vec3(-0.35f, -1.0f, -0.45f));
-            static const glm::vec3 sun[3] = {
-                {0.32f, 0.36f, 0.5f}, {0.25f, 0.4f, 0.38f}, {0.45f, 0.25f, 0.22f}};
-            static const glm::vec3 fog[3] = {
-                {0.02f, 0.02f, 0.035f}, {0.015f, 0.03f, 0.03f}, {0.035f, 0.012f, 0.012f}};
+            static const glm::vec3 sun[hd::kActs] = {
+                {0.32f, 0.36f, 0.5f}, {0.25f, 0.4f, 0.38f}, {0.45f, 0.25f, 0.22f}, {0.5f, 0.4f, 0.18f}};
+            static const glm::vec3 fog[hd::kActs] = {{0.02f, 0.02f, 0.035f},
+                                                     {0.015f, 0.03f, 0.03f},
+                                                     {0.035f, 0.012f, 0.012f},
+                                                     {0.03f, 0.022f, 0.006f}};
             l.sunColor = sun[act];
             l.skyAmbient = glm::vec3(0.2f, 0.21f, 0.28f);
             l.groundAmbient = glm::vec3(0.1f, 0.08f, 0.07f);
@@ -2484,7 +2487,7 @@ namespace {
             m_ui.beginPanel("victory", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            wrapped("The Hollow Throne is empty. " + std::to_string(m_game->kills()) + " kills");
+            wrapped("The Hollow Heart is still. " + std::to_string(m_game->kills()) + " kills");
             if (m_ui.button("A new descent")) {
                 m_pickAct = false;
                 m_screen = Screen::ClassSelect;
@@ -2640,8 +2643,10 @@ namespace {
         mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
         mge::ui::Context m_ui;
         Screen m_screen = Screen::Title;
-        std::array<mge::SongId, 3> m_songExplore{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong};
-        std::array<mge::SongId, 3> m_songBoss{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong};
+        std::array<mge::SongId, hd::kActs> m_songExplore{mge::kInvalidSong, mge::kInvalidSong,
+                                                         mge::kInvalidSong, mge::kInvalidSong};
+        std::array<mge::SongId, hd::kActs> m_songBoss{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong,
+                                                      mge::kInvalidSong};
         mge::SongId m_song = mge::kInvalidSong; // Playing now (kInvalidSong = silence)
         mge::SampleId m_sndSwing{}, m_sndHit{}, m_sndPlayerHit{}, m_sndBlock{}, m_sndParry{}, m_sndCrit{},
             m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{}, m_sndDrink{},

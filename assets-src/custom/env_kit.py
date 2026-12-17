@@ -8,7 +8,7 @@ game places them unchanged:
 - the gate is a whole wall piece with a portcullis (the game raises and sinks the piece).
 
     blender -b --python assets-src/custom/env_kit.py -- OUT_DIR [PIECE ...]
-Writes OUT_DIR/env_<piece>_a<act>.glb for each act (all pieces when none are named).
+Writes OUT_DIR/env_<piece>_a<act>.glb for each of the four strata (all pieces when none are named).
 """
 import math
 import os
@@ -37,6 +37,10 @@ ACTS = {
     3: {  # The Hollow Keep: dark slate and iron
         "mortar": "ink", "stones": ["slate", "slate", "stone_dark", "stone_dark"],
         "trim": "stone_dark", "dark": "ink", "accent": "iron", "metal": "iron_dark", "growth": None,
+    },
+    4: {  # The Hollow Heart: black stone split by veins of Aurelia
+        "mortar": "gold", "core": "stone_dark", "stones": ["ink", "stone_dark", "ink", "slate"],
+        "trim": "stone_dark", "dark": "ink", "accent": "gold_light", "metal": "gold", "growth": "gold_light",
     },
 }
 
@@ -79,6 +83,15 @@ def floor(act, alt):
                 p.box((cx, cy, 0.02), (w, h, 0.04), rng.choice(["wood_dark", "wood_dark", "wood"]))
                 for end in (-1, 1):
                     p.box((cx, cy + end * (h / 2 - 0.08), 0.042), (0.03, 0.03, 0.01), a["metal"])
+        return [p.object()]
+    if act == 4 and alt:  # Cracked black stone with Aurelia crystals breaking through
+        flagstones(p, act, rng, lo=0.5, hi=1.0)
+        for _ in range(5):
+            x, y = rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5)
+            for k in range(3):
+                a = rng.uniform(0, 2 * math.pi)
+                tip = (x + math.cos(a) * 0.15, y + math.sin(a) * 0.15, rng.uniform(0.25, 0.55))
+                p.tube((x, y, 0.0), tip, rng.uniform(0.05, 0.08), 0.0, rng.choice(["gold_light", "gold"]), sides=5)
         return [p.object()]
     if act == 2 and alt:  # Packed earth with sunken stones and moss
         p.box((0, 0, -0.04), (4.0, 4.0, 0.12), "dirt")
@@ -134,7 +147,7 @@ def wall(act, cracked):
     rng = random.Random(100 + act * 10 + cracked)
     a = ACTS[act]
     p = hb.Part("wall")
-    p.box((0, 0, 1.95), (4.0, 0.84, 3.9), a["mortar"])  # Core (the stones bring it to 1 m)
+    p.box((0, 0, 1.95), (4.0, 0.84, 3.9), a.get("core", a["mortar"]))  # Core (the stones bring it to 1 m)
     missing = set()
     if cracked:
         missing = {(round(rng.uniform(-1.4, 1.4), 1), round(rng.uniform(0.8, 3.2), 1)) for _ in range(5)}
@@ -175,10 +188,10 @@ def gate(act):
     a = ACTS[act]
     p = hb.Part("gate")
     for x0, x1 in ((-2.0, -1.0), (1.0, 2.0)):
-        p.box(((x0 + x1) / 2, 0, 1.95), (1.0, 0.84, 3.9), a["mortar"])
+        p.box(((x0 + x1) / 2, 0, 1.95), (1.0, 0.84, 3.9), a.get("core", a["mortar"]))
         courses(p, act, rng, -0.42, -1, x0, x1, z1=3.9)
         courses(p, act, rng, 0.42, 1, x0, x1, z1=3.9)
-    p.box((0, 0, 3.45), (2.0, 0.84, 0.9), a["mortar"])
+    p.box((0, 0, 3.45), (2.0, 0.84, 0.9), a.get("core", a["mortar"]))
     courses(p, act, rng, -0.42, -1, -1.0, 1.0, 3.0, 3.9, plinth=False)
     courses(p, act, rng, 0.42, 1, -1.0, 1.0, 3.0, 3.9, plinth=False)
     p.box((0, 0, 3.95), (4.0, 1.0, 0.1), a["trim"])
@@ -304,7 +317,7 @@ PIECES = {
 for name, build in PIECES.items():
     if ONLY and name not in ONLY:
         continue
-    for act in (1, 2, 3):
+    for act in ACTS:
         hb.reset()
         objects = build(act)
         objects[0].name = f"env_{name}_a{act}"
