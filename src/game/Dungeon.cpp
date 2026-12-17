@@ -28,9 +28,9 @@ namespace hd {
 
         EnemyKind pickKind(mge::Pcg32& rng, int depth) {
             // Weights per act: minion, warrior, rogue, mage
-            static constexpr std::array<std::array<int, 4>, 3> kWeights{
-                {{60, 15, 25, 0}, {30, 25, 30, 15}, {15, 35, 25, 25}}};
-            std::array<int, 4> w = kWeights[std::size_t(std::clamp(actOf(depth), 0, 2))];
+            static constexpr std::array<std::array<int, 4>, kActs> kWeights{
+                {{60, 15, 25, 0}, {30, 25, 30, 15}, {15, 35, 25, 25}, {10, 35, 25, 30}}};
+            std::array<int, 4> w = kWeights[std::size_t(std::clamp(actOf(depth), 0, kActs - 1))];
             if (depth >= 2) w[3] = std::max(w[3], 10);
             int r = int(rng.nextBounded(std::uint32_t(w[0] + w[1] + w[2] + w[3])));
             for (int i = 0; i < 4; ++i) {

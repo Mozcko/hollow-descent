@@ -52,7 +52,7 @@ namespace hd {
         m_health = maxHealth();
         m_stamina = maxStamina();
         m_flasks = maxFlasks();
-        const int act = std::clamp(config.startAct, 0, kActs - 1);
+        const int act = std::clamp(config.startAct, 0, kStartingActs - 1);
         startFloor(firstDepthOfAct(act));
         // A late start catches up: relic picks and souls for levels
         m_souls = 450 * act;

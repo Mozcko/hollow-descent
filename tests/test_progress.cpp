@@ -12,7 +12,7 @@ TEST_CASE("Progress round-trips through the save file") {
     p.bestDepth = 6;
     p.totalKills = 90;
     p.victories = 1;
-    p.onBossDefeated(3);
+    p.onBossDefeated(2);
     const auto file = std::filesystem::temp_directory_path() / "hd_progress_test.sav";
     REQUIRE(p.save(file));
     Progress q;
@@ -32,15 +32,17 @@ TEST_CASE("Only options unlock: classes and starting acts") {
     CHECK(p.classUnlocked(PlayerClass::Knight));
     CHECK_FALSE(p.classUnlocked(PlayerClass::Barbarian));
     CHECK(p.onBossDefeated(1) == 0u); // Not an act's Warden
-    CHECK(p.onBossDefeated(3) == (1u << unsigned(PlayerClass::Barbarian)));
+    CHECK(p.onBossDefeated(2) == (1u << unsigned(PlayerClass::Barbarian)));
     CHECK(p.actsUnlocked == 2);
     p.onDepthReached(5);
     CHECK(p.classUnlocked(PlayerClass::Rogue));
-    p.onBossDefeated(6);
+    p.onBossDefeated(4);
     CHECK(p.classUnlocked(PlayerClass::Mage));
     CHECK(p.actsUnlocked == 3);
-    p.onBossDefeated(9);
-    CHECK(p.actsUnlocked == 3);
+    p.onBossDefeated(6); // The Hollow Heart never becomes a start
+    CHECK(p.actsUnlocked == kStartingActs);
+    p.onBossDefeated(7);
+    CHECK(p.actsUnlocked == kStartingActs);
 }
 
 TEST_CASE("Run seeds change with every run") {

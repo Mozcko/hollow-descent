@@ -10,18 +10,18 @@ namespace hd {
     const char* Progress::unlockHint(PlayerClass c) {
         switch (c) {
         case PlayerClass::Knight: return "";
-        case PlayerClass::Barbarian: return "Defeat the Warden of Act I";
+        case PlayerClass::Barbarian: return "Defeat the Warden of the Barracks of the Pact";
         case PlayerClass::Rogue: return "Reach depth 5";
-        case PlayerClass::Mage: return "Defeat the Warden of Act II";
+        case PlayerClass::Mage: return "Defeat the Warden of the Containment Galleries";
         default: return "";
         }
     }
 
     std::uint32_t Progress::onBossDefeated(int depth) {
         const std::uint32_t before = classes;
-        if (depth % kFloorsPerAct == 0) {
+        if (isLastFloorOfAct(depth)) {
             const int act = actOf(depth);
-            actsUnlocked = std::min(kActs, std::max(actsUnlocked, act + 2));
+            actsUnlocked = std::min(kStartingActs, std::max(actsUnlocked, act + 2));
             if (act == 0) classes |= 1u << unsigned(PlayerClass::Barbarian);
             if (act == 1) classes |= 1u << unsigned(PlayerClass::Mage);
         }
@@ -52,7 +52,7 @@ namespace hd {
         p.bestDepth = value.integer("bestDepth");
         p.totalKills = value.integer("totalKills");
         p.classes = std::uint32_t(value.integer("classes")) | 1u;
-        p.actsUnlocked = std::clamp(value.integer("actsUnlocked"), 1, kActs);
+        p.actsUnlocked = std::clamp(value.integer("actsUnlocked"), 1, kStartingActs);
         out = p;
         return true;
     }

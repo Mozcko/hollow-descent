@@ -49,7 +49,7 @@ TEST_CASE("Runs start on the first floor at the bonfire with the class's weapon"
 
 TEST_CASE("A later starting act begins deeper, with relic picks and souls") {
     Game g(5, {PlayerClass::Knight, 1});
-    CHECK(g.depth() == 4);
+    CHECK(g.depth() == firstDepthOfAct(1));
     CHECK(g.relicChoiceCount() == 2);
     CHECK(g.souls() > 0);
     g.chooseRelic(0);

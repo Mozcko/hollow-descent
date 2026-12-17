@@ -367,9 +367,10 @@ namespace hd {
         }};
         float boltSpeed = 10.0f;
         float boltRadius = 0.35f;
-        float healthPerDepth = 0.2f; // +20 % enemy health per floor below the first
-        float damagePerDepth = 0.1f;
-        float soulsPerDepth = 0.25f;
+        // Per floor below the first (seven floors: the last one is as hard as the ninth of the old nine)
+        float healthPerDepth = 0.27f; // +27 % enemy health
+        float damagePerDepth = 0.133f;
+        float soulsPerDepth = 0.33f;
         // Traps and hazards
         float spikePeriod = 3.0f, spikeWarn = 1.6f, spikeUp = 2.1f, spikeDamage = 18.0f,
               spikeEnemyDamage = 30.0f;
@@ -396,9 +397,10 @@ namespace hd {
     // The boss at the end of each floor
     inline EnemyKind bossOfDepth(int depth) {
         static constexpr EnemyKind kBosses[kFinalDepth] = {
-            EnemyKind::Brute,   EnemyKind::Hexer,   EnemyKind::Warden,  // Act I
-            EnemyKind::Stalker, EnemyKind::Brute,   EnemyKind::Warden,  // Act II
-            EnemyKind::Hexer,   EnemyKind::Stalker, EnemyKind::Warden}; // Act III
+            EnemyKind::Brute,   EnemyKind::Warden, // The Barracks of the Pact
+            EnemyKind::Hexer,   EnemyKind::Warden, // The Containment Galleries
+            EnemyKind::Stalker, EnemyKind::Warden, // The Aurelia Forges
+            EnemyKind::Warden};                    // The Hollow Heart
         return kBosses[(depth - 1) % kFinalDepth];
     }
 

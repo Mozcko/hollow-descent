@@ -1,7 +1,7 @@
 # Hollow Descent – state and roadmap
 
 ## Where it is
-- **Run structure:** 9 floors in 3 acts. Every floor: bonfire room (rest once, level up with souls), ordinary rooms,
+- **Run structure:** 7 floors in 4 strata (acts) of 2, 2, 2 and 1 floors: the Barracks of the Pact, the Containment Galleries, the Aurelia Forges and the Hollow Heart. Every floor: bonfire room (rest once, level up with souls), ordinary rooms,
   a treasure room (golden chest), sometimes a shrine (cursed relics) and a forge (weapon reinforcement), and a boss
   room whose gates seal during the fight; the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
 - **Combat:** buffered 3-hit light combos, heavies, hitstop, knockback, shield block / parry → riposte, backstabs,
@@ -20,6 +20,9 @@
 - A FromSoft-like character creator later, built on body + modular outfit layers (Actor layers already exist).
 - A class is only the start of a run (attributes, kit, one small lasting trait); gear and attributes (Vigor,
   Endurance, Strength, Dexterity, Intelligence) can take it into any build. The race is fixed for the run.
+- Story (2026-12-17): the owner's lore (Vaelmar, the Pact of the Crimson Banner, Aurelia, the Hollow Heart) is the
+  base; see `docs/LORE.md`. Enemies and bosses are **native creatures of the abyss**, never like the playable
+  characters. Four strata (2/2/2/1 floors) replace the three acts of three floors.
 - Toward the complete version: rules for free builds → juice → our own modular characters (segmented bodies that
   hide under armour) → weapons and relics → enemies → dungeon → shaders and lighting on the homogeneous art → UI.
 

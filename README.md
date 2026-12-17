@@ -3,7 +3,7 @@
 A third-person **soulslike roguelike** dungeon crawler built on [miniGameEngine](https://github.com/Mozcko/miniGameEngine)
 (C++17, SDL3 GPU), with [KayKit](https://kaylousberg.itch.io/) models by Kay Lousberg (CC0).
 
-Descend nine procedurally generated floors in three acts. Like The Binding of Isaac, every floor ends in a boss
+Descend seven procedurally generated floors in four strata, from the Barracks of the Pact down to the Hollow Heart. Like The Binding of Isaac, every floor ends in a boss
 room: its gates close behind you, and when the boss falls a trapdoor opens in the middle of the room (marked on the
 minimap and by a column of blue light). Combat is stamina-driven: light combos, heavies, shield blocks and parries
 with ripostes, backstabs, a dodge roll with invulnerability frames, a few healing flasks. Death is permanent.

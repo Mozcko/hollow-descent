@@ -81,3 +81,21 @@ TEST_CASE("The collision floor holds the player at y = 0") {
     REQUIRE(hit);
     CHECK(hit->distance == doctest::Approx(2.0f).epsilon(0.01));
 }
+
+TEST_CASE("Four strata of 2, 2, 2 and 1 floors; each ends with its Warden") {
+    CHECK(firstDepthOfAct(0) == 1);
+    CHECK(firstDepthOfAct(1) == 3);
+    CHECK(firstDepthOfAct(2) == 5);
+    CHECK(firstDepthOfAct(3) == kFinalDepth);
+    const int acts[kFinalDepth] = {0, 0, 1, 1, 2, 2, 3};
+    for (int depth = 1; depth <= kFinalDepth; ++depth) {
+        CAPTURE(depth);
+        CHECK(actOf(depth) == acts[depth - 1]);
+        const bool last = depth == 2 || depth == 4 || depth == 6 || depth == 7;
+        CHECK(isLastFloorOfAct(depth) == last);
+        if (last)
+            CHECK(bossOfDepth(depth) == EnemyKind::Warden);
+        else
+            CHECK(bossOfDepth(depth) != EnemyKind::Warden);
+    }
+}
