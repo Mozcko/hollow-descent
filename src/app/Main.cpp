@@ -16,6 +16,7 @@
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
+#include "app/Music.h"
 #include "game/Game.h"
 #include "game/Progress.h"
 
@@ -25,6 +26,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -418,8 +420,34 @@ namespace {
             }
         }
 
+        // The act's exploring theme, the boss theme while a boss fights, silence after a boss or death
+        void updateMusic() {
+            if (!m_audio) return;
+            mge::SongId want = m_songExplore[0];
+            if (m_game && m_screen != Screen::Title && m_screen != Screen::ClassSelect) {
+                const hd::Game& g = *m_game;
+                const auto act = std::size_t(std::clamp(hd::actOf(g.depth()), 0, 2));
+                want = m_songExplore[act];
+                if (g.bossIndex() >= 0) {
+                    const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
+                    if (!boss.alive())
+                        want = mge::kInvalidSong;
+                    else if (g.bossFight())
+                        want = m_songBoss[act];
+                }
+                if (g.dead() || g.outcome() == hd::RunOutcome::Victory) want = mge::kInvalidSong;
+            }
+            if (want == m_song) return;
+            m_song = want;
+            if (want == mge::kInvalidSong)
+                m_audio->stopMusic(2.5f);
+            else
+                m_audio->playSong(want, 2.0f);
+        }
+
         void onUpdate(float dt) override {
             m_clock += dt;
+            updateMusic();
             if (m_platform->wasActionPressed("Pause")) {
                 if (m_screen == Screen::Game)
                     m_screen = Screen::Pause;
@@ -650,6 +678,11 @@ namespace {
 
         void makeSounds() {
             if (!m_audio) return;
+            for (int act = 0; act < 3; ++act) {
+                m_songExplore[std::size_t(act)] = m_audio->addSong(hd::music::explore(act));
+                m_songBoss[std::size_t(act)] = m_audio->addSong(hd::music::boss(act));
+            }
+            m_audio->setBusVolume(mge::AudioBus::Music, 0.55f);
             m_sndSwing = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
             m_sndHit = m_audio->addSfx(mge::sfx::hurt(3));
             m_sndPlayerHit = m_audio->addSfx(mge::sfx::explosion(5));
@@ -2603,6 +2636,9 @@ namespace {
         mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
         mge::ui::Context m_ui;
         Screen m_screen = Screen::Title;
+        std::array<mge::SongId, 3> m_songExplore{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong};
+        std::array<mge::SongId, 3> m_songBoss{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong};
+        mge::SongId m_song = mge::kInvalidSong; // Playing now (kInvalidSong = silence)
         mge::SampleId m_sndSwing{}, m_sndHit{}, m_sndPlayerHit{}, m_sndBlock{}, m_sndParry{}, m_sndCrit{},
             m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{}, m_sndDrink{},
             m_sndBoom{}, m_sndGate{}, m_sndTell{};
