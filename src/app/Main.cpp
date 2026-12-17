@@ -18,6 +18,7 @@
 #include "app/Kit.h"
 #include "app/Music.h"
 #include "game/Game.h"
+#include "game/Lore.h"
 #include "game/Progress.h"
 
 #include <mge/mge.h>
@@ -34,6 +35,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <sstream>
 #include <vector>
 
 namespace {
@@ -57,7 +59,8 @@ namespace {
         Forge,
         Inventory,
         Dead,
-        Victory
+        Victory,
+        Prologue // The story's opening, block by block (before the first run, or from the title)
     };
 
     // A health bar's "ghost": the recent damage, held for a moment and then drained toward the real value
@@ -116,9 +119,7 @@ namespace {
     };
 
     std::string actName(int depth) {
-        static const char* names[hd::kActs] = {"The Barracks of the Pact", "The Containment Galleries",
-                                               "The Aurelia Forges", "The Hollow Heart"};
-        return names[std::clamp(hd::actOf(depth), 0, hd::kActs - 1)];
+        return std::string(hd::lore::stratumName(hd::actOf(depth)));
     }
     const char* romanAct(int act) {
         static const char* roman[hd::kActs] = {"I", "II", "III", "IV"};
@@ -425,7 +426,8 @@ namespace {
         void updateMusic() {
             if (!m_audio) return;
             mge::SongId want = m_songExplore[0];
-            if (m_game && m_screen != Screen::Title && m_screen != Screen::ClassSelect) {
+            if (m_game && m_screen != Screen::Title && m_screen != Screen::ClassSelect &&
+                m_screen != Screen::Prologue) {
                 const hd::Game& g = *m_game;
                 const auto act = std::size_t(std::clamp(hd::actOf(g.depth()), 0, hd::kActs - 1));
                 want = m_songExplore[act];
@@ -459,6 +461,8 @@ namespace {
                     m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
                 else if (m_screen == Screen::ClassSelect)
                     m_screen = Screen::Title;
+                else if (m_screen == Screen::Prologue)
+                    endPrologue();
                 else if (m_screen == Screen::Inventory)
                     m_screen = m_inventoryFrom;
                 m_platform->setCursorLocked(m_screen == Screen::Game && !m_headless);
@@ -985,7 +989,8 @@ namespace {
             m_camera.clearLockOn();
             m_camera.snap(m_game->playerPosition());
             m_fade = 1.0f;
-            showBanner("Depth " + std::to_string(d.depth()), actName(d.depth()));
+            showBanner("Depth " + std::to_string(d.depth()), actName(d.depth()),
+                       std::string(hd::lore::epitaph(d.depth())));
             m_progress.onDepthReached(d.depth());
             saveProgress();
             refreshPlayerGear();
@@ -1059,10 +1064,23 @@ namespace {
             m_message = text;
             m_messageTimer = seconds;
         }
-        void showBanner(const std::string& title, const std::string& subtitle) {
+        void showBanner(const std::string& title, const std::string& subtitle,
+                        const std::string& epitaph = "") {
             m_bannerTitle = title;
             m_bannerSubtitle = subtitle;
-            m_bannerTimer = 3.0f;
+            m_bannerEpitaph = epitaph;
+            m_bannerTimer = epitaph.empty() ? 3.0f : 5.0f;
+        }
+
+        void startPrologue(Screen then) {
+            m_prologueBlock = 0;
+            m_prologueStart = m_clock;
+            m_prologueThen = then;
+            m_screen = Screen::Prologue;
+        }
+        void endPrologue() {
+            m_screen = m_prologueThen;
+            if (m_screen == Screen::ClassSelect) m_pickAct = false;
         }
 
         // Slows the world for `seconds` of real time (the strongest request wins while one is running)
@@ -1370,7 +1388,7 @@ namespace {
         int actsUnlocked() const { return m_unlockAll ? hd::kStartingActs : m_progress.actsUnlocked; }
 
         void openScreen(int screen) {
-            const auto s = Screen(std::clamp(screen, 0, int(Screen::Victory)));
+            const auto s = Screen(std::clamp(screen, 0, int(Screen::Prologue)));
             if (s == Screen::Relic) {
                 if (m_game->chests().empty()) return;
                 m_game->setPlayer(m_game->chests()[0].position + glm::vec3(1.2f, 0.0f, 0.0f), 0.0f);
@@ -1900,8 +1918,8 @@ namespace {
             const glm::vec2 screen{float(width), float(height)};
             const bool menu = m_screen != Screen::Game;
             m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
-            const bool inRun =
-                m_game && !titleOnly && m_screen != Screen::ClassSelect && m_screen != Screen::Inventory;
+            const bool inRun = m_game && !titleOnly && m_screen != Screen::ClassSelect &&
+                               m_screen != Screen::Inventory && m_screen != Screen::Prologue;
             if (inRun) hud(viewProj, screen);
             switch (m_screen) {
             case Screen::Title: titleMenu(); break;
@@ -1914,6 +1932,7 @@ namespace {
             case Screen::Inventory: inventoryMenu(); break;
             case Screen::Dead: deathMenu(); break;
             case Screen::Victory: victoryMenu(); break;
+            case Screen::Prologue: prologueMenu(); break;
             case Screen::Game: break;
             }
             m_ui.end();
@@ -1923,16 +1942,37 @@ namespace {
             if (m_fade > 0.0f) m_ui2d->rect({0, 0}, screen, {0, 0, 0, std::min(1.0f, m_fade)});
             if (m_game && m_bannerTimer > 0.0f && m_screen == Screen::Game) {
                 const float a = std::min(1.0f, m_bannerTimer);
+                const float band = m_bannerEpitaph.empty() ? 80.0f : 130.0f;
+                m_ui2d->rect({0, screen.y * 0.22f - 16.0f}, {screen.x, band}, {0, 0, 0, 0.55f * a});
                 centeredText(screen, m_bannerTitle, screen.y * 0.22f, 4.0f, {0.9f, 0.8f, 0.6f, a});
                 if (!m_bannerSubtitle.empty())
                     centeredText(screen, m_bannerSubtitle, screen.y * 0.22f + 44.0f, 2.0f,
                                  {0.8f, 0.75f, 0.7f, a});
+                // The floor's epitaph fades in after the name
+                const float e = std::clamp((5.0f - m_bannerTimer) / 0.8f, 0.0f, 1.0f) * a;
+                float y = screen.y * 0.22f + 76.0f;
+                for (const std::string& line : wrapLines(m_bannerEpitaph, screen.x * 0.8f, 2.0f)) {
+                    centeredText(screen, line, y, 2.0f, {0.65f, 0.62f, 0.6f, e});
+                    y += 22.0f;
+                }
+            }
+            if (m_screen == Screen::Prologue) {
+                m_ui2d->rect({0, 0}, screen, {0.01f, 0.01f, 0.015f, 1.0f});
+                const float a = std::clamp((m_clock - m_prologueStart) / 1.2f, 0.0f, 1.0f);
+                const std::vector<std::string> lines =
+                    wrapLines(std::string(hd::lore::kPrologue[std::size_t(m_prologueBlock)]),
+                              std::min(screen.x * 0.8f, 1100.0f), 2.5f);
+                float y = screen.y * 0.42f - float(lines.size()) * 15.0f;
+                for (const std::string& line : lines) {
+                    centeredText(screen, line, y, 2.5f, {0.85f, 0.8f, 0.7f, a});
+                    y += 30.0f;
+                }
             }
             if (m_game && m_game->dead())
                 bigText(screen, "YOU DIED", {0.75f, 0.1f, 0.08f}, m_deathTimer / 1.5f);
             if (m_game && m_game->outcome() == hd::RunOutcome::Victory)
                 bigText(screen, "LIGHT RETURNS", {0.95f, 0.8f, 0.4f}, m_victoryTimer / 1.5f);
-            if (titleOnly || m_screen == Screen::Title || m_screen == Screen::ClassSelect)
+            if (titleOnly || m_screen == Screen::Title || (m_screen == Screen::ClassSelect && m_pickAct))
                 centeredText(screen, "HOLLOW DESCENT", screen.y * 0.12f, 7.0f, {0.85f, 0.75f, 0.55f, 1.0f});
             mge::drawUi(*m_ui2d, m_ui.drawList());
             m_ui2d->flush(cmd, target);
@@ -1941,6 +1981,23 @@ namespace {
         void centeredText(const glm::vec2& screen, const std::string& text, float y, float scale,
                           const glm::vec4& color) {
             m_ui2d->text({screen.x * 0.5f - float(text.size()) * 4.0f * scale, y}, text, color, scale);
+        }
+
+        // Splits text into lines that fit `width` pixels with the built-in font at `scale` (8 px glyphs)
+        static std::vector<std::string> wrapLines(const std::string& text, float width, float scale) {
+            const std::size_t perLine = std::max<std::size_t>(8, std::size_t(width / (8.0f * scale)));
+            std::vector<std::string> lines;
+            std::string line, word;
+            std::istringstream words(text);
+            while (words >> word) {
+                if (!line.empty() && line.size() + 1 + word.size() > perLine) {
+                    lines.push_back(line);
+                    line.clear();
+                }
+                line += (line.empty() ? "" : " ") + word;
+            }
+            if (!line.empty()) lines.push_back(line);
+            return lines;
         }
 
         void bigText(const glm::vec2& screen, const std::string& text, const glm::vec3& color, float alpha) {
@@ -2137,12 +2194,30 @@ namespace {
             if (m_ui.button("Descend")) {
                 m_pickAct = false;
                 m_screen = Screen::ClassSelect;
+                if (m_progress.runs == 0) startPrologue(Screen::ClassSelect); // The story opens the first run
             }
+            if (m_ui.button("Prologue")) startPrologue(Screen::Title);
             if (m_ui.button("Settings")) {
                 m_settingsFromTitle = true;
                 m_screen = Screen::Settings;
             }
             if (m_ui.button("Quit")) requestStop();
+            m_ui.endPanel();
+        }
+
+        // The prologue's buttons (its text is drawn by drawUi): next block, or skip it all
+        void prologueMenu() {
+            m_ui.beginPanel("prologue", mge::ui::Anchor::Bottom, {420, 0}, mge::ui::Axis::Row, {0, -60});
+            const bool last = m_prologueBlock + 1 >= int(hd::lore::kPrologue.size());
+            if (m_ui.button(last ? "Descend" : "Continue")) {
+                if (last) {
+                    endPrologue();
+                } else {
+                    ++m_prologueBlock;
+                    m_prologueStart = m_clock;
+                }
+            }
+            if (!last && m_ui.button("Skip")) endPrologue();
             m_ui.endPanel();
         }
 
@@ -2159,6 +2234,9 @@ namespace {
                 if (m_ui.button(m_look.female ? "Body: female" : "Body: male"))
                     m_look.female = !m_look.female;
                 m_ui.endLayout();
+                const hd::lore::People& people = hd::lore::people(m_look.race);
+                m_ui.label(std::string(people.title), center);
+                note(std::string(people.motive), true);
                 note(std::string(hd::raceDef(m_look.race).description), true);
                 for (int c = 0; c < hd::kClassCount; ++c) {
                     const auto pc = hd::PlayerClass(c);
@@ -2651,7 +2729,10 @@ namespace {
         mge::SampleId m_sndSwing{}, m_sndHit{}, m_sndPlayerHit{}, m_sndBlock{}, m_sndParry{}, m_sndCrit{},
             m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{}, m_sndDrink{},
             m_sndBoom{}, m_sndGate{}, m_sndTell{};
-        std::string m_message, m_bannerTitle, m_bannerSubtitle;
+        std::string m_message, m_bannerTitle, m_bannerSubtitle, m_bannerEpitaph;
+        int m_prologueBlock = 0;
+        float m_prologueStart = 0.0f;
+        Screen m_prologueThen = Screen::Title;
         float m_messageTimer = 0.0f, m_bannerTimer = 0.0f;
         glm::vec3 m_lastPlayer{0.0f};
         float m_runTime = 0.0f;
