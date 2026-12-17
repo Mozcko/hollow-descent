@@ -2095,15 +2095,16 @@ namespace {
             ghostBar(g.health() / g.maxHealth(), m_playerGhost.ghost,
                      "HP " + std::to_string(int(std::ceil(g.health()))), {0.75f, 0.15f, 0.12f, 1.0f});
             m_ui.progressBar(g.stamina() / g.maxStamina(), "STAMINA", {0.25f, 0.7f, 0.3f, 1.0f});
-            m_ui.label(std::string(g.classDef().name) + "   Depth " + std::to_string(g.depth()) +
-                       "   Flasks " + std::to_string(g.flasks()) + "/" + std::to_string(g.maxFlasks()));
+            // Short lines that wrap: the panel is narrow and class names, depths and flasks vary in length
+            mge::ui::TextOptions wrap;
+            wrap.wrap = true;
+            m_ui.label(std::string(g.classDef().name) + "   Depth " + std::to_string(g.depth()), wrap);
+            m_ui.label("Flasks " + std::to_string(g.flasks()) + "/" + std::to_string(g.maxFlasks()), wrap);
             auto level = [](int l) { return l > 0 ? " +" + std::to_string(l) : std::string(); };
             std::string weapons = std::string(g.weaponDef().name) + level(g.weaponLevel());
             if (g.otherWeapon() != hd::WeaponId::Count)
                 weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name) +
                            level(g.otherWeaponLevel());
-            mge::ui::TextOptions wrap;
-            wrap.wrap = true;
             m_ui.label(weapons, wrap);
             for (const hd::Relic r : g.relics()) {
                 const hd::RelicInfo info = hd::relicInfo(r);
@@ -2185,6 +2186,7 @@ namespace {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.beginPanel("title", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 60});
+            center.wrap = true;
             m_ui.label("A soulslike roguelike", center);
             if (m_progress.runs > 0)
                 m_ui.label("Runs " + std::to_string(m_progress.runs) + "   Deepest " +
