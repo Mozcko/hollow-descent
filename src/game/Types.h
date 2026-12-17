@@ -34,7 +34,7 @@ namespace hd {
         Rogue,   // Crystal Stalker: fast, Aurelia blades on its forearms
         Mage,    // Echo: a shape of memory that throws bolts
         // Bosses
-        Brute,   // The Shellback, a huge Carapace: heavy swings and a ground slam
+        Brute,   // The Shellback, an old Carapace: heavy swings and a ground slam
         Hexer,   // The Echo Matron: bolt volleys and summoned crawlers
         Stalker, // The Gilded Stalker: dashes across the room
         Warden,  // The act's last boss: combos, slams, and a second phase
