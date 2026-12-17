@@ -48,6 +48,8 @@ namespace hd {
         void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                     const glm::vec3& scale);
         mge::Entity root() const { return m_root; }
+        // Mixes everything this actor shows (body, layers, held models) toward flash.rgb by flash.a (0 = off)
+        void setFlash(mge::Registry& registry, const glm::vec4& flash);
 
     private:
         struct Layer {

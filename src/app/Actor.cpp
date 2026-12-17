@@ -65,6 +65,19 @@ namespace hd {
         m_layers.push_back(std::move(layer));
     }
 
+    void Actor::setFlash(mge::Registry& registry, const glm::vec4& flash) {
+        auto skinned = [&](const Layer& layer) {
+            for (const mge::Entity e : layer.skinned)
+                if (registry.valid(e) && registry.has<mge::SkinnedModelComponent>(e))
+                    registry.get<mge::SkinnedModelComponent>(e).material.flash = flash;
+        };
+        skinned(m_body);
+        for (const Layer& layer : m_layers) skinned(layer);
+        for (const mge::Entity e : m_attached)
+            if (registry.valid(e) && registry.has<mge::ModelMeshComponent>(e))
+                registry.get<mge::ModelMeshComponent>(e).material.flash = flash;
+    }
+
     Attachment Actor::attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
                              const mge::Transform& offset) {
         Attachment out;
