@@ -18,7 +18,6 @@ namespace hd {
         void clear();
 
         const mge::GpuModel& hero(PlayerClass c) const { return m_heroes[std::size_t(c)]; }
-        const mge::GpuModel& skeleton(EnemyKind kind) const;
         const mge::GpuModel& gear(WeaponId w) const { return m_gear[std::size_t(w)]; }
         const mge::GpuModel& shield() const { return m_shield; }
         const mge::GpuModel& spellbook() const { return m_spellbook; }
@@ -31,10 +30,6 @@ namespace hd {
             const std::size_t v = std::size_t(variant) % m_banners.size();
             return own(std::string("prop_banner_") + char('a' + v), m_banners[v]);
         }
-        const mge::GpuModel& chest(ChestKind kind) const {
-            return kind == ChestKind::Golden ? m_chestGold : m_chest;
-        }
-        const mge::GpuModel& coins() const { return m_coins; }
         const mge::GpuModel& bonfire() const { return own("prop_bonfire", m_bonfireSword); }
         const mge::GpuModel& breakable(BreakableKind kind) const {
             return kind == BreakableKind::Barrel ? m_barrel : m_crates;
@@ -49,14 +44,12 @@ namespace hd {
         const mge::GpuModel& placeholder(const std::string& name) const;
         bool hasPlaceholder(const std::string& name) const { return m_placeholders.count(name) != 0; }
 
-        const mge::GpuModel& item(ItemKind kind) const { return m_items[std::size_t(kind)]; }
-        const mge::GpuModel& souls() const { return m_souls; }
-
-        const mge::GpuModel& blade() const { return m_blade; }
-        const mge::GpuModel& axe() const { return m_axe; }
-        const mge::GpuModel& staff() const { return m_staff; }
-        const mge::GpuModel& smallShield() const { return m_smallShield; }
-        const mge::GpuModel& largeShield() const { return m_largeShield; }
+        // Floor items and souls: our own models when present, else KayKit
+        const mge::GpuModel& item(ItemKind kind) const {
+            static const char* names[] = {"prop_item_map", "prop_item_compass", "prop_item_lantern"};
+            return own(names[std::size_t(kind)], m_items[std::size_t(kind)]);
+        }
+        const mge::GpuModel& souls() const { return own("prop_souls", m_souls); }
 
     private:
         bool loadModel(mge::GpuDevice& device, const std::string& path, mge::GpuModel& out);
@@ -72,17 +65,15 @@ namespace hd {
         std::array<mge::GpuModel, kClassCount> m_heroes;
         std::array<mge::GpuModel, kWeaponCount> m_gear;
         mge::GpuModel m_shield, m_spellbook;
-        std::array<mge::GpuModel, 4> m_skeletons;             // Minion, Warrior, Rogue, Mage
         std::array<std::array<mge::GpuModel, 2>, 3> m_floors; // [act][Floor, FloorAlt]
-        mge::GpuModel m_wall, m_wallCracked, m_pillar, m_column, m_candles;
+        mge::GpuModel m_wall, m_wallCracked, m_pillar, m_column;
         mge::GpuModel m_barrel, m_crates, m_spikes, m_gate, m_grateOpen, m_grateClosed;
         mge::GpuModel m_torch;
         std::array<mge::GpuModel, 3> m_items; // Map, Compass, Lantern
         mge::GpuModel m_souls, m_anvil, m_grindstone, m_goldBars, m_ironBars, m_logs, m_stone, m_textiles,
             m_parts;
         std::array<mge::GpuModel, 3> m_banners;
-        mge::GpuModel m_chest, m_chestGold, m_coins, m_bonfireSword;
-        mge::GpuModel m_blade, m_axe, m_staff, m_smallShield, m_largeShield;
+        mge::GpuModel m_bonfireSword;
     };
 
 } // namespace hd
