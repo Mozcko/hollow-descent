@@ -86,12 +86,18 @@ namespace {
         }
     };
     const glm::vec4 kGhostColour{0.95f, 0.85f, 0.6f, 1.0f};
+    // Hit flash: enemies go white, the hero red, for about 0.15 s
+    constexpr float kFlashFade = 7.0f;      // Per second
+    constexpr float kFlashStrength = 0.85f; // At the moment of the blow
+    const glm::vec3 kPlayerFlash{1.0f, 0.3f, 0.25f};
 
     struct EnemyView {
         hd::Actor actor;
         float runTime = 0.0f;
         float idleOffset = 0.0f;
         int glintedAttack = -1;
+        float flash = 0.0f;       // Hit flash, 1 → 0
+        float lastHealth = -1.0f; // To notice the blows (the rules keep no hit timer)
         bool zombie = false;
         bool aura = false;
         mge::ParticleEmitter auraEmitter;
@@ -690,6 +696,8 @@ namespace {
         void newRun(hd::PlayerClass playerClass, int startAct) {
             m_playerGhost = {};
             m_slowTimer = 0.0f;
+            m_playerFlash = 0.0f;
+            m_playerLastHealth = 1e9f;
             m_class = playerClass;
             std::uint32_t seed = m_progress.nextRunSeed();
             if (const char* forced = std::getenv("HD_SEED"))
@@ -1566,6 +1574,10 @@ namespace {
             case PlayerAction::Flask: normalized(c.drink, t, pr.flaskTime); break;
             case PlayerAction::Dead: p.play(c.death, m_deathTimer, false, 0.1f); break;
             }
+            if (m_game->health() < m_playerLastHealth) m_playerFlash = 1.0f;
+            m_playerLastHealth = m_game->health();
+            m_playerFlash = std::max(0.0f, m_playerFlash - dt * kFlashFade);
+            p.setFlash(m_registry, glm::vec4(kPlayerFlash, kFlashStrength * m_playerFlash));
             p.update(m_registry, dt, position, m_game->playerYaw(), raceBuild(m_game->race()));
 
             while (m_enemyViews.size() < m_game->enemies().size()) addEnemyView(); // Summoned minions
@@ -1574,6 +1586,10 @@ namespace {
                 const hd::EnemyStats& stats = rules.stats(e.kind);
                 EnemyView& v = m_enemyViews[i];
                 hd::Actor& a = v.actor;
+                if (e.health < v.lastHealth) v.flash = 1.0f;
+                v.lastHealth = e.health;
+                v.flash = std::max(0.0f, v.flash - dt * kFlashFade);
+                a.setFlash(m_registry, glm::vec4(1.0f, 1.0f, 1.0f, kFlashStrength * v.flash));
                 const int attack = attackClip(a, e, v.zombie);
                 const float d = a.duration(attack);
                 const bool dash = e.ability == Ability::Dash;
@@ -3116,6 +3132,7 @@ namespace {
         float m_deathTimer = 0.0f;
         float m_victoryTimer = 0.0f;
         float m_shake = 0.0f;
+        float m_playerFlash = 0.0f, m_playerLastHealth = 0.0f;
         float m_slowTimer = 0.0f; // Real seconds of slow motion left (parry, boss felled, death)
         float m_slowScale = 1.0f;
         GhostBar m_playerGhost, m_bossGhost;
