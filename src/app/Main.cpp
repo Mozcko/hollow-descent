@@ -214,53 +214,19 @@ namespace {
         bool shield = false;     // The left model is a shield
         bool zombie = false;     // Shambles (zombie clips)
     };
-    EnemyLook lookFor(EnemyKind kind, std::size_t variant) {
-        const bool alt = variant % 2 == 1;
-        const std::vector<std::string> peasantM{"outfit_male_peasant_body", "outfit_male_peasant_legs",
-                                                "outfit_male_peasant_arms", "outfit_male_peasant_feet"};
-        const std::vector<std::string> peasantF{"outfit_female_peasant_body", "outfit_female_peasant_legs",
-                                                "outfit_female_peasant_arms", "outfit_female_peasant_feet"};
+    EnemyLook lookFor(EnemyKind kind, std::size_t /*variant*/) {
+        // The brood (assets/game/characters/crt_*.glb, made by assets-src/custom/creatures.py): natural
+        // weapons only; the bosses are their bigger kin (scaled by the rules) until they get their own shapes
         switch (kind) {
-        case EnemyKind::Minion:
-            if (alt) return {"body_human_male", peasantM, "", "", false, true}; // A hollow: shambles, claws
-            return {"beast_puglin", {}, "wpn_sword_bronze", "", false, false};
+        case EnemyKind::Minion: return {"crt_crawler", {}, "", "", false, true}; // Shambles and claws
         case EnemyKind::Warrior:
-            return {alt ? "body_orc_female" : "body_orc_male",
-                    {alt ? "outfit_female_peasant_legs" : "outfit_male_peasant_legs"},
-                    "wpn_axe_bronze",
-                    "wpn_shield_wooden",
-                    true,
-                    false};
-        case EnemyKind::Rogue:
-            if (alt)
-                return {"body_elf_male", outfitParts(hd::PlayerClass::Rogue, false),
-                        "kaykit:dagger", "kaykit:dagger",
-                        false,           false};
-            return {"beast_imp", {}, "", "", false, false};
-        case EnemyKind::Mage:
-            return {alt ? "body_elf_male" : "body_elf_female",
-                    alt ? peasantM : peasantF,
-                    "kaykit:staff",
-                    "",
-                    false,
-                    false};
         case EnemyKind::Brute:
-            return {"body_orc_male",
-                    {"outfit_male_peasant_legs", "outfit_male_peasant_feet"},
-                    "kaykit:greataxe",
-                    "",
-                    false,
-                    false};
-        case EnemyKind::Hexer: return {"body_elf_male", peasantM, "kaykit:staff", "", false, false};
-        case EnemyKind::Stalker: return {"beast_imp", {}, "", "", false, false};
-        case EnemyKind::Warden:
-            return {"body_orc_male",
-                    outfitParts(hd::PlayerClass::Knight, false),
-                    "wpn_sword_bronze",
-                    "wpn_shield_wooden",
-                    true,
-                    false};
-        default: return {"body_human_male", peasantM, "", "", false, false};
+        case EnemyKind::Warden: return {"crt_carapace", {}, "", "", false, false};
+        case EnemyKind::Rogue:
+        case EnemyKind::Stalker: return {"crt_stalker", {}, "", "", false, false};
+        case EnemyKind::Mage:
+        case EnemyKind::Hexer: return {"crt_echo", {}, "", "", false, false};
+        default: return {"crt_crawler", {}, "", "", false, true};
         }
     }
 
@@ -1410,7 +1376,7 @@ namespace {
             m_platform->setCursorLocked(false);
         }
 
-        // HD_DEMO: fight the nearest skeleton, open chests, head for the boss and the trapdoor
+        // HD_DEMO: fight the nearest creature, open chests, head for the boss and the trapdoor
         hd::Input demoInput() {
             hd::Input input;
             ++m_demoTick;
