@@ -168,6 +168,63 @@ def bonfire():
     return [p.object()]
 
 
+# --- Floor items and souls (float and turn; centred on the origin, sized like the KayKit models they replace) -----
+def item_map():
+    p = hb.Part("prop_item_map")
+    p.tube((0, -0.55, 0), (0, 0.55, 0), 0.1, 0.1, "parchment", sides=8)  # The rolled map
+    p.tube((0, -0.56, 0), (0, -0.5, 0), 0.04, 0.04, "ink", sides=8)  # The roll's hollow ends
+    p.tube((0, 0.5, 0), (0, 0.56, 0), 0.04, 0.04, "ink", sides=8)
+    for y in (-0.2, 0.2):  # Ribbon
+        p.tube((0, y - 0.03, 0), (0, y + 0.03, 0), 0.108, 0.108, "cloth_crimson", sides=8)
+    p.box((0.1, 0.0, -0.06), (0.02, 0.9, 0.12), "parchment", rot=(0, 0.4, 0))  # A loose flap
+    p.box((0.0, 0.2, -0.11), (0.04, 0.02, 0.1), "ink", rot=(0.2, 0, 0))  # The seal's tag
+    return [p.object()]
+
+
+def item_compass():
+    p = hb.Part("prop_item_compass")
+    p.tube((0, 0, -0.06), (0, 0, 0.06), 0.28, 0.28, "bronze", sides=12)  # Case
+    p.tube((0, 0, 0.06), (0, 0, 0.065), 0.24, 0.24, "parchment", sides=12)  # Face
+    p.tube((0, 0.27, 0), (0, 0.36, 0), 0.04, 0.04, "bronze", sides=6)  # Crown
+    p.tube((-0.06, 0.37, 0), (0.06, 0.37, 0), 0.04, 0.04, "gold", sides=6)  # Ring
+    p.tube((0, 0, 0.075), (0, 0.2, 0.075), 0.03, 0.0, "blood", sides=4, squash=(1.0, 0.3))  # Needle
+    p.tube((0, 0, 0.075), (0, -0.2, 0.075), 0.03, 0.0, "iron_dark", sides=4, squash=(1.0, 0.3))
+    for k in range(4):  # Cardinal marks
+        a = k * math.pi / 2
+        p.box((math.cos(a) * 0.19, math.sin(a) * 0.19, 0.07), (0.03, 0.03, 0.01), "ink")
+    return [p.object()]
+
+
+def item_lantern():
+    p = hb.Part("prop_item_lantern")
+    p.tube((0, 0, 0.0), (0, 0, 0.08), 0.24, 0.24, "iron_dark", sides=6)  # Base
+    p.tube((0, 0, 0.08), (0, 0, 0.55), 0.2, 0.2, "flame", sides=6)  # The glass, lit from inside
+    for k in range(6):  # Frame posts
+        a = k * math.pi / 3 + math.pi / 6
+        p.tube((math.cos(a) * 0.215, math.sin(a) * 0.215, 0.08), (math.cos(a) * 0.215, math.sin(a) * 0.215, 0.55),
+               0.018, 0.018, "iron_dark", sides=4)
+    p.tube((0, 0, 0.55), (0, 0, 0.75), 0.26, 0.08, "iron_dark", sides=6)  # Roof
+    p.tube((0, 0, 0.75), (0, 0, 0.82), 0.05, 0.05, "iron_dark", sides=6)
+    p.tube((-0.12, 0, 0.82), (0, 0, 1.0), 0.015, 0.015, "iron", sides=4)  # Handle
+    p.tube((0, 0, 1.0), (0.12, 0, 0.82), 0.015, 0.015, "iron", sides=4)
+    return [p.object()]
+
+
+def souls():
+    """A cluster of soul crystals: what is left of a name (drawn at x0.6, spinning)."""
+    rng = random.Random(3)
+    p = hb.Part("prop_souls")
+    p.ball((0, 0, 0.05), 0.2, "soul_deep", scale=(1.3, 1.1, 0.4))
+    for k in range(6):
+        a = k * 2 * math.pi / 6 + rng.uniform(-0.3, 0.3)
+        r, h = rng.uniform(0.1, 0.3), rng.uniform(0.25, 0.55)
+        base = (math.cos(a) * r, math.sin(a) * r, 0.05)
+        tip = (base[0] * 1.6, base[1] * 1.6, base[2] + h)
+        p.tube(base, tip, rng.uniform(0.06, 0.09), 0.0, rng.choice(["soul", "soul", "glow_white"]), sides=5)
+    p.tube((0, 0, 0.05), (0, 0, 0.75), 0.11, 0.0, "soul", sides=6)
+    return [p.object()]
+
+
 # --- Chests (skinned) ------------------------------------------------------------------------------------------------
 def chest(gold):
     wood = "wood_dark" if gold else "wood"
@@ -269,6 +326,10 @@ PROPS = {
     "prop_banner_b": lambda: banner("b"),
     "prop_banner_c": lambda: banner("c"),
     "prop_bonfire": bonfire,
+    "prop_item_map": item_map,
+    "prop_item_compass": item_compass,
+    "prop_item_lantern": item_lantern,
+    "prop_souls": souls,
     "prop_chest": lambda: chest(False),
     "prop_chest_gold": lambda: chest(True),
 }

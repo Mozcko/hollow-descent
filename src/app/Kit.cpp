@@ -60,10 +60,6 @@ namespace hd {
         ok &= loadModel(device, "gear/shield_round.gltf", m_shield);
         ok &= loadModel(device, "gear/spellbook_open.gltf", m_spellbook);
 
-        const char* skeletons[] = {"Skeleton_Minion", "Skeleton_Warrior", "Skeleton_Rogue", "Skeleton_Mage"};
-        for (std::size_t i = 0; i < m_skeletons.size(); ++i)
-            ok &= loadModel(device, std::string("characters/") + skeletons[i] + ".glb", m_skeletons[i]);
-
         const char* floors[3][2] = {{"floor_tile_large", "floor_tile_big_grate"},
                                     {"floor_dirt_large", "floor_dirt_large_rocky"},
                                     {"floor_wood_large_dark", "floor_tile_large_rocks"}};
@@ -74,7 +70,6 @@ namespace hd {
         ok &= loadModel(device, "dungeon/wall_cracked.glb", m_wallCracked);
         ok &= loadModel(device, "dungeon/pillar.glb", m_pillar);
         ok &= loadModel(device, "dungeon/column.glb", m_column);
-        ok &= loadModel(device, "dungeon/candle_triple.glb", m_candles);
         ok &= loadModel(device, "dungeon/barrel_large.glb", m_barrel);
         ok &= loadModel(device, "dungeon/crates_stacked.glb", m_crates);
         ok &= loadModel(device, "dungeon/floor_tile_big_spikes.glb", m_spikes);
@@ -97,16 +92,8 @@ namespace hd {
         ok &= loadModel(device, "dungeon/banner_patternA_red.glb", m_banners[0]);
         ok &= loadModel(device, "dungeon/banner_thin_red.glb", m_banners[1]);
         ok &= loadModel(device, "dungeon/banner_red.glb", m_banners[2]);
-        ok &= loadModel(device, "dungeon/chest.glb", m_chest);
-        ok &= loadModel(device, "dungeon/chest_gold.glb", m_chestGold);
-        ok &= loadModel(device, "dungeon/coin_stack_large.glb", m_coins);
         ok &= loadModel(device, "dungeon/sword_shield_broken.glb", m_bonfireSword);
 
-        ok &= loadModel(device, "weapons/Skeleton_Blade.gltf", m_blade);
-        ok &= loadModel(device, "weapons/Skeleton_Axe.gltf", m_axe);
-        ok &= loadModel(device, "weapons/Skeleton_Staff.gltf", m_staff);
-        ok &= loadModel(device, "weapons/Skeleton_Shield_Small_A.gltf", m_smallShield);
-        ok &= loadModel(device, "weapons/Skeleton_Shield_Large_A.gltf", m_largeShield);
         return ok;
     }
 
@@ -122,16 +109,6 @@ namespace hd {
 
     void Kit::clear() {
         *this = Kit();
-    }
-
-    const mge::GpuModel& Kit::skeleton(EnemyKind kind) const {
-        switch (kind) {
-        case EnemyKind::Brute:
-        case EnemyKind::Warden: return m_skeletons[std::size_t(EnemyKind::Warrior)];
-        case EnemyKind::Hexer: return m_skeletons[std::size_t(EnemyKind::Mage)];
-        case EnemyKind::Stalker: return m_skeletons[std::size_t(EnemyKind::Rogue)];
-        default: return m_skeletons[std::size_t(kind)];
-        }
     }
 
     const mge::GpuModel& Kit::ownPiece(const char* piece, int act, const mge::GpuModel& fallback) const {
@@ -151,7 +128,7 @@ namespace hd {
         case PieceKind::WallCracked: return &ownPiece("wall_cracked", act, m_wallCracked);
         case PieceKind::Pillar: return &ownPiece("pillar", act, m_pillar);
         case PieceKind::Column: return &ownPiece("column", act, m_column);
-        case PieceKind::Candles: return &m_candles;
+        case PieceKind::Candles: return nullptr; // Drawn by the view (an own prop, scaled)
         case PieceKind::Anvil: return &m_anvil;
         case PieceKind::Grindstone: return &m_grindstone;
         case PieceKind::GoldBars: return &m_goldBars;
