@@ -58,6 +58,24 @@ namespace {
         Victory
     };
 
+    // A health bar's "ghost": the recent damage, held for a moment and then drained toward the real value
+    struct GhostBar {
+        float ghost = 1.0f, last = 1.0f, hold = 0.0f;
+        void update(float target, float dt) {
+            if (target < last - 1e-4f) hold = 0.5f; // Fresh damage: show the chunk before draining it
+            last = target;
+            if (target >= ghost) {
+                ghost = target;
+                hold = 0.0f;
+            } else if (hold > 0.0f) {
+                hold -= dt;
+            } else {
+                ghost = std::max(target, ghost - dt * 0.7f);
+            }
+        }
+    };
+    const glm::vec4 kGhostColour{0.95f, 0.85f, 0.6f, 1.0f};
+
     struct EnemyView {
         hd::Actor actor;
         float runTime = 0.0f;
@@ -452,6 +470,17 @@ namespace {
 
             const float simDt = paused ? 0.0f : dt;
             m_shake = std::max(0.0f, m_shake - dt * 3.0f);
+            updateSlowMotion();
+            m_playerGhost.update(m_game->health() / m_game->maxHealth(), dt);
+            m_enemyGhosts.resize(m_game->enemies().size());
+            for (std::size_t i = 0; i < m_enemyGhosts.size(); ++i) {
+                const hd::Enemy& e = m_game->enemies()[i];
+                m_enemyGhosts[i].update(e.alive() ? e.health / e.maxHealth : 0.0f, dt);
+            }
+            if (m_game->bossIndex() >= 0) {
+                const hd::Enemy& boss = m_game->enemies()[std::size_t(m_game->bossIndex())];
+                m_bossGhost.update(boss.health / boss.maxHealth, dt);
+            }
             m_fade = std::max(0.0f, m_fade - dt * 1.2f);
             m_messageTimer = std::max(0.0f, m_messageTimer - dt);
             m_bannerTimer = std::max(0.0f, m_bannerTimer - dt);
@@ -642,6 +671,8 @@ namespace {
         // --- Runs and floors ---
 
         void newRun(hd::PlayerClass playerClass, int startAct) {
+            m_playerGhost = {};
+            m_slowTimer = 0.0f;
             m_class = playerClass;
             std::uint32_t seed = m_progress.nextRunSeed();
             if (const char* forced = std::getenv("HD_SEED"))
@@ -815,6 +846,8 @@ namespace {
             m_floorEntities.clear();
             for (EnemyView& v : m_enemyViews) v.actor.destroy(m_registry);
             m_enemyViews.clear();
+            m_enemyGhosts.clear();
+            m_bossGhost = {};
             for (hd::Actor& a : m_chestActors) a.destroy(m_registry);
             m_chestActors.clear();
             m_chestCoins.clear();
@@ -994,6 +1027,39 @@ namespace {
             m_bannerTimer = 3.0f;
         }
 
+        // Slows the world for `seconds` of real time (the strongest request wins while one is running)
+        void slowMotion(float scale, float seconds) {
+            if (m_slowTimer <= 0.0f || scale <= m_slowScale) m_slowScale = scale;
+            m_slowTimer = std::max(m_slowTimer, seconds);
+        }
+
+        void updateSlowMotion() {
+            m_slowTimer = std::max(0.0f, m_slowTimer - time().unscaledDelta());
+            // Ease back to full speed over the last 0.15 s
+            const float ease = std::clamp(m_slowTimer / 0.15f, 0.0f, 1.0f);
+            const bool paused =
+                m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
+            time().setTimeScale(paused || m_slowTimer <= 0.0f ? 1.0f : 1.0f + (m_slowScale - 1.0f) * ease);
+        }
+
+        // A progress bar with the recent damage shown in kGhostColour behind the fill
+        void ghostBar(float fraction, float ghost, const std::string& overlay, const glm::vec4& colour) {
+            m_ui.progressBar(ghost, {}, kGhostColour);
+            const mge::ui::Rect r = m_ui.lastRect();
+            m_ui.drawRect({r.pos, {r.size.x * std::clamp(fraction, 0.0f, 1.0f), r.size.y}}, colour);
+            if (overlay.empty()) return;
+            const glm::vec2 size{mge::ui::lineWidth(m_ui.font(), overlay, m_ui.textScale()),
+                                 m_ui.lineHeight()};
+            m_ui.drawText(glm::round(r.center() - size * 0.5f), overlay, glm::vec4(1.0f));
+        }
+
+        // An enemy's floating bar with its ghost
+        void ghostHealthBar(const glm::vec2& centre, float fraction, float ghost, const glm::vec2& size,
+                            const glm::vec4& colour) {
+            m_ui.healthBar(centre, ghost, size, kGhostColour);
+            m_ui.healthBar(centre, fraction, size, colour);
+        }
+
         void onEvent(const hd::Event& e) {
             const glm::vec3 chest = e.position + glm::vec3(0.0f, 1.2f, 0.0f);
             switch (e.kind) {
@@ -1016,6 +1082,7 @@ namespace {
                 showMessage(e.value == 1 ? "RIPOSTE" : "BACKSTAB", 1.0f);
                 break;
             case EventKind::Parried:
+                slowMotion(0.3f, 0.35f);
                 m_glint.burst(30, e.position);
                 m_sparks.burst(40, e.position);
                 m_shake = std::max(m_shake, 0.4f);
@@ -1079,6 +1146,7 @@ namespace {
                 m_shake = std::max(m_shake, 0.35f);
                 break;
             case EventKind::BossDefeated: {
+                slowMotion(0.2f, 1.4f);
                 m_restFlash = 1.0f;
                 showBanner(e.value >= hd::kFinalDepth ? "THE HOLLOW WARDEN FALLS" : "BOSS FELLED",
                            e.value >= hd::kFinalDepth ? "" : "The way down is open");
@@ -1159,6 +1227,7 @@ namespace {
                 break;
             }
             case EventKind::PlayerDied:
+                slowMotion(0.25f, 1.2f);
                 m_camera.clearLockOn();
                 m_lockedEnemy = -1;
                 m_progress.totalKills += m_game->kills();
@@ -1908,7 +1977,8 @@ namespace {
                 if (e.health < e.maxHealth || locked || e.elite != hd::Elite::None)
                     if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0),
                                                         screen))
-                        m_ui.healthBar(*p, e.health / e.maxHealth, {64, 6},
+                        ghostHealthBar(*p, e.health / e.maxHealth,
+                                       i < m_enemyGhosts.size() ? m_enemyGhosts[i].ghost : 0.0f, {64, 6},
                                        e.elite != hd::Elite::None ? glm::vec4(0.95f, 0.65f, 0.1f, 1.0f)
                                                                   : glm::vec4(0.85f, 0.2f, 0.2f, 1.0f));
                 if (e.state == EnemyState::Parried)
@@ -1925,8 +1995,8 @@ namespace {
             }
 
             m_ui.beginPanel("bars", mge::ui::Rect{{16, 16}, {340, 0}});
-            m_ui.progressBar(g.health() / g.maxHealth(), "HP " + std::to_string(int(std::ceil(g.health()))),
-                             {0.75f, 0.15f, 0.12f, 1.0f});
+            ghostBar(g.health() / g.maxHealth(), m_playerGhost.ghost,
+                     "HP " + std::to_string(int(std::ceil(g.health()))), {0.75f, 0.15f, 0.12f, 1.0f});
             m_ui.progressBar(g.stamina() / g.maxStamina(), "STAMINA", {0.25f, 0.7f, 0.3f, 1.0f});
             m_ui.label(std::string(g.classDef().name) + "   Depth " + std::to_string(g.depth()) +
                        "   Flasks " + std::to_string(g.flasks()) + "/" + std::to_string(g.maxFlasks()));
@@ -1954,7 +2024,7 @@ namespace {
                 const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
                 m_ui.beginPanel("boss", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -48});
                 m_ui.label(std::string(g.rules.stats(boss.kind).name));
-                m_ui.progressBar(boss.health / boss.maxHealth, {}, {0.7f, 0.12f, 0.1f, 1.0f});
+                ghostBar(boss.health / boss.maxHealth, m_bossGhost.ghost, {}, {0.7f, 0.12f, 0.1f, 1.0f});
                 m_ui.endPanel();
             }
 
@@ -2544,6 +2614,10 @@ namespace {
         float m_deathTimer = 0.0f;
         float m_victoryTimer = 0.0f;
         float m_shake = 0.0f;
+        float m_slowTimer = 0.0f; // Real seconds of slow motion left (parry, boss felled, death)
+        float m_slowScale = 1.0f;
+        GhostBar m_playerGhost, m_bossGhost;
+        std::vector<GhostBar> m_enemyGhosts;
         float m_fade = 0.0f;
         float m_restFlash = 0.0f;
         float m_emberTick = 0.0f;
