@@ -46,4 +46,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   wall, wall_cracked, gate, pillar, column, grate, grate_open, spikes) on KayKit's grid and origins; the game uses
   them per act instead of KayKit's (`Kit::ownPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
   assets/game/env`.
+- Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
+  wall torch, banners a/b/c, bonfire, chests skinned with the placeholder's clips) at the native size of the model
+  each replaces, since the game scales them.
 - KayKit is being phased out (characters first); don't add new KayKit or placeholder content.

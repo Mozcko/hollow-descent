@@ -944,7 +944,7 @@ namespace {
                     place(m_kit.banner(banner++), piece.position, piece.yaw);
                 }
             }
-            place(m_kit.bonfireSword(), d.bonfire() + glm::vec3(0.0f, 0.15f, 0.0f), 0.6f, 0.8f);
+            place(m_kit.bonfire(), d.bonfire() + glm::vec3(0.0f, 0.15f, 0.0f), 0.6f, 0.8f);
             // The trapdoor: a shut grate until the boss falls
             m_grateClosed =
                 place(m_kit.grate(false, act), d.trapdoor() + glm::vec3(0.0f, 0.01f, 0.0f), 0.0f)[0];
@@ -955,7 +955,7 @@ namespace {
                 const std::vector<mge::Entity> placed = place(m_kit.spikes(act), t.center, 0.0f);
                 m_spikes.push_back(nodeEntity(m_kit.spikes(act), placed, "spikes"));
             }
-            // Barrels and crates (Quaternius placeholders, scaled to the props' collision boxes)
+            // Barrels and crates (own models at the placeholders' size, scaled to the props' collision boxes)
             for (const hd::BreakableSpawn& b : d.breakables()) {
                 const bool barrel = b.kind == hd::BreakableKind::Barrel;
                 m_props.push_back(place(m_kit.placeholder(barrel ? "prop_barrel" : "prop_crate"), b.position,
@@ -969,7 +969,10 @@ namespace {
                 const hd::Chest& c = m_game->chests()[i];
                 m_chestCoins.push_back({});
                 if (c.kind == hd::ChestKind::Shrine) continue;
-                m_chestActors[i].spawn(m_registry, m_kit.placeholder("prop_chest"));
+                const bool golden =
+                    c.kind == hd::ChestKind::Golden && m_kit.hasPlaceholder("prop_chest_gold");
+                m_chestActors[i].spawn(m_registry,
+                                       m_kit.placeholder(golden ? "prop_chest_gold" : "prop_chest"));
                 if (c.kind == hd::ChestKind::Golden)
                     m_chestCoins.back() = place(m_kit.placeholder("prop_coin_pile"),
                                                 c.position + glm::vec3(1.1f, 0.0f, 0.4f), c.yaw, 1.4f)[0];
@@ -2614,7 +2617,7 @@ namespace {
         std::vector<EnemyView> m_enemyViews;
         std::vector<mge::Entity> m_floorEntities;
         std::vector<mge::Entity> m_chestCoins, m_spikes, m_gates;
-        std::vector<hd::Actor> m_chestActors; // Placeholder chests (animated)
+        std::vector<hd::Actor> m_chestActors; // Chests (animated)
         std::vector<float> m_chestOpenTime;
         std::vector<std::vector<mge::Entity>> m_props;
         std::vector<WeaponView> m_weaponViews;

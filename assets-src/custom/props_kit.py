@@ -1,0 +1,290 @@
+"""props_kit - the dungeon props: candles, barrel, crate, coin pile, wall torch, banners, bonfire and chests.
+
+Each prop keeps the native size and origin of the placeholder / KayKit model it replaces, because the game places
+and scales them the same way (the world size is what counts: barrel x1.8, crate x1.4, candles x1.6, coins x1.4,
+chests x1.25 / x1.45, the bonfire x0.8 sunk 0.15 m... see buildFloor in src/app/Main.cpp).
+- prop_torch_wall: the origin is where the bracket meets the wall; the wall is behind (+Y), the flame at
+  about (0, -0.42, 0.75) where the game puts its fire particles.
+- prop_banner_a/b/c: hung from a wall piece's centre line; the cloth hangs at y ~ -0.55 (in front of the wall face).
+- prop_chest / prop_chest_gold: skinned to Root > Chest_Bottom > Chest_Top (lid hinge at the back) with the
+  clips Chest_Closed, Chest_Open, Chest_Opened and Chest_Close, like the placeholder the game animates.
+
+    blender -b --python assets-src/custom/props_kit.py -- OUT_DIR [PROP ...]
+"""
+import math
+import os
+import random
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "blender"))
+import bpy  # noqa: E402
+import hd_build as hb  # noqa: E402
+
+args = sys.argv[sys.argv.index("--") + 1:]
+OUT = args[0]
+ONLY = set(args[1:])
+
+
+def flame(p, x, y, z, h):
+    """A small flame: an ember core and two crossed tongues."""
+    p.ball((x, y, z + h * 0.2), h * 0.22, "ember", scale=(1.0, 1.0, 1.3), detail=1)
+    p.tube((x, y, z), (x, y, z + h), h * 0.28, 0.0, "flame", sides=4)
+    p.tube((x, y, z + h * 0.1), (x, y, z + h * 0.75), h * 0.2, 0.0, "flame", sides=4, twist=math.pi / 4)
+
+
+# --- Static props ----------------------------------------------------------------------------------------------
+def candles():
+    p = hb.Part("prop_candles")
+    p.ball((0, 0, 0.02), 0.2, "stone", scale=(1.1, 0.5, 0.18))  # A flat stone the wax pooled on
+    p.ball((0.02, 0, 0.045), 0.16, "bone", scale=(1.2, 0.45, 0.12))  # Old wax
+    for x, h, r in ((-0.11, 0.2, 0.034), (0.02, 0.36, 0.04), (0.13, 0.27, 0.032)):
+        p.tube((x, 0, 0.03), (x, 0, h), r, r * 0.95, "bone", sides=7)
+        p.box((x + r * 0.7, -r * 0.5, h - 0.05), (0.014, 0.014, 0.07), "bone")  # A drip
+        p.tube((x, 0, h), (x, 0, h + 0.02), 0.004, 0.004, "ink", sides=3)  # Wick
+        flame(p, x, 0, h + 0.012, 0.07)
+    return [p.object()]
+
+
+def barrel():
+    p = hb.Part("prop_barrel")
+    p.tube((0, 0, 0.0), (0, 0, 0.45), 0.29, 0.34, "wood", sides=12)
+    p.tube((0, 0, 0.45), (0, 0, 0.9), 0.34, 0.29, "wood", sides=12)
+    p.tube((0, 0, 0.86), (0, 0, 0.885), 0.27, 0.27, "wood_dark", sides=12)  # Lid, sunk under the rim
+    for z, r in ((0.08, 0.3), (0.3, 0.33), (0.6, 0.33), (0.82, 0.3)):
+        p.tube((0, 0, z - 0.03), (0, 0, z + 0.03), r + 0.012, r + 0.012, "iron_dark", sides=12)
+    return [p.object()]
+
+
+def crate():
+    p = hb.Part("prop_crate")
+    p.box((0, 0, 0.44), (0.8, 0.84, 0.82), "wood_light")
+    for sx in (-1, 1):
+        for sy in (-1, 1):  # Corner posts
+            p.box((sx * 0.4, sy * 0.42, 0.44), (0.07, 0.07, 0.88), "wood")
+    for z in (0.04, 0.84):  # Top and bottom frames
+        for s in (-1, 1):
+            p.box((0, s * 0.42, z), (0.84, 0.06, 0.07), "wood")
+            p.box((s * 0.4, 0, z), (0.06, 0.88, 0.07), "wood")
+    for s in (-1, 1):  # A diagonal brace on each face
+        p.box((0, s * 0.425, 0.44), (0.07, 0.03, 1.0), "wood", rot=(0, math.atan2(0.72, 0.74), 0))
+        p.box((s * 0.405, 0, 0.44), (0.03, 0.07, 1.0), "wood", rot=(math.atan2(0.76, 0.74), 0, 0))
+    for s in (-1, 1):
+        p.box((s * 0.25, 0, 0.885), (0.08, 0.7, 0.01), "wood_dark")  # Lid planks gaps
+    return [p.object()]
+
+
+def coin_pile():
+    rng = random.Random(7)
+    p = hb.Part("prop_coin_pile")
+    p.ball((0, 0, 0.02), 0.09, "gold", scale=(1.1, 0.9, 0.45))
+    for x, y, n in ((0.06, 0.03, 4), (-0.05, -0.02, 3)):
+        p.tube((x, y, 0.0), (x, y, 0.009 * n), 0.022, 0.022, "gold_light", sides=8)
+    for _ in range(6):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0.07, 0.1)
+        p.tube((math.cos(a) * d, math.sin(a) * d * 0.8, 0.0), (math.cos(a) * d, math.sin(a) * d * 0.8, 0.006),
+               0.018, 0.018, "gold_light", sides=6)
+    return [p.object()]
+
+
+def torch_wall():
+    p = hb.Part("prop_torch_wall")
+    p.box((0, -0.02, 0.0), (0.14, 0.04, 0.26), "iron_dark")  # Wall plate
+    for z in (-0.08, 0.08):
+        p.box((0, -0.045, z), (0.03, 0.01, 0.03), "iron")  # Rivets
+    p.tube((0, -0.03, -0.06), (0, -0.2, 0.12), 0.018, 0.018, "iron_dark", sides=5)  # Arm
+    p.tube((0, -0.2, 0.12), (0, -0.2, 0.2), 0.06, 0.07, "iron_dark", sides=6, caps=False)  # Cup
+    p.tube((0, -0.16, -0.2), (0, -0.36, 0.5), 0.028, 0.034, "wood_dark", sides=6)  # The torch
+    p.tube((0, -0.33, 0.4), (0, -0.37, 0.56), 0.05, 0.045, "rope", sides=6)  # Pitch-soaked wrap
+    p.ball((0, -0.37, 0.57), 0.05, "ash", scale=(1.0, 1.0, 0.6))
+    flame(p, 0.0, -0.38, 0.55, 0.26)
+    flame(p, 0.04, -0.4, 0.56, 0.16)
+    return [p.object()]
+
+
+BANNERS = {"a": ("cloth_crimson", "gold"), "b": ("cloth_black", "bone_old"), "c": ("cloth_red", "iron")}
+
+
+def banner(variant):
+    cloth, emblem = BANNERS[variant]
+    w = 1.3 if variant != "b" else 0.9
+    p = hb.Part("prop_banner_" + variant)
+    y = -0.56
+    p.tube((-w / 2 - 0.1, y, 3.62), (w / 2 + 0.1, y, 3.62), 0.035, 0.035, "wood_dark", sides=6)
+    for s in (-1, 1):
+        p.ball((s * (w / 2 + 0.12), y, 3.62), 0.05, "iron_dark")
+        p.tube((s * w * 0.35, -0.5, 3.75), (s * w * 0.35, y, 3.62), 0.01, 0.01, "rope", sides=4)  # Hanging cords
+    # The cloth, torn into points at the bottom
+    hem = [(w / 2, 0.75), (w * 0.32, 0.62), (w * 0.14, 0.9), (-w * 0.05, 0.6), (-w * 0.24, 0.82), (-w / 2, 0.66)]
+    if variant == "b":
+        hem = [(w / 2, 0.9), (0.0, 0.58), (-w / 2, 0.9)]
+    p.prism([(w / 2, 3.6), (-w / 2, 3.6)] + list(reversed(hem)), 0.02, cloth, y=y)
+    # Trim along the top and an emblem: a tower for a, a skull for b, crossed bars for c
+    p.box((0, y - 0.015, 3.5), (w, 0.012, 0.06), emblem)
+    if variant == "a":
+        p.prism([(-0.18, 1.85), (0.18, 1.85), (0.18, 2.45), (0.12, 2.45), (0.12, 2.55), (0.04, 2.55), (0.04, 2.45),
+                 (-0.04, 2.45), (-0.04, 2.55), (-0.12, 2.55), (-0.12, 2.45), (-0.18, 2.45)], 0.012, emblem,
+                y=y - 0.017)
+        p.box((0, y - 0.025, 2.0), (0.1, 0.006, 0.16), "cloth_black")
+    elif variant == "b":
+        p.ball((0, y - 0.02, 2.3), 0.15, emblem, scale=(1.0, 0.1, 1.1))
+        for s in (-1, 1):
+            p.box((s * 0.05, y - 0.04, 2.3), (0.05, 0.006, 0.05), "cloth_black")
+        p.box((0, y - 0.02, 2.1), (0.14, 0.01, 0.08), emblem)
+    else:
+        for s in (-1, 1):
+            p.box((0, y - 0.02, 2.2), (0.08, 0.01, 0.8), emblem, rot=(0, s * 0.6, 0))
+    return [p.object()]
+
+
+def bonfire():
+    """Native frame: the game raises it 0.15 m and scales it 0.8, so the ground is at z -0.19."""
+    rng = random.Random(11)
+    g = -0.19
+    p = hb.Part("prop_bonfire")
+    for k in range(9):
+        a = k * 2 * math.pi / 9 + rng.uniform(-0.1, 0.1)
+        p.ball((math.cos(a) * 0.68, math.sin(a) * 0.68, g + 0.06), rng.uniform(0.12, 0.16),
+               rng.choice(["stone", "stone_dark", "stone"]), scale=(1.2, 1.0, 0.65))
+    p.ball((0, 0, g), 0.5, "ash", scale=(1.0, 1.0, 0.22))
+    for k in range(5):  # Charred logs leaning into the middle
+        a = k * 2 * math.pi / 5 + 0.3
+        out = (math.cos(a) * 0.48, math.sin(a) * 0.48, g + 0.04)
+        mid = (math.cos(a) * 0.06, math.sin(a) * 0.06, g + 0.3)
+        p.tube(out, mid, 0.06, 0.045, "wood_dark", sides=6)
+        p.ball(out, 0.06, "ash", scale=(1.0, 1.0, 0.8))
+    for _ in range(6):
+        p.box((rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), g + 0.1), (0.06, 0.05, 0.04), "ember",
+              rot=(0, 0, rng.uniform(0, math.pi)))
+    # The broken spear standing in the ashes, leaning a little
+    lean = math.radians(10)
+    top = (math.sin(lean) * 1.5, 0.0, g + math.cos(lean) * 1.5)
+    p.tube((0, 0, g - 0.2), top, 0.03, 0.026, "wood_dark", sides=6)
+    p.tube((top[0] * 0.75, 0, g + (top[2] - g) * 0.75), (top[0] * 0.8, 0, g + (top[2] - g) * 0.8), 0.04, 0.04,
+           "iron_dark", sides=6)
+    p.box((top[0] + 0.01, 0, top[2] + 0.03), (0.07, 0.07, 0.08), "wood_dark", rot=(0.4, 0.6, 0.2))  # Splinters
+    p.tube((top[0] * 0.6, 0.0, g + (top[2] - g) * 0.6), (top[0] * 0.6 + 0.2, -0.05, g + (top[2] - g) * 0.45),
+           0.012, 0.012, "cloth_crimson", sides=4)  # A rag tied to it
+    return [p.object()]
+
+
+# --- Chests (skinned) ------------------------------------------------------------------------------------------------
+def chest(gold):
+    wood = "wood_dark" if gold else "wood"
+    metal = "gold" if gold else "iron_dark"
+    lock = "gold_light" if gold else "iron"
+    w, d, hb_, hinge_y, hinge_z = 1.24, 0.72, 0.43, 0.314, 0.429
+    base = hb.Part("base")
+    base.box((0, 0, hb_ / 2), (w, d, hb_), wood)
+    base.box((0, 0, hb_ - 0.02), (w - 0.08, d - 0.08, 0.02), "ink")  # The dark inside, seen when open
+    for s in (-1, 1):  # Bands, corners and feet
+        base.box((s * w * 0.3, 0, hb_ / 2), (0.08, d + 0.02, hb_ + 0.01), metal)
+        for t in (-1, 1):
+            base.box((s * (w / 2 - 0.03), t * (d / 2 - 0.03), hb_ / 2), (0.08, 0.08, hb_ + 0.01), metal)
+            base.box((s * (w / 2 - 0.06), t * (d / 2 - 0.06), 0.02), (0.12, 0.12, 0.04), metal)
+    base.box((0, -d / 2 - 0.015, hb_ - 0.08), (0.18, 0.03, 0.18), lock)  # Lock plate
+    base.box((0, -d / 2 - 0.032, hb_ - 0.1), (0.03, 0.006, 0.07), "eye_dark")  # Keyhole
+    if gold:
+        for x in (-0.3, -0.1, 0.12, 0.33):  # Coins heaped inside
+            base.ball((x, 0.0, hb_ - 0.02), 0.13, "gold_light", scale=(1.3, 1.6, 0.5))
+    lid = hb.Part("lid")
+    # The lid: a squashed half-cylinder along X whose back edge sits on the hinge
+    lid.tube((-w / 2, 0, hb_), (w / 2, 0, hb_), d / 2, d / 2, wood, sides=8, squash=(1.0, 0.68))
+    for s in (-1, 1):
+        lid.tube((s * w * 0.3 - 0.04, 0, hb_), (s * w * 0.3 + 0.04, 0, hb_), d / 2 + 0.012, d / 2 + 0.012, metal,
+                 sides=8, squash=(1.0, 0.7))
+        lid.tube((s * (w / 2 - 0.01) - 0.02, 0, hb_), (s * (w / 2 - 0.01) + 0.02, 0, hb_), d / 2 + 0.012,
+                 d / 2 + 0.012, metal, sides=8, squash=(1.0, 0.7))
+    lid.box((0, -d / 2 - 0.02, hb_ + 0.04), (0.14, 0.03, 0.1), lock)  # Hasp
+    base_obj, lid_obj = base.object(), lid.object()
+    # Cut the lower half of the lid cylinder away (it would poke into the body)
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(lid_obj.data)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, hb_ + 0.001),
+                           plane_no=(0, 0, 1), clear_inner=True)
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary])
+    bm.to_mesh(lid_obj.data)
+    bm.free()
+    # The rig, like the placeholder's
+    arm = bpy.data.armatures.new("Chest_Armature")
+    rig = bpy.data.objects.new("Chest_Armature", arm)
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    root = arm.edit_bones.new("Root")
+    root.head, root.tail = (0, 0, 0), (0, 0, 1.0)
+    bottom = arm.edit_bones.new("Chest_Bottom")
+    bottom.head, bottom.tail, bottom.parent = (0, 0, 0), (0, 0, 0.532), root
+    top = arm.edit_bones.new("Chest_Top")
+    top.head, top.tail, top.parent = (0, hinge_y, hinge_z), (0, hinge_y, 0.96), bottom
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for ob, bone in ((base_obj, "Chest_Bottom"), (lid_obj, "Chest_Top")):
+        group = ob.vertex_groups.new(name=bone)
+        group.add([v.index for v in ob.data.vertices], 1.0, "REPLACE")
+    bpy.ops.object.select_all(action="DESELECT")
+    base_obj.select_set(True)
+    lid_obj.select_set(True)
+    bpy.context.view_layer.objects.active = base_obj
+    bpy.ops.object.join()
+    body = base_obj
+    body.name = "prop_chest_gold" if gold else "prop_chest"
+    body.parent = rig
+    body.modifiers.new("Armature", "ARMATURE").object = rig
+    # Clips: closed (still), open (lid swings back), opened (still), close
+    scene = bpy.context.scene
+    scene.render.fps = 24
+    rig.animation_data_create()
+    pose = rig.pose.bones["Chest_Top"]
+    pose.rotation_mode = "XYZ"
+    opened = math.radians(-105)
+
+    def clip(name, keys):
+        action = bpy.data.actions.new(name)
+        action.use_fake_user = True
+        rig.animation_data.action = action
+        for frame, angle in keys:
+            pose.rotation_euler = (angle, 0, 0)
+            pose.keyframe_insert("rotation_euler", frame=frame)
+        track = rig.animation_data.nla_tracks.new()
+        track.name = name
+        track.strips.new(name, int(keys[0][0]), action)
+        rig.animation_data.action = None
+
+    clip("Chest_Closed", [(0, 0.0), (8, 0.0)])
+    clip("Chest_Open", [(0, 0.0), (3, math.radians(8)), (12, opened * 1.04), (15, opened)])
+    clip("Chest_Opened", [(0, opened), (8, opened)])
+    clip("Chest_Close", [(0, opened), (10, 0.0)])
+    pose.rotation_euler = (0, 0, 0)
+    return [body, rig]
+
+
+PROPS = {
+    "prop_candles": candles,
+    "prop_barrel": barrel,
+    "prop_crate": crate,
+    "prop_coin_pile": coin_pile,
+    "prop_torch_wall": torch_wall,
+    "prop_banner_a": lambda: banner("a"),
+    "prop_banner_b": lambda: banner("b"),
+    "prop_banner_c": lambda: banner("c"),
+    "prop_bonfire": bonfire,
+    "prop_chest": lambda: chest(False),
+    "prop_chest_gold": lambda: chest(True),
+}
+
+for name, build in PROPS.items():
+    if ONLY and name not in ONLY:
+        continue
+    hb.reset()
+    objects = build()
+    path = os.path.join(OUT, name + ".glb")
+    if name.startswith("prop_chest"):
+        os.makedirs(OUT, exist_ok=True)
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_skins=True,
+                                  export_animations=True, export_animation_mode="NLA_TRACKS",
+                                  export_apply=False)
+    else:
+        objects[0].name = name
+        hb.export_glb(path)
+    print("wrote", path, "triangles", hb.triangles([o for o in objects if o.type == "MESH"]))
