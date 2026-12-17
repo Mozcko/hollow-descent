@@ -216,16 +216,16 @@ namespace {
     };
     EnemyLook lookFor(EnemyKind kind, std::size_t /*variant*/) {
         // The brood (assets/game/characters/crt_*.glb, made by assets-src/custom/creatures.py): natural
-        // weapons only; the bosses are their bigger kin (scaled by the rules) until they get their own shapes
+        // weapons only. The bosses are their elders (the rules scale them up)
         switch (kind) {
         case EnemyKind::Minion: return {"crt_crawler", {}, "", "", false, true}; // Shambles and claws
-        case EnemyKind::Warrior:
-        case EnemyKind::Brute:
-        case EnemyKind::Warden: return {"crt_carapace", {}, "", "", false, false};
-        case EnemyKind::Rogue:
-        case EnemyKind::Stalker: return {"crt_stalker", {}, "", "", false, false};
-        case EnemyKind::Mage:
-        case EnemyKind::Hexer: return {"crt_echo", {}, "", "", false, false};
+        case EnemyKind::Warrior: return {"crt_carapace", {}, "", "", false, false};
+        case EnemyKind::Rogue: return {"crt_stalker", {}, "", "", false, false};
+        case EnemyKind::Mage: return {"crt_echo", {}, "", "", false, false};
+        case EnemyKind::Brute: return {"crt_shellback", {}, "", "", false, false};
+        case EnemyKind::Hexer: return {"crt_matron", {}, "", "", false, false};
+        case EnemyKind::Stalker: return {"crt_gilded", {}, "", "", false, false};
+        case EnemyKind::Warden: return {"crt_warden", {}, "", "", false, false};
         default: return {"crt_crawler", {}, "", "", false, true};
         }
     }

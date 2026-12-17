@@ -50,6 +50,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   wall torch, banners a/b/c, bonfire, floor items, souls, chests skinned with the placeholder's clips) at the native size of the model
   each replaces, since the game scales them.
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds
-  `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo) on the universal rig; `lookFor()` in
+  `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,
+  warden) on the universal rig; `lookFor()` in
   `Main.cpp` picks them. Never name a mesh node like a bone (the game finds joints by name).
 - KayKit is being phased out (characters first); don't add new KayKit or placeholder content.

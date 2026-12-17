@@ -3,7 +3,8 @@
 They reuse the humanoid skeleton and its animations, but not its shape: heads sunk low and forward, long arms ending
 in claws, plates and crystals, no faces. Each is one skinned mesh.
 
-    blender -b --python assets-src/custom/creatures.py -- OUT_DIR [NAME ...]   (NAME: crawler, carapace, stalker, echo)
+    blender -b --python assets-src/custom/creatures.py -- OUT_DIR [NAME ...]   (NAME: crawler, carapace, stalker, echo, shellback,
+                                                                     matron, gilded, warden)
 Writes OUT_DIR/crt_<name>.glb and a preview next to it (crt_<name>_0..2.png).
 """
 import math
@@ -273,6 +274,196 @@ def echo():
     c.save()
 
 
-for name, build in (("crawler", crawler), ("carapace", carapace), ("stalker", stalker), ("echo", echo)):
+# --- Their elders: the bosses (the game scales them up) ----------------------------------------------------------
+def shellback():
+    """The Brute: an old Carapace whose shell has grown over its head, both fists grown into boulders."""
+    rng = random.Random(11)
+    c = Creature("shellback")
+    flesh, shell, edge, moss = "dirt", "stone_dark", "stone", "moss_dark"
+    p = hb.Part("trunk")
+    tube_path(p, [((0, 0.0, 0.85), 0.17, 0.13), ((0, 0.0, 1.0), 0.21, 0.16), ((0, 0.02, 1.18), 0.25, 0.18),
+                  ((0, 0.04, 1.36), 0.28, 0.18), ((0, 0.02, 1.46), 0.18, 0.12)], flesh, sides=10)
+    p.ball((0, 0.26, 1.38), 0.42, shell, scale=(1.05, 0.6, 1.05), detail=2)  # The shell, up over the head
+    for k in range(5):  # Plates and moss on the hump
+        z = 1.05 + k * 0.14
+        p.box((0, 0.5 - abs(k - 2) * 0.05, z), (0.56 - abs(k - 2) * 0.1, 0.06, 0.05), edge)
+    for _ in range(9):
+        x, z = rng.uniform(-0.3, 0.3), rng.uniform(1.2, 1.7)
+        p.ball((x, 0.48, z), rng.uniform(0.04, 0.07), moss, scale=(1.0, 0.5, 0.7))
+    for k in range(4):  # Horns along the shell's ridge
+        z = 1.45 + k * 0.08
+        spike(p, (0, 0.42 - k * 0.04, z), (0, 0.58 - k * 0.06, z + 0.2), 0.05, "bone_old", sides=5)
+    for s in (-1, 1):
+        p.ball((s * 0.3, 0.02, 1.45), 0.15, shell, scale=(1.2, 1.0, 0.8))
+        spike(p, (s * 0.36, 0.02, 1.52), (s * 0.5, 0.06, 1.72), 0.05, "bone_old", sides=5)
+    c.add(p, bones=["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "clavicle_l", "clavicle_r"])
+    p = hb.Part("head")  # Sunk under the shell's lip: a beak and a row of red eyes
+    p.ball((0, -0.12, 1.47), 0.11, flesh, scale=(1.1, 1.2, 0.8))
+    p.tube((0, -0.2, 1.47), (0, -0.34, 1.39), 0.06, 0.0, "bone_old", sides=5)
+    for k in range(4):
+        p.box(((k - 1.5) * 0.04, -0.21, 1.52), (0.022, 0.01, 0.014), "glow_red")
+    c.add(p, bones=["neck_01", "Head"])
+    arms(c, BOTH, [(0.15, 0.1), (0.3, 0.09), (0.47, 0.075)], [(0.47, 0.075), (0.6, 0.085), (0.72, 0.07)], flesh,
+         0, "bone_old", 0.1, hand_r=0.07)
+    for side, s in BOTH:  # Fists of stone
+        p = hb.Part(f"fist_{side}")
+        p.ball((s * 0.86, 0.0, SHOULDER_Z), 0.17, shell, scale=(1.2, 1.0, 1.0), detail=1)
+        for a in range(4):
+            t = a * math.pi / 2 + 0.4
+            spike(p, (s * 0.9, math.cos(t) * 0.12, SHOULDER_Z + math.sin(t) * 0.12),
+                  (s * 0.95, math.cos(t) * 0.24, SHOULDER_Z + math.sin(t) * 0.24), 0.04, "bone_old")
+        c.add(p, rigid=f"hand_{side}")
+    legs(c, [(0.95, 0.12, 0.0), (0.75, 0.11, -0.01), (0.52, 0.085, -0.01)],
+         [(0.52, 0.085, -0.01), (0.3, 0.09, 0.02), (0.08, 0.075, 0.03)], flesh, 3, "bone_old", hip_x=0.12)
+    c.save()
+
+
+def matron():
+    """The Hexer: the Echo that remembers for the others - three masks, a wheel of shards, long fingers."""
+    rng = random.Random(13)
+    c = Creature("matron")
+    body, glow, rags, mask = "soul_deep", "curse", "cloth_black", "bone"
+    p = hb.Part("trunk")
+    tube_path(p, [((0, 0.0, 0.9), 0.08, 0.06), ((0, 0.0, 1.1), 0.09, 0.07), ((0, 0.0, 1.3), 0.13, 0.09),
+                  ((0, 0.0, 1.45), 0.07, 0.05)], body, sides=8)
+    p.ball((0, -0.05, 1.28), 0.06, glow)
+    c.add(p, bones=["pelvis", "spine_01", "spine_02", "spine_03", "neck_01"])
+    p = hb.Part("robe")  # A long, flared shroud to the floor, with a high collar
+    tube_path(p, [((0, 0.02, 1.62), 0.16, 0.13), ((0, 0.02, 1.47), 0.24, 0.17), ((0, 0.02, 1.2), 0.2, 0.14),
+                  ((0, 0.02, 0.92), 0.24, 0.18)], [rags, rags, rags], sides=12, caps=False)
+    c.add(p, bones=["spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"])
+    p = hb.Part("skirt")
+    tube_path(p, [((0, 0.02, 0.94), 0.24, 0.18), ((0, 0.04, 0.5), 0.34, 0.28), ((0, 0.06, 0.12), 0.44, 0.38)],
+              rags, sides=12, caps=False)
+    for k in range(14):
+        a = k * 2 * math.pi / 14
+        p.box((math.cos(a) * 0.42, 0.06 + math.sin(a) * 0.36, 0.08 - rng.uniform(0, 0.06)), (0.1, 0.02, 0.12), rags,
+              rot=(0, 0, a + math.pi / 2))
+    c.add(p, bones=["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r"])
+    p = hb.Part("head")  # Three masks around one head, a wheel of shards behind it
+    p.ball((0, 0.0, 1.68), 0.1, body, scale=(0.9, 1.0, 1.2))
+    for k, a in enumerate((-0.9, 0.0, 0.9)):
+        dx, dy = math.sin(a) * 0.07, -math.cos(a) * 0.07
+        p.ball((dx, dy, 1.68), 0.085, mask, scale=(0.8, 0.4, 1.1))
+        for s in (-1, 1):
+            ex = dx + math.cos(a) * s * 0.03
+            ey = dy - math.cos(a) * 0.03 + math.sin(a) * s * 0.03
+            p.ball((ex, ey, 1.7), 0.014, glow, scale=(1.0, 0.6, 1.4))
+    for k in range(12):
+        a = k * 2 * math.pi / 12
+        cx, cz = math.cos(a) * 0.3, 1.72 + math.sin(a) * 0.3
+        spike(p, (cx * 0.8, 0.14, 1.72 + (cz - 1.72) * 0.8), (cx * 1.15, 0.16, 1.72 + (cz - 1.72) * 1.15), 0.025,
+              glow if k % 2 else "soul")
+    c.add(p, bones=["neck_01", "Head"])
+    arms(c, BOTH, [(0.12, 0.035), (0.3, 0.03), (0.47, 0.026)], [(0.47, 0.026), (0.62, 0.024), (0.76, 0.018)], body,
+         5, glow, 0.26, hand_r=0.03)
+    legs(c, [(0.95, 0.05, 0.0), (0.75, 0.04, 0.0), (0.52, 0.03, 0.0)],
+         [(0.52, 0.03, 0.0), (0.3, 0.03, 0.02), (0.08, 0.02, 0.02)], body, 0, glow)
+    c.save()
+
+
+def gilded():
+    """The Stalker boss: a Crystal Stalker gone gold with Aurelia - a crystal mane, four blades and a tail."""
+    rng = random.Random(17)
+    c = Creature("gilded")
+    flesh, plate, crystal = "ink", "bronze", "gold_light"
+    p = hb.Part("trunk")
+    tube_path(p, [((0, 0.02, 0.86), 0.09, 0.08), ((0, 0.02, 1.02), 0.1, 0.08), ((0, 0.04, 1.2), 0.13, 0.1),
+                  ((0, 0.04, 1.36), 0.17, 0.11), ((0, 0.01, 1.46), 0.08, 0.06)], flesh, sides=8)
+    for k in range(4):  # Gold plates over the chest
+        p.box((0, -0.08 + k * 0.004, 1.12 + k * 0.08), (0.2 - k * 0.01, 0.03, 0.06), plate, rot=(0.15, 0, 0))
+    for _ in range(14):  # The mane of crystals
+        x, z = rng.uniform(-0.14, 0.14), rng.uniform(1.15, 1.5)
+        spike(p, (x, 0.09, z), (x * 2.4, 0.34 + rng.uniform(0, 0.16), z + rng.uniform(0.08, 0.24)),
+              rng.uniform(0.03, 0.05), rng.choice([crystal, "gold"]), sides=5)
+    c.add(p, bones=["pelvis", "spine_01", "spine_02", "spine_03", "neck_01"])
+    p = hb.Part("tail")  # A crystal-tipped tail, carried low
+    tube_path(p, [((0, 0.1, 0.92), 0.05, 0.05), ((0, 0.35, 0.8), 0.04, 0.04), ((0, 0.6, 0.55), 0.03, 0.03),
+                  ((0, 0.8, 0.35), 0.02, 0.02)], flesh, sides=6)
+    p.tube((0, 0.8, 0.35), (0, 1.05, 0.25), 0.05, 0.0, crystal, sides=4, squash=(1.0, 0.3))
+    c.add(p, rigid="pelvis")
+    p = hb.Part("head")
+    tube_path(p, [((0, -0.1, 1.56), 0.045, 0.045), ((0, -0.02, 1.61), 0.08, 0.08), ((0, 0.1, 1.65), 0.065, 0.065),
+                  ((0, 0.26, 1.7), 0.025, 0.025)], flesh, sides=8)
+    p.box((0, -0.09, 1.61), (0.1, 0.02, 0.016), crystal)
+    for s in (-1, 1):  # A crown of gold horns swept back
+        spike(p, (s * 0.05, 0.02, 1.66), (s * 0.12, 0.3, 1.82), 0.03, "gold", sides=5)
+    c.add(p, bones=["neck_01", "Head"])
+    arms(c, BOTH, [(0.12, 0.05), (0.3, 0.04), (0.47, 0.034)], [(0.47, 0.034), (0.62, 0.036), (0.77, 0.027)], flesh,
+         2, plate, 0.1, hand_r=0.035)
+    for side, s in BOTH:  # Two blades per arm, one over and one under
+        p = hb.Part(f"blade_{side}")
+        for dz, ln in ((0.05, 0.36), (-0.05, 0.26)):
+            p.tube((s * 0.5, -0.03, SHOULDER_Z + dz), (s * 0.8, -0.05, SHOULDER_Z + dz * 1.3), 0.035, 0.04,
+                   crystal, sides=4, squash=(1.0, 0.3))
+            p.tube((s * 0.8, -0.05, SHOULDER_Z + dz * 1.3), (s * (0.8 + ln), -0.06, SHOULDER_Z + dz), 0.04, 0.0,
+                   crystal, sides=4, squash=(1.0, 0.3))
+        p.box((s * 0.6, 0.0, SHOULDER_Z), (0.2, 0.08, 0.08), plate)
+        c.add(p, rigid=f"lowerarm_{side}")
+    legs(c, [(0.95, 0.07, 0.02), (0.75, 0.06, -0.02), (0.52, 0.04, -0.02)],
+         [(0.52, 0.04, -0.02), (0.3, 0.045, 0.05), (0.08, 0.03, 0.06)], flesh, 3, crystal)
+    c.save()
+
+
+def warden():
+    """The Warden of each stratum: the armour of a Pact soldier, emptied and filled by the brood. A red light in
+    the helm, the banner it still guards on its back, a long blade of bone and iron for a right arm."""
+    c = Creature("warden")
+    iron, dark, cloth, glow = "iron", "iron_dark", "cloth_crimson", "glow_red"
+    p = hb.Part("trunk")  # A cuirass with nothing in it but dark
+    tube_path(p, [((0, 0.0, 0.86), 0.16, 0.12), ((0, 0.0, 1.0), 0.17, 0.13), ((0, 0.0, 1.18), 0.21, 0.15),
+                  ((0, 0.0, 1.36), 0.24, 0.16), ((0, 0.0, 1.46), 0.15, 0.11)], [dark, iron, iron, iron], sides=10)
+    p.box((0, -0.15, 1.24), (0.05, 0.04, 0.3), "rust")  # A split down the breastplate, light inside
+    p.box((0, -0.14, 1.24), (0.025, 0.04, 0.26), glow)
+    for s in (-1, 1):  # Layered pauldrons
+        for k in range(3):
+            p.ball((s * (0.27 + k * 0.03), 0.0, 1.47 - k * 0.07), 0.13 - k * 0.02, iron if k % 2 == 0 else dark,
+                   scale=(1.2, 1.1, 0.5))
+    p.box((0, 0.2, 1.1), (0.05, 0.05, 1.5), "wood_dark")  # The banner's pole, strapped to the back
+    p.box((0, 0.2, 1.86), (0.5, 0.04, 0.04), "wood_dark")
+    hem = [(0.24 - k * 0.12, 0.95 + (k % 2) * 0.12) for k in range(5)]
+    p.prism([(0.24, 1.85), (-0.24, 1.85)] + list(reversed(hem)), 0.02, cloth, y=0.24)
+    p.box((0, 0.255, 1.5), (0.16, 0.02, 0.16), "gold")  # Its faded sigil
+    c.add(p, bones=["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "clavicle_l", "clavicle_r"])
+    p = hb.Part("skirt")  # Mail and torn cloth over the legs
+    tube_path(p, [((0, 0.0, 0.92), 0.19, 0.14), ((0, 0.0, 0.62), 0.24, 0.18)], dark, sides=10, caps=False)
+    for k in range(8):
+        a = k * 2 * math.pi / 8
+        p.box((math.cos(a) * 0.23, math.sin(a) * 0.17, 0.6), (0.09, 0.02, 0.16), cloth, rot=(0, 0, a + math.pi / 2))
+    c.add(p, bones=["pelvis", "thigh_l", "thigh_r"])
+    p = hb.Part("head")  # An empty great helm, horned, a red light in the slit
+    tube_path(p, [((0, 0.0, 1.5), 0.1, 0.1), ((0, 0.0, 1.62), 0.13, 0.13), ((0, 0.0, 1.78), 0.12, 0.12),
+                  ((0, 0.0, 1.84), 0.06, 0.06)], iron, sides=8)
+    p.box((0, -0.12, 1.67), (0.15, 0.03, 0.025), "ink")
+    p.box((0, -0.115, 1.67), (0.1, 0.03, 0.015), glow)
+    for s in (-1, 1):
+        p.tube((s * 0.11, 0.0, 1.74), (s * 0.24, -0.04, 1.86), 0.035, 0.02, "bone_old", sides=5)
+        p.tube((s * 0.24, -0.04, 1.86), (s * 0.26, -0.1, 2.02), 0.02, 0.0, "bone_old", sides=5)
+    c.add(p, bones=["neck_01", "Head"])
+    arms(c, BOTH, [(0.15, 0.075), (0.3, 0.065), (0.47, 0.055)], [(0.47, 0.055), (0.62, 0.06), (0.76, 0.05)],
+         iron, 0, dark, 0.1, hand_r=0.055)
+    p = hb.Part("blade")  # The right forearm ends in a long blade of bone bound with iron
+    p.box((-0.68, 0.0, SHOULDER_Z), (0.2, 0.13, 0.13), dark)
+    p.tube((-0.8, 0.0, SHOULDER_Z), (-1.4, -0.03, SHOULDER_Z + 0.04), 0.06, 0.05, "bone", sides=4,
+           squash=(1.0, 0.25))
+    p.tube((-1.4, -0.03, SHOULDER_Z + 0.04), (-1.68, -0.05, SHOULDER_Z + 0.02), 0.05, 0.0, "bone", sides=4,
+           squash=(1.0, 0.25))
+    for k in range(3):
+        p.box((-0.9 - k * 0.15, 0.0, SHOULDER_Z), (0.03, 0.06, 0.16), "rust")
+    c.add(p, rigid="lowerarm_r")
+    p = hb.Part("claw")  # The left gauntlet, burst open by claws
+    p.ball((0.84, 0.0, SHOULDER_Z), 0.07, dark, scale=(1.3, 1.0, 0.8))
+    for k in range(4):
+        off = (k - 1.5) * 0.04
+        p.tube((0.88, off, SHOULDER_Z), (1.06, off - 0.08, SHOULDER_Z - 0.05), 0.018, 0.0, "bone_old", sides=4)
+    c.add(p, rigid="hand_l")
+    legs(c, [(0.95, 0.1, 0.0), (0.75, 0.09, -0.01), (0.52, 0.075, -0.01)],
+         [(0.52, 0.075, -0.01), (0.3, 0.08, 0.02), (0.08, 0.07, 0.03)], iron, 0, dark, hip_x=0.11)
+    c.save()
+
+
+BUILDS = (("crawler", crawler), ("carapace", carapace), ("stalker", stalker), ("echo", echo),
+          ("shellback", shellback), ("matron", matron), ("gilded", gilded), ("warden", warden))
+for name, build in BUILDS:
     if not ONLY or name in ONLY:
         build()
