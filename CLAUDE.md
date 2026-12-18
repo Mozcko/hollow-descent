@@ -49,7 +49,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
   wall torch, banners a/b/c, bonfire, floor items, souls, chests skinned with the placeholder's clips, forge and store-room
   pieces) at the sizes the game places them. `assets-src/custom/relics_kit.py` builds the 19 `prop_relic_*.glb` (they float
-  over the hero during the relic choice). `assets-src/custom/weapons_kit.py` builds every `wpn_*.glb` but the
+  over the hero during the relic choice). `assets-src/custom/strata_decor.py` builds each stratum's corner decoration
+  (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds every `wpn_*.glb` but the
   sword and kite shield (grip at the origin, blade up +Z).
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds
   `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,

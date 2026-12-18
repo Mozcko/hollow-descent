@@ -46,6 +46,11 @@ namespace hd {
         return model(std::string("env_") + piece + "_a" + std::to_string(std::clamp(act, 0, kActs - 1) + 1));
     }
 
+    const mge::GpuModel& Kit::decor(const std::string& base, int act) const {
+        const std::string own = base + "_a" + std::to_string(std::clamp(act, 0, kActs - 1) + 1);
+        return m_models.count(own) ? model(own) : model(base);
+    }
+
     const mge::GpuModel* Kit::piece(PieceKind kind, int act) const {
         switch (kind) {
         case PieceKind::Floor: return &actPiece("floor", act);
@@ -61,10 +66,10 @@ namespace hd {
         case PieceKind::Grindstone: return &model("prop_grindstone");
         case PieceKind::GoldBars: return &model("prop_gold_bars");
         case PieceKind::IronBars: return &model("prop_iron_bars");
-        case PieceKind::WoodLogs: return &model("prop_logs");
-        case PieceKind::StoneChunks: return &model("prop_stone_chunks");
-        case PieceKind::Textiles: return &model("prop_textiles");
-        case PieceKind::PartsPile: return &model("prop_parts");
+        case PieceKind::WoodLogs: return &decor("prop_logs", act);
+        case PieceKind::StoneChunks: return &decor("prop_stone_chunks", act);
+        case PieceKind::Textiles: return &decor("prop_textiles", act);
+        case PieceKind::PartsPile: return &decor("prop_parts", act);
         }
         return nullptr;
     }
