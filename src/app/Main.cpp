@@ -13,7 +13,7 @@
 // HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_ARMOR=0..2 a full set
 // (leather, chain, plate; -1 none); HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1
 // lines up every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order); HD_UNLOCK=1 unlocks every
-// class and act (not saved).
+// class and act (not saved); HD_WINDOW=WxH sets the window size.
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -34,10 +34,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
 #include <sstream>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -278,6 +280,8 @@ namespace {
 
             m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
             if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
+            m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
+            if (!m_headless) loadSettings();
 
             mge::GpuDevice& device = m_gpu->device();
             const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
@@ -292,21 +296,7 @@ namespace {
             if (!m_renderer->valid() || !m_ui2d->valid() || !m_particles->valid() || !m_palette->valid() ||
                 !m_instances->valid())
                 return false;
-            if (m_post) {
-                mge::PostSettings post;
-                post.bloom = true;
-                post.bloomThreshold = 1.0f;
-                post.bloomIntensity = 0.5f;
-                post.tonemap = mge::Tonemap::Aces;
-                post.exposure = 1.0f;
-                post.colorGrading = true;
-                post.grade.contrast = 1.08f;
-                post.grade.saturation = 0.9f;
-                post.grade.temperature = 0.08f;
-                post.vignette = 0.45f;
-                post.fxaa = true;
-                m_post->setSettings(post);
-            }
+            applyGraphics();
             mge::ShadowSettings shadows;
             shadows.enabled = true;
             shadows.maxDistance = 35.0f;
@@ -556,6 +546,13 @@ namespace {
             config.title = "Hollow Descent";
             config.width = 1280;
             config.height = 720;
+            if (const char* size = std::getenv("HD_WINDOW")) { // "WxH", to try the UI at other sizes
+                int w = 0, h = 0;
+                if (std::sscanf(size, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 240) {
+                    config.width = w;
+                    config.height = h;
+                }
+            }
             config.tickRate = 1.0 / hd::Game::kStep;
             return config;
         }
@@ -1825,8 +1822,8 @@ namespace {
             const float aspect = float(sceneW) / float(sceneH > 0 ? sceneH : 1);
             mge::Transform camTransform;
             m_camera.apply(camTransform);
-            if (m_shake > 0.0f) {
-                const float s = m_shake * m_shake * 0.08f;
+            if (m_shake > 0.0f && m_shakeAmount > 0.0f) {
+                const float s = m_shake * m_shake * 0.08f * m_shakeAmount;
                 camTransform.position +=
                     glm::vec3(std::sin(m_clock * 71.0f), std::sin(m_clock * 53.0f), 0.0f) * s;
             }
@@ -1953,6 +1950,10 @@ namespace {
         void drawUi(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                     std::uint32_t height, const glm::mat4& viewProj, bool titleOnly) {
             const glm::vec2 screen{float(width), float(height)};
+            // The UI follows the window: 1 at 1280 x 720, times the player's "UI size"
+            m_uiScreen = screen;
+            m_uiScale = std::clamp(std::min(screen.x / 1280.0f, screen.y / 720.0f), 0.5f, 3.0f) * m_uiSize;
+            m_ui.setScale(m_uiScale);
             const bool menu = m_screen != Screen::Game;
             m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
             const bool inRun = m_game && !titleOnly && m_screen != Screen::ClassSelect &&
@@ -1979,18 +1980,18 @@ namespace {
             if (m_fade > 0.0f) m_ui2d->rect({0, 0}, screen, {0, 0, 0, std::min(1.0f, m_fade)});
             if (m_game && m_bannerTimer > 0.0f && m_screen == Screen::Game) {
                 const float a = std::min(1.0f, m_bannerTimer);
-                const float band = m_bannerEpitaph.empty() ? 80.0f : 130.0f;
-                m_ui2d->rect({0, screen.y * 0.22f - 16.0f}, {screen.x, band}, {0, 0, 0, 0.55f * a});
+                const float band = px(m_bannerEpitaph.empty() ? 80.0f : 130.0f);
+                m_ui2d->rect({0, screen.y * 0.22f - px(16.0f)}, {screen.x, band}, {0, 0, 0, 0.55f * a});
                 centeredText(screen, m_bannerTitle, screen.y * 0.22f, 4.0f, {0.9f, 0.8f, 0.6f, a});
                 if (!m_bannerSubtitle.empty())
-                    centeredText(screen, m_bannerSubtitle, screen.y * 0.22f + 44.0f, 2.0f,
+                    centeredText(screen, m_bannerSubtitle, screen.y * 0.22f + px(44.0f), 2.0f,
                                  {0.8f, 0.75f, 0.7f, a});
                 // The floor's epitaph fades in after the name
                 const float e = std::clamp((5.0f - m_bannerTimer) / 0.8f, 0.0f, 1.0f) * a;
-                float y = screen.y * 0.22f + 76.0f;
-                for (const std::string& line : wrapLines(m_bannerEpitaph, screen.x * 0.8f, 2.0f)) {
+                float y = screen.y * 0.22f + px(76.0f);
+                for (const std::string& line : wrapLines(m_bannerEpitaph, screen.x * 0.8f, px(2.0f))) {
                     centeredText(screen, line, y, 2.0f, {0.65f, 0.62f, 0.6f, e});
-                    y += 22.0f;
+                    y += px(22.0f);
                 }
             }
             if (m_screen == Screen::Prologue) {
@@ -1998,11 +1999,11 @@ namespace {
                 const float a = std::clamp((m_clock - m_prologueStart) / 1.2f, 0.0f, 1.0f);
                 const std::vector<std::string> lines =
                     wrapLines(std::string(hd::lore::kPrologue[std::size_t(m_prologueBlock)]),
-                              std::min(screen.x * 0.8f, 1100.0f), 2.5f);
-                float y = screen.y * 0.42f - float(lines.size()) * 15.0f;
+                              std::min(screen.x * 0.8f, px(1100.0f)), px(2.5f));
+                float y = screen.y * 0.42f - float(lines.size()) * px(15.0f);
                 for (const std::string& line : lines) {
                     centeredText(screen, line, y, 2.5f, {0.85f, 0.8f, 0.7f, a});
-                    y += 30.0f;
+                    y += px(30.0f);
                 }
             }
             if (m_game && m_game->dead())
@@ -2015,8 +2016,10 @@ namespace {
             m_ui2d->flush(cmd, target);
         }
 
+        // Text centred on the screen; `scale` is for 1280 x 720 (the UI scale applies, capped to the width)
         void centeredText(const glm::vec2& screen, const std::string& text, float y, float scale,
                           const glm::vec4& color) {
+            scale = std::min(scale * m_uiScale, screen.x * 0.95f / std::max(1.0f, float(text.size()) * 8.0f));
             m_ui2d->text({screen.x * 0.5f - float(text.size()) * 4.0f * scale, y}, text, color, scale);
         }
 
@@ -2040,16 +2043,19 @@ namespace {
         void bigText(const glm::vec2& screen, const std::string& text, const glm::vec3& color, float alpha) {
             const float a = std::clamp(alpha, 0.0f, 1.0f);
             m_ui2d->rect({0, screen.y * 0.4f}, {screen.x, screen.y * 0.2f}, {0, 0, 0, 0.7f * a});
-            centeredText(screen, text, screen.y * 0.5f - 24.0f, 6.0f, glm::vec4(color, a));
+            centeredText(screen, text, screen.y * 0.5f - px(24.0f), 6.0f, glm::vec4(color, a));
         }
 
         // Isaac-style map: the rooms you have seen, the boss room always (so you know where to go)
         void minimap(const glm::vec2& screen) {
             const hd::Dungeon& d = m_game->dungeon();
-            const float cell = m_bigMap ? 30.0f : 9.0f;
+            // The big map fills most of the screen; the corner one scales with the UI
+            const float fitCell =
+                std::min((screen.x * 0.9f) / float(d.width()), (screen.y * 0.8f) / float(d.height()));
+            const float cell = m_bigMap ? std::min(px(30.0f), fitCell) : px(9.0f);
             const glm::vec2 size(float(d.width()) * cell, float(d.height()) * cell);
             const glm::vec2 origin =
-                m_bigMap ? (screen - size) * 0.5f : glm::vec2(screen.x - size.x - 16.0f, 16.0f);
+                m_bigMap ? (screen - size) * 0.5f : glm::vec2(screen.x - size.x - px(16.0f), px(16.0f));
             m_ui2d->rect(origin - glm::vec2(6.0f), size + glm::vec2(12.0f),
                          {0.0f, 0.0f, 0.0f, m_bigMap ? 0.8f : 0.45f});
             const hd::Room& boss = d.rooms()[std::size_t(d.bossRoom())];
@@ -2096,9 +2102,8 @@ namespace {
                     marker(ch.position, {1.0f, 0.9f, 0.4f, 1.0f}, cell * 0.4f);
             marker(m_game->playerPosition(), {1.0f, 1.0f, 1.0f, 1.0f}, cell * 0.55f);
             if (m_bigMap)
-                m_ui2d->text(origin + glm::vec2(0.0f, size.y + 12.0f),
-                             "Orange bonfire  Gold treasure  Purple shrine  Red boss  Blue way down",
-                             {0.8f, 0.8f, 0.8f, 1.0f}, 1.5f);
+                centeredText(screen, "Orange bonfire  Gold treasure  Purple shrine  Red boss  Blue way down",
+                             origin.y + size.y + px(12.0f), 1.5f, {0.8f, 0.8f, 0.8f, 1.0f});
         }
 
         void hud(const glm::mat4& viewProj, const glm::vec2& screen) {
@@ -2112,23 +2117,24 @@ namespace {
                     if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0),
                                                         screen))
                         ghostHealthBar(*p, e.health / e.maxHealth,
-                                       i < m_enemyGhosts.size() ? m_enemyGhosts[i].ghost : 0.0f, {64, 6},
+                                       i < m_enemyGhosts.size() ? m_enemyGhosts[i].ghost : 0.0f,
+                                       {px(64), px(6)},
                                        e.elite != hd::Elite::None ? glm::vec4(0.95f, 0.65f, 0.1f, 1.0f)
                                                                   : glm::vec4(0.85f, 0.2f, 0.2f, 1.0f));
                 if (e.state == EnemyState::Parried)
                     if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.9f * scale, 0),
                                                         screen))
-                        m_ui.healthBar(*p, 1.0f, {16, 16}, {1.0f, 0.9f, 0.3f, 0.9f});
+                        m_ui.healthBar(*p, 1.0f, {px(16), px(16)}, {1.0f, 0.9f, 0.3f, 0.9f});
             }
             if (m_lockedEnemy >= 0 && std::size_t(m_lockedEnemy) < g.enemies().size()) {
                 const hd::Enemy& e = g.enemies()[std::size_t(m_lockedEnemy)];
                 const float scale = g.rules.stats(e.kind).scale;
                 if (auto p =
                         mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 1.3f * scale, 0), screen))
-                    m_ui.healthBar(*p, 1.0f, {8, 8}, {1.0f, 1.0f, 1.0f, 0.9f});
+                    m_ui.healthBar(*p, 1.0f, {px(8), px(8)}, {1.0f, 1.0f, 1.0f, 0.9f});
             }
 
-            m_ui.beginPanel("bars", mge::ui::Rect{{16, 16}, {340, 0}});
+            beginMenu("bars", mge::ui::Anchor::TopLeft, {340, 0}, mge::ui::Axis::Column, {16, 16});
             ghostBar(g.health() / g.maxHealth(), m_playerGhost.ghost,
                      "HP " + std::to_string(int(std::ceil(g.health()))), {0.75f, 0.15f, 0.12f, 1.0f});
             m_ui.progressBar(g.stamina() / g.maxStamina(), "STAMINA", {0.25f, 0.7f, 0.3f, 1.0f});
@@ -2147,20 +2153,20 @@ namespace {
                 const hd::RelicInfo info = hd::relicInfo(r);
                 m_ui.label((info.rarity == hd::Rarity::Cursed ? "! " : "* ") + std::string(info.name), wrap);
             }
-            m_ui.endPanel();
+            endMenu();
 
-            m_ui.beginPanel("souls", mge::ui::Anchor::BottomRight, {200, 0});
+            beginMenu("souls", mge::ui::Anchor::BottomRight, {200, 0});
             mge::ui::TextOptions right;
             right.align = mge::ui::Align::Right;
             m_ui.label("Souls " + std::to_string(g.souls()), right);
-            m_ui.endPanel();
+            endMenu();
 
             if (g.bossIndex() >= 0 && g.bossFight()) {
                 const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
-                m_ui.beginPanel("boss", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -48});
+                beginMenu("boss", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -48});
                 m_ui.label(std::string(g.rules.stats(boss.kind).name));
                 ghostBar(boss.health / boss.maxHealth, m_bossGhost.ghost, {}, {0.7f, 0.12f, 0.1f, 1.0f});
-                m_ui.endPanel();
+                endMenu();
             }
 
             mge::ui::TextOptions center;
@@ -2190,18 +2196,72 @@ namespace {
                 case hd::Game::Interaction::None: break;
                 }
                 if (!prompt.empty()) {
-                    m_ui.beginPanel("prompt", mge::ui::Anchor::Bottom, {560, 0}, mge::ui::Axis::Column,
-                                    {0, -130});
+                    beginMenu("prompt", mge::ui::Anchor::Bottom, {560, 0}, mge::ui::Axis::Column, {0, -130});
                     m_ui.label(prompt, center);
-                    m_ui.endPanel();
+                    endMenu();
                 }
             }
             if (m_messageTimer > 0.0f) {
-                m_ui.beginPanel("message", mge::ui::Anchor::Top, {760, 0}, mge::ui::Axis::Column, {0, 150});
+                beginMenu("message", mge::ui::Anchor::Top, {760, 0}, mge::ui::Axis::Column, {0, 150});
                 m_ui.label(m_message, center);
-                m_ui.endPanel();
+                endMenu();
             }
         }
+
+        // Logical pixels (laid out for 1280 x 720) to screen pixels
+        float px(float v) const { return v * m_uiScale; }
+
+        // A panel sized for 1280 x 720, scaled with the window; when its content is taller than the screen it
+        // shrinks (measured the frame before) until it fits, so its last button never ends up off screen
+        void beginMenu(std::string_view id, mge::ui::Anchor anchor, glm::vec2 size,
+                       mge::ui::Axis axis = mge::ui::Axis::Column, glm::vec2 offset = glm::vec2(0.0f)) {
+            m_menuId = std::string(id);
+            const auto it = m_panelFit.find(m_menuId);
+            m_menuFit = it == m_panelFit.end() ? 1.0f : it->second;
+            const float scale = m_uiScale * m_menuFit;
+            m_menuOffset = 2.0f * std::abs(offset.y) * scale; // A centred panel moved down needs it twice
+            m_ui.setScale(scale);
+            size *= scale;
+            size.x = std::min(size.x, m_uiScreen.x - 2.0f * kUiMargin);
+            m_ui.beginPanel(id, anchor, size, axis, offset * scale);
+            m_ui.spacer(0.0f);
+            m_menuTop = m_ui.lastRect().pos.y;
+        }
+        void endMenu() {
+            m_ui.spacer(0.0f);
+            const float content = m_ui.lastRect().pos.y - m_menuTop;
+            m_ui.endPanel();
+            const float scale = m_uiScale * m_menuFit;
+            const float needed = content + 2.0f * m_ui.style().padding * scale + m_menuOffset;
+            const float natural = needed / std::max(m_menuFit, 0.01f); // Its height at full size
+            const float available = m_uiScreen.y - 2.0f * kUiMargin;
+            m_panelFit[m_menuId] = std::clamp(available / std::max(natural, 1.0f), 0.35f, 1.0f);
+            m_ui.setScale(m_uiScale);
+        }
+        // A setting's row: its name, the slider's track and the value ("100%"), in fixed shares of the width
+        bool valueSlider(const char* label, float& value, float min, float max, float step,
+                         const std::string& shown) {
+            m_ui.beginRow();
+            m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
+            m_ui.label(label);
+            m_ui.nextSize(mge::ui::Size::percent(0.3f), mge::ui::Size::autoSize());
+            const bool changed = m_ui.slider(std::string("##") + label, value, min, max, step);
+            mge::ui::TextOptions right;
+            right.align = mge::ui::Align::Right;
+            right.muted = true;
+            m_ui.label(shown, right);
+            m_ui.endLayout();
+            return changed;
+        }
+        // A heading inside a menu
+        void heading(const char* text) {
+            mge::ui::TextOptions o;
+            o.align = mge::ui::Align::Center;
+            o.muted = true;
+            m_ui.spacer(px(4.0f));
+            m_ui.label(text, o);
+        }
+        static std::string percent(float v) { return std::to_string(int(std::lround(v * 100.0f))) + "%"; }
 
         // A description under a button: muted, wrapped to the panel (buttons don't wrap, so they keep short
         // names)
@@ -2222,7 +2282,7 @@ namespace {
         void titleMenu() {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.beginPanel("title", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 60});
+            beginMenu("title", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 60});
             center.wrap = true;
             m_ui.label("A soulslike roguelike", center);
             if (m_progress.runs > 0)
@@ -2241,13 +2301,15 @@ namespace {
                 m_screen = Screen::Settings;
             }
             if (m_ui.button("Quit")) requestStop();
-            m_ui.endPanel();
+            endMenu();
         }
 
         // The prologue's buttons (its text is drawn by drawUi): next block, or skip it all
         void prologueMenu() {
-            m_ui.beginPanel("prologue", mge::ui::Anchor::Bottom, {420, 0}, mge::ui::Axis::Row, {0, -60});
+            beginMenu("prologue", mge::ui::Anchor::Bottom, {420, 0}, mge::ui::Axis::Row, {0, -60});
             const bool last = m_prologueBlock + 1 >= int(hd::lore::kPrologue.size());
+            const auto half = mge::ui::Size::percent(last ? 1.0f : 0.5f);
+            m_ui.nextSize(half, mge::ui::Size::autoSize());
             if (m_ui.button(last ? "Descend" : "Continue")) {
                 if (last) {
                     endPrologue();
@@ -2256,20 +2318,23 @@ namespace {
                     m_prologueStart = m_clock;
                 }
             }
+            m_ui.nextSize(half, mge::ui::Size::autoSize());
             if (!last && m_ui.button("Skip")) endPrologue();
-            m_ui.endPanel();
+            endMenu();
         }
 
         void classMenu() {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.beginPanel("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column,
-                            {m_pickAct ? 0.0f : -260.0f, 60});
+            beginMenu("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column,
+                      {m_pickAct ? 0.0f : -260.0f, 60});
             if (!m_pickAct) {
                 m_ui.label("CHOOSE YOUR CLASS", center);
                 m_ui.beginRow();
+                m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
                 if (m_ui.button(std::string("Race: ") + std::string(hd::raceDef(m_look.race).name)))
                     m_look.race = Race((int(m_look.race) + 1) % hd::kRaceCount);
+                m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
                 if (m_ui.button(m_look.female ? "Body: female" : "Body: male"))
                     m_look.female = !m_look.female;
                 m_ui.endLayout();
@@ -2316,7 +2381,7 @@ namespace {
                 else
                     m_screen = Screen::Title;
             }
-            m_ui.endPanel();
+            endMenu();
         }
 
         void relicMenu() {
@@ -2328,7 +2393,7 @@ namespace {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             // Low on the screen: the relics on offer float above it, over the hero
-            m_ui.beginPanel("relic", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -40});
+            beginMenu("relic", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -40});
             m_ui.label("CHOOSE A RELIC", center);
             const std::array<hd::Relic, 3> choice = g.relicChoice();
             int hovered = -1;
@@ -2352,13 +2417,13 @@ namespace {
                 m_ui.popId();
             }
             if (m_ui.button("Leave it")) g.chooseRelic(-1);
-            m_ui.endPanel();
+            endMenu();
             m_relicHover = hovered;
             if (!g.choosingRelic()) resume();
         }
 
         void pauseMenu() {
-            m_ui.beginPanel("pause", mge::ui::Anchor::Center, {300, 0});
+            beginMenu("pause", mge::ui::Anchor::Center, {300, 0});
             mge::ui::TextOptions title;
             title.align = mge::ui::Align::Center;
             m_ui.label("PAUSED", title);
@@ -2378,27 +2443,122 @@ namespace {
                 m_screen = Screen::Title;
             }
             if (m_ui.button("Quit")) requestStop();
-            m_ui.endPanel();
+            endMenu();
         }
 
         void settingsMenu() {
-            m_ui.beginPanel("settings", mge::ui::Anchor::Center, {420, 0});
+            beginMenu("settings", mge::ui::Anchor::Center, {900, 0});
             mge::ui::TextOptions title;
             title.align = mge::ui::Align::Center;
             m_ui.label("SETTINGS", title);
-            m_ui.slider("Look sensitivity", m_sensitivity, 0.03f, 0.5f, 0.01f);
-            m_ui.toggle("Invert Y", m_invertY);
+            bool graphics = false;
+            m_ui.beginRow();
+            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+            heading("DISPLAY");
+            graphics |= m_ui.toggle("Fullscreen", m_fullscreen);
+            graphics |= m_ui.toggle("VSync", m_vsync);
+            valueSlider("UI size", m_uiSize, 0.6f, 1.6f, 0.05f, percent(m_uiSize));
+            heading("GRAPHICS");
+            graphics |= valueSlider("Resolution", m_renderScale, 0.5f, 1.0f, 0.05f, percent(m_renderScale));
+            graphics |= valueSlider("Brightness", m_brightness, 0.5f, 1.8f, 0.05f, percent(m_brightness));
             m_ui.toggle("Shadows", m_shadowsOn);
-            if (m_ui.slider("Volume", m_volume, 0.0f, 1.0f, 0.05f) && m_audio)
+            graphics |= m_ui.toggle("Bloom", m_bloom);
+            graphics |= m_ui.toggle("Anti-aliasing", m_fxaa);
+            graphics |= m_ui.toggle("Vignette", m_vignette);
+            m_ui.endLayout();
+            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+            heading("CONTROLS");
+            valueSlider("Sensitivity", m_sensitivity, 0.03f, 0.5f, 0.01f, percent(m_sensitivity / 0.15f));
+            m_ui.toggle("Invert Y", m_invertY);
+            valueSlider("Camera shake", m_shakeAmount, 0.0f, 1.0f, 0.1f, percent(m_shakeAmount));
+            heading("AUDIO");
+            if (valueSlider("Volume", m_volume, 0.0f, 1.0f, 0.05f, percent(m_volume)) && m_audio)
                 m_audio->setMasterVolume(m_volume);
-            if (m_ui.button("Back") || m_ui.backPressed())
+            m_ui.endLayout();
+            m_ui.endLayout();
+            if (graphics) applyGraphics();
+            if (m_ui.button("Back") || m_ui.backPressed()) {
+                saveSettings();
                 m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
-            m_ui.endPanel();
+            }
+            endMenu();
+        }
+
+        // The display and graphics settings onto the window, the swapchain and the post-processing
+        void applyGraphics() {
+            if (m_post) {
+                mge::PostSettings post;
+                post.renderScale = m_renderScale;
+                post.bloom = m_bloom;
+                post.bloomThreshold = 1.0f;
+                post.bloomIntensity = 0.5f;
+                post.tonemap = mge::Tonemap::Aces;
+                post.exposure = m_brightness;
+                post.colorGrading = true;
+                post.grade.contrast = 1.08f;
+                post.grade.saturation = 0.9f;
+                post.grade.temperature = 0.08f;
+                post.vignette = m_vignette ? 0.45f : 0.0f;
+                post.fxaa = m_fxaa;
+                post.dither = false;
+                m_post->setSettings(post);
+            }
+            if (m_gpu && m_gpu->vsync() != m_vsync) m_gpu->setVsync(m_vsync);
+            if (m_platform && !m_headless) {
+                SDL_Window* window = m_platform->getWindow().getSDLWindow();
+                const bool isFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+                if (isFullscreen != m_fullscreen) SDL_SetWindowFullscreen(window, m_fullscreen);
+            }
+        }
+
+        // settings.cfg: one "key value" per line; unknown keys are ignored, missing ones keep their default
+        void loadSettings() {
+            std::ifstream in(m_settingsFile);
+            std::string key;
+            float value = 0.0f;
+            while (in >> key >> value) {
+                if (key == "sensitivity")
+                    m_sensitivity = std::clamp(value, 0.03f, 0.5f);
+                else if (key == "invert_y")
+                    m_invertY = value != 0.0f;
+                else if (key == "volume")
+                    m_volume = std::clamp(value, 0.0f, 1.0f);
+                else if (key == "shadows")
+                    m_shadowsOn = value != 0.0f;
+                else if (key == "ui_size")
+                    m_uiSize = std::clamp(value, 0.6f, 1.6f);
+                else if (key == "render_scale")
+                    m_renderScale = std::clamp(value, 0.5f, 1.0f);
+                else if (key == "brightness")
+                    m_brightness = std::clamp(value, 0.5f, 1.8f);
+                else if (key == "camera_shake")
+                    m_shakeAmount = std::clamp(value, 0.0f, 1.0f);
+                else if (key == "fullscreen")
+                    m_fullscreen = value != 0.0f;
+                else if (key == "vsync")
+                    m_vsync = value != 0.0f;
+                else if (key == "bloom")
+                    m_bloom = value != 0.0f;
+                else if (key == "fxaa")
+                    m_fxaa = value != 0.0f;
+                else if (key == "vignette")
+                    m_vignette = value != 0.0f;
+            }
+            if (m_audio) m_audio->setMasterVolume(m_volume);
+        }
+        void saveSettings() const {
+            if (m_headless) return;
+            std::ofstream out(m_settingsFile);
+            out << "sensitivity " << m_sensitivity << "\ninvert_y " << m_invertY << "\nvolume " << m_volume
+                << "\nshadows " << m_shadowsOn << "\nui_size " << m_uiSize << "\nrender_scale "
+                << m_renderScale << "\nbrightness " << m_brightness << "\ncamera_shake " << m_shakeAmount
+                << "\nfullscreen " << m_fullscreen << "\nvsync " << m_vsync << "\nbloom " << m_bloom
+                << "\nfxaa " << m_fxaa << "\nvignette " << m_vignette << "\n";
         }
 
         void bonfireMenu() {
             hd::Game& g = *m_game;
-            m_ui.beginPanel("bonfire", mge::ui::Anchor::Center, {440, 0});
+            beginMenu("bonfire", mge::ui::Anchor::Center, {440, 0});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label("BONFIRE", center);
@@ -2422,7 +2582,7 @@ namespace {
             note("In hand: " + weaponNeeds(g, g.weapon()), true);
             if (m_ui.button("Equipment")) openInventory(Screen::Bonfire);
             if (m_ui.button("Leave") || m_ui.backPressed()) resume();
-            m_ui.endPanel();
+            endMenu();
             for (const hd::Event& e : g.events()) onEvent(e);
             g.events().clear();
         }
@@ -2470,7 +2630,7 @@ namespace {
                 return std::string(hd::weaponDef(w).name) + (level > 0 ? " +" + std::to_string(level) : "");
             };
             const float load = g.loadFactor();
-            m_ui.beginPanel("inventory", mge::ui::Anchor::Center, {1000, 0}, mge::ui::Axis::Column, {0, 20});
+            beginMenu("inventory", mge::ui::Anchor::Center, {1000, 0}, mge::ui::Axis::Column, {0, 20});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label("EQUIPMENT", center);
@@ -2549,14 +2709,14 @@ namespace {
                 m_screen = m_inventoryFrom;
                 if (m_screen == Screen::Game) resume();
             }
-            m_ui.endPanel();
+            endMenu();
             for (const hd::Event& e : g.events()) onEvent(e);
             g.events().clear();
         }
 
         void forgeMenu() {
             hd::Game& g = *m_game;
-            m_ui.beginPanel("forge", mge::ui::Anchor::Center, {460, 0});
+            beginMenu("forge", mge::ui::Anchor::Center, {460, 0});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label("FORGE", center);
@@ -2572,7 +2732,7 @@ namespace {
                 }
             }
             if (m_ui.button("Leave") || m_ui.backPressed()) resume();
-            m_ui.endPanel();
+            endMenu();
             for (const hd::Event& e : g.events()) onEvent(e);
             g.events().clear();
         }
@@ -2592,7 +2752,7 @@ namespace {
         }
 
         void deathMenu() {
-            m_ui.beginPanel("dead", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
+            beginMenu("dead", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             wrapped("Fell at depth " + std::to_string(m_game->depth()) + "  -  " +
@@ -2602,11 +2762,11 @@ namespace {
                 m_screen = Screen::ClassSelect;
             }
             if (m_ui.button("Title")) m_screen = Screen::Title;
-            m_ui.endPanel();
+            endMenu();
         }
 
         void victoryMenu() {
-            m_ui.beginPanel("victory", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
+            beginMenu("victory", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             wrapped("The Hollow Heart is still. " + std::to_string(m_game->kills()) + " kills");
@@ -2615,7 +2775,7 @@ namespace {
                 m_screen = Screen::ClassSelect;
             }
             if (m_ui.button("Title")) m_screen = Screen::Title;
-            m_ui.endPanel();
+            endMenu();
         }
 
         void resume() {
@@ -2765,6 +2925,14 @@ namespace {
         hd::Actor m_preview; // The class select's hero
         PreviewKey m_previewKey;
         hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
+        // UI scale: m_uiScale = the window's size against 1280 x 720 x m_uiSize; panels too tall for the
+        // screen shrink by their own fit factor (see beginMenu)
+        static constexpr float kUiMargin = 8.0f;
+        float m_uiScale = 1.0f;
+        glm::vec2 m_uiScreen{1280.0f, 720.0f};
+        std::unordered_map<std::string, float> m_panelFit;
+        std::string m_menuId;
+        float m_menuTop = 0.0f, m_menuFit = 1.0f, m_menuOffset = 0.0f;
         int m_relicHover = -1; // The relic under the cursor in the choice (drawn larger)
         hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
         bool m_gearShield = false;
@@ -2828,6 +2996,13 @@ namespace {
         bool m_invertY = false;
         bool m_triggerHeld = false;
         bool m_shadowsOn = true;
+        // Display and graphics settings (saved to settings.cfg next to the progress file)
+        float m_uiSize = 1.0f;      // Times the automatic UI scale
+        float m_renderScale = 1.0f; // The 3D scene's resolution against the window's
+        float m_brightness = 1.0f;  // Exposure
+        float m_shakeAmount = 1.0f; // Camera shake (0 = off)
+        bool m_fullscreen = false, m_vsync = true, m_bloom = true, m_fxaa = true, m_vignette = true;
+        std::filesystem::path m_settingsFile;
         bool m_settingsFromTitle = false;
         bool m_pickAct = false;
         bool m_bigMap = false;
