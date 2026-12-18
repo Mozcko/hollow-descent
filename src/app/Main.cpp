@@ -2878,7 +2878,7 @@ namespace {
             if (node.meshIndex < 0) return;
             for (const mge::GpuModelPrimitive& prim : model.meshes[std::size_t(node.meshIndex)].primitives) {
                 const mge::Texture2D* tex =
-                    prim.textureIndex >= 0 ? &model.textures[std::size_t(prim.textureIndex)] : nullptr;
+                    prim.textureIndex >= 0 ? model.textures[std::size_t(prim.textureIndex)].get() : nullptr;
                 m_renderer->draw(prim.mesh, transform * node.modelMatrix, tex, prim.pass);
             }
         }
