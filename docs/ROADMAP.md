@@ -10,7 +10,8 @@
   kinds + elites (burning, armored, swift, explosive), 4 bosses (Bone Brute, Grave Hexer, Shade Stalker, Hollow
   Warden with a second phase), spike traps, breakable props, pickups.
 - **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).
-- **Look (temporary):** KayKit dungeon pieces; Quaternius placeholder characters (race + body chosen on the class
+- **Look:** our own dungeon of four strata, props, weapons and abyss creatures (no KayKit left); Quaternius
+  placeholder characters (race + body chosen on the class
   screen, outfit by class) animated by the Universal Animation Library; enemies built from the same placeholders.
 
 ## Decisions already taken (don't reopen without the owner)
@@ -29,8 +30,7 @@
 ## Known issues
 - **The game failed to start on the owner's machine** after the placeholder update (it runs in CI-like offscreen
   runs). First thing to investigate: run it from a terminal and read the log (missing files? asset root? GPU limits?).
-- Placeholder look: the human body ("Superhero") is wider than the outfits, skin shows through; KayKit daggers,
-  staff and greataxe look out of place; no strafe / backwards clips in the free animation library (lock-on strafing
+- Placeholder look: the human body ("Superhero") is wider than the outfits, skin shows through; no strafe / backwards clips in the free animation library (lock-on strafing
   plays the jog forward).
 - The camera crowds the character against walls in small rooms.
 - UI: needs a proper pass (the owner will list issues): built-in 8×8 font (use a medieval OFL TTF via

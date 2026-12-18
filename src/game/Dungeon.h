@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-// Procedural dungeon floors on a grid of 4 m cells (the size of KayKit's large floor tiles and walls).
+// Procedural dungeon floors on a grid of 4 m cells (the size of the floor tiles and walls).
 // Deterministic: the same seed and depth always give the same floor. Units are metres, y up; cell (x, z)
 // covers [x * 4, x * 4 + 4) × [z * 4, z * 4 + 4) on the ground plane.
 //
@@ -60,10 +60,10 @@ namespace hd {
         Pillar,
         Column,
         Candles, // Shrine and boss room dressing
-        // Forge (RPG Tools kit)
+        // Forge
         Anvil,
         Grindstone,
-        // Decoration with collision (Resource Bits kit)
+        // Decoration with collision
         GoldBars,
         IronBars,
         WoodLogs,
