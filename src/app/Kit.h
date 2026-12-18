@@ -7,9 +7,8 @@
 #include <map>
 #include <string>
 
-// The models the game draws, uploaded once and found by name: our own
-// (assets/game/{characters,weapons,props,env}) over the Quaternius placeholders (assets/placeholder) of the
-// same name. Release with clear() before the GPU device goes away.
+// The models the game draws (assets/game/{characters,weapons,props,env}), uploaded once and found by name.
+// Release with clear() before the GPU device goes away.
 namespace hd {
 
     class Kit {

@@ -34,12 +34,12 @@ Nothing carries over between runs except *options*: new classes and later starti
   third-person camera with lock-on,
   attack tells, sun shadows, torch lights, particles, post-processing, synthesized sounds, HUD, minimap, menus.
 
-## Placeholder characters (temporary)
+## Characters
 
-Until our own models exist, characters are Quaternius placeholders (CC0) on the universal humanoid rig, animated by
-the Universal Animation Library (`tools/placeholders/`): pick a race (human, elf, orc) and a body on the class
-screen; the class sets the outfit and the weapon. Enemies are orcs, elves, imps, puglins and shambling hollows built
-from the same pieces. `HD_SHOWCASE=1` lines up every enemy in the boss room.
+Heroes and creatures share the universal humanoid rig (from Quaternius, CC0) and the Universal Animation Library.
+Pick a race (human, elf, orc) and a body on the class screen; the class sets the clothes and the weapon, and every
+armour piece you equip is worn over them. Enemies are the abyss's creatures. `HD_SHOWCASE=1` lines up every enemy
+in the boss room.
 
 ## Controls
 
@@ -86,5 +86,5 @@ with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=of
 
 ## Credits
 
-3D models: our own, except the temporary Quaternius placeholders (`assets/placeholder/`). Earlier versions used
+3D models: our own; the rig and animations come from Quaternius (CC0, `assets/placeholder/`, `assets/anim/`). Earlier versions used
 KayKit packs by [Kay Lousberg](https://kaylousberg.com) (CC0); their zips stay in `kaykit-src/` as reference.

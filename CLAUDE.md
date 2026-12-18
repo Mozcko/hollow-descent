@@ -13,7 +13,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
 - Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
   quit), `HD_SHOWCASE=1` (every enemy lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
-  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..10`, `HD_ARMOR=0..2` (a full leather, chain or plate set). Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..10`, `HD_ARMOR=0..2` (a full leather, chain or plate set; `-1` none). Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
   Look at captures yourself before claiming a visual fix works.
 
 ## Layout
@@ -23,8 +23,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - `src/app/` – the view: `Main.cpp` (app, rendering, HUD, menus, effects), `Kit` (model loading), `Actor`
   (animated character: body + outfit layers + attachments, crossfades), `AnimLibrary` (shared clips retargeted
   by joint name, relative to the rest pose).
-- `assets/` – what the game loads: `placeholder/` (Quaternius, temporary, made by
-  `tools/placeholders/prepare.py`), `anim/` (Universal Animation Library clips, kept), `game/` (our own models).
+- `assets/` – `game/` (our own models: all the game draws), `anim/` (Universal Animation Library clips, kept),
+  `placeholder/` (Quaternius, not loaded any more: the rig's source for the Blender scripts).
 - `assets-src/` – sources (Quaternius packs, our Blender work in `custom/`). `tools/` – Blender
   scripts (`blender/`), placeholder prep, `check_rig.py`.
 
@@ -54,4 +54,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,
   warden) on the universal rig; `lookFor()` in
   `Main.cpp` picks them. Never name a mesh node like a bone (the game finds joints by name).
+- Heroes: `assets-src/custom/clothes_kit.py` builds `clothes_<outfit>_<zone>.glb` (zones body, legs, feet, hood;
+  armour in a slot replaces the zone it covers, and clothes hide the body segments under them) and `hair_*.glb`;
+  armour pieces are `armor_<set>_<piece>.glb`. See `spawnHero` in `Main.cpp`.
 - KayKit is gone (only `kaykit-src/` zips remain, as reference); don't add pack or placeholder content.
