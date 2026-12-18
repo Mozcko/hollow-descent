@@ -20,10 +20,10 @@ namespace hd {
                     MGE_LOG_WARN("Kit", "Could not load ", entry.path().string());
                     continue;
                 }
-                m_models[entry.path().stem().string()] = mge::uploadModel(device, *model);
+                m_models[entry.path().stem().string()] = mge::uploadModel(device, *model, {}, &m_textures);
             }
         }
-        MGE_LOG_INFO("Kit", m_models.size(), " models");
+        MGE_LOG_INFO("Kit", m_models.size(), " models, ", m_textures.size(), " textures");
         // The dungeon can't be drawn without its pieces
         return hasPlaceholder("env_floor_a1") && hasPlaceholder("env_wall_a1");
     }

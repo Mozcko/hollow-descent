@@ -3,6 +3,7 @@
 #include "game/Dungeon.h"
 
 #include <mge/graphics/GpuModel.h>
+#include <mge/graphics/TextureCache.h>
 
 #include <map>
 #include <string>
@@ -47,6 +48,8 @@ namespace hd {
         // (prop_<name>)
         const mge::GpuModel& decor(const std::string& base, int act) const;
 
+        // Every model goes through it: the packs share a few texture files, each uploaded once
+        mge::TextureCache m_textures;
         std::map<std::string, mge::GpuModel> m_models;
     };
 
