@@ -1,0 +1,64 @@
+#pragma once
+
+// The player's settings (view only: none of them changes the rules): display, controls, audio and graphics,
+// saved as "key value" lines in settings.cfg next to the progress file.
+
+#include <glm/vec2.hpp>
+
+#include <filesystem>
+
+namespace hd {
+
+    // Graphics quality presets; Custom = the advanced values match none of them
+    enum class Quality {
+        Low,
+        Medium,
+        High,
+        Ultra,
+        Custom
+    };
+    inline constexpr int kQualityPresets = 4; // Low..Ultra
+    const char* qualityName(Quality quality);
+
+    struct Settings {
+        // General
+        bool fullscreen = false;
+        bool vsync = true;
+        glm::ivec2 resolution{0, 0}; // Window size picked in the menu (0 = the size the window opened at)
+        int uiSize = 1;              // Index into the UI size presets (Main.cpp)
+        float sensitivity = 0.15f;
+        bool invertY = false;
+        float cameraShake = 1.0f; // 0 = off
+        float volume = 1.0f;
+
+        // Graphics
+        float renderScale = 1.0f; // The 3D scene's resolution against the window's
+        float brightness = 1.0f;  // Exposure
+        bool shadows = true;
+        bool bloom = true;
+        bool antiAliasing = true;
+        bool vignette = true;
+
+        // Advanced
+        int shadowResolution = 2048; // Per cascade
+        int shadowCascades = 3;
+        float shadowDistance = 35.0f; // Metres
+        float bloomIntensity = 0.5f;
+        float bloomThreshold = 1.0f;
+        float contrast = 1.08f;
+        float saturation = 0.9f;
+        float warmth = 0.08f; // Colour temperature: < 0 cooler, > 0 warmer
+        float vignetteStrength = 0.45f;
+        float fieldOfView = 55.0f; // Vertical, degrees
+
+        // Missing file or keys keep their defaults; values are clamped to what the menu allows
+        void load(const std::filesystem::path& file);
+        bool save(const std::filesystem::path& file) const;
+        void clamp();
+
+        void applyQuality(Quality quality); // Render scale, shadows, bloom and anti-aliasing
+        Quality quality() const;            // The preset these values match, or Custom
+        void resetAdvanced();               // The advanced values back to their defaults (quality stays)
+    };
+
+} // namespace hd
