@@ -6,16 +6,13 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <string_view>
 
 namespace hd {
 
     bool Kit::load(mge::GpuDevice& device) {
-        // The placeholders first (Quaternius, temporary), then our own models over them by name
+        // Our own models; the Quaternius placeholders (assets/placeholder) are only the rig's source now
         std::error_code error;
-        for (const char* folder :
-             {"placeholder", "game/characters", "game/weapons", "game/props", "game/env"}) {
-            const bool own = std::string_view(folder) != "placeholder";
+        for (const char* folder : {"game/characters", "game/weapons", "game/props", "game/env"}) {
             for (const auto& entry : std::filesystem::directory_iterator(mge::assetPath(folder), error)) {
                 if (entry.path().extension() != ".glb" && entry.path().extension() != ".gltf") continue;
                 const std::optional<mge::GltfModel> model = mge::loadGltfFile(entry.path());
@@ -24,7 +21,6 @@ namespace hd {
                     continue;
                 }
                 m_models[entry.path().stem().string()] = mge::uploadModel(device, *model);
-                if (own) MGE_LOG_INFO("Kit", "Own model: ", entry.path().stem().string());
             }
         }
         MGE_LOG_INFO("Kit", m_models.size(), " models");

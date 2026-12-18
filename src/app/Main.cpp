@@ -11,9 +11,9 @@
 // interact, Y swap, R3 lock-on, D-pad up inventory, Back map, Start pause. Debug: HD_DEMO=1 plays by itself;
 // HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n;
 // HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_ARMOR=0..2 a full set
-// (leather, chain, plate); HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up
-// every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order); HD_UNLOCK=1 unlocks every class and
-// act (not saved).
+// (leather, chain, plate; -1 none); HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1
+// lines up every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order); HD_UNLOCK=1 unlocks every
+// class and act (not saved).
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -154,36 +154,32 @@ namespace {
         static const char* names[] = {"human", "elf", "orc"};
         return std::string("body_") + names[std::size_t(race)] + (female ? "_female" : "_male");
     }
-    // Outfit pieces per class (placeholder names, see tools/placeholders/prepare.py)
-    std::vector<std::string> outfitParts(hd::PlayerClass c, bool female) {
-        const std::string sex = female ? "outfit_female_" : "outfit_male_";
-        auto ranger = [&](bool hood) {
-            std::vector<std::string> parts{"ranger_body",
-                                           "ranger_legs",
-                                           "ranger_arms",
-                                           "ranger_arms_bracer",
-                                           female ? "ranger_feet" : "ranger_feet_boots",
-                                           "ranger_feet_kneepads",
-                                           female ? "ranger_acc_pauldrons" : "ranger_acc_pauldron",
-                                           "ranger_body_belts"};
-            if (hood) parts.push_back("ranger_head_hood");
-            return parts;
-        };
-        std::vector<std::string> parts;
+    // A class's clothes (assets/game/characters/clothes_<outfit>_<zone>.glb, made by
+    // assets-src/custom/clothes_kit.py): zones body (torso, hips, arms), legs, feet, and the rogue's hood
+    std::vector<std::string> outfitParts(hd::PlayerClass c) {
         switch (c) {
-        case hd::PlayerClass::Knight: parts = ranger(false); break;
-        case hd::PlayerClass::Rogue: parts = ranger(true); break;
-        case hd::PlayerClass::Mage:
-            parts = {"peasant_body", "peasant_legs", "peasant_arms", "peasant_feet"};
-            break;
-        case hd::PlayerClass::Barbarian:
-            parts = {"peasant_legs", "peasant_feet"};
-            if (female) parts.push_back("peasant_body");
-            break;
-        default: break;
+        case hd::PlayerClass::Knight:
+            return {"clothes_tunic_body", "clothes_tunic_legs", "clothes_tunic_feet"};
+        case hd::PlayerClass::Rogue:
+            return {"clothes_rogue_body", "clothes_rogue_legs", "clothes_rogue_feet", "clothes_rogue_hood"};
+        case hd::PlayerClass::Mage: return {"clothes_robe_body", "clothes_robe_legs", "clothes_robe_feet"};
+        case hd::PlayerClass::Barbarian: return {"clothes_barbarian_legs", "clothes_barbarian_feet"};
+        default: return {};
         }
-        for (std::string& part : parts) part = sex + part;
-        return parts;
+    }
+    // The body segments a piece of clothing hides (assets-src/custom/body_base.py names them)
+    std::vector<std::string_view> hiddenBy(const std::string& part) {
+        auto ends = [&](std::string_view zone) {
+            return part.size() >= zone.size() &&
+                   part.compare(part.size() - zone.size(), zone.size(), zone) == 0;
+        };
+        if (ends("_body"))
+            return {"seg_torso",      "seg_hips",      "seg_upperarm_l",
+                    "seg_upperarm_r", "seg_forearm_l", "seg_forearm_r"};
+        if (ends("_legs")) return {"seg_thigh_l", "seg_thigh_r", "seg_shin_l", "seg_shin_r"};
+        if (ends("_feet")) return {"seg_foot_l", "seg_foot_r"};
+        if (ends("_hood")) return {"seg_head"};
+        return {};
     }
     // Grips on the universal rig's hands (T-pose: the hand's X is up, Y along the arm, Z forward). Weapons
     // point along their +Y with the grip at the origin
@@ -685,10 +681,13 @@ namespace {
             m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race});
             if (const char* weapon = std::getenv("HD_WEAPON"))
                 m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
-            if (const char* set = std::getenv("HD_ARMOR")) // Every slot from one set (0 leather .. 2 plate)
+            if (const char* set =
+                    std::getenv("HD_ARMOR")) // Every slot from one set (0 leather .. 2 plate; -1 none)
                 for (int s = 0; s < hd::kArmorSlotCount; ++s)
                     m_game->setArmor(hd::ArmorSlot(s),
-                                     hd::armorPiece(hd::ArmorSlot(s), std::clamp(std::atoi(set), 0, 2)));
+                                     std::atoi(set) < 0
+                                         ? hd::ArmorId::Count
+                                         : hd::armorPiece(hd::ArmorSlot(s), std::min(std::atoi(set), 2)));
             m_deathTimer = 0.0f;
             m_victoryTimer = 0.0f;
             m_lockedEnemy = -1;
@@ -713,24 +712,32 @@ namespace {
                 return;
             }
             auto worn = [&](hd::ArmorSlot s) { return armor[std::size_t(s)] != hd::ArmorId::Count; };
-            // The outfit pieces a worn slot covers
+            // The clothes a worn slot covers make way for the armour
             auto covered = [&](const std::string& part) {
                 auto has = [&](const char* word) { return part.find(word) != std::string::npos; };
-                if (has("hood")) return worn(hd::ArmorSlot::Helm);
-                if (has("_body") || has("_arms") || has("pauldron")) return worn(hd::ArmorSlot::Chest);
-                if (has("bracer")) return worn(hd::ArmorSlot::Gauntlets) || worn(hd::ArmorSlot::Chest);
-                if (has("_legs") || has("_feet") || has("kneepads")) return worn(hd::ArmorSlot::Greaves);
+                if (has("_hood")) return worn(hd::ArmorSlot::Helm);
+                if (has("_body")) return worn(hd::ArmorSlot::Chest);
+                if (has("_legs") || has("_feet")) return worn(hd::ArmorSlot::Greaves);
                 return false;
             };
             std::vector<std::string> parts;
-            for (const std::string& part : outfitParts(playerClass, look.female))
-                if (!covered(part)) parts.push_back(part);
+            std::vector<std::string_view> hidden;
+            bool hooded = false;
+            for (const std::string& part : outfitParts(playerClass)) {
+                if (covered(part)) continue;
+                parts.push_back(part);
+                for (const std::string_view seg : hiddenBy(part)) hidden.push_back(seg);
+                hooded |= part.find("_hood") != std::string::npos;
+            }
             for (int s = 0; s < hd::kArmorSlotCount; ++s)
                 if (hd::ArmorSlot(s) != hd::ArmorSlot::Shield && worn(hd::ArmorSlot(s)))
                     parts.push_back(armorModel(armor[std::size_t(s)]));
-            const bool hair = look.race == Race::Human && !worn(hd::ArmorSlot::Helm);
-            spawnHumanoid(actor, bodyModel(look.race, look.female), parts,
-                          hair ? (look.female ? "hair_long" : "hair_buzzed") : "");
+            std::string hair;
+            if (look.race == Race::Human && !worn(hd::ArmorSlot::Helm) && !hooded)
+                hair = look.female                                 ? "hair_long"
+                       : playerClass == hd::PlayerClass::Barbarian ? "hair_braid"
+                                                                   : "hair_short";
+            spawnHumanoid(actor, bodyModel(look.race, look.female), parts, hair, hidden);
         }
         // armor_<name>.glb: "Leather Cap" -> armor_leather_cap
         static std::string armorModel(hd::ArmorId a) {
@@ -782,11 +789,11 @@ namespace {
 
         // A body on the universal rig, its outfit pieces and hair as layers, the shared animations
         void spawnHumanoid(hd::Actor& actor, const std::string& body, const std::vector<std::string>& parts,
-                           const std::string& hair = "") {
+                           const std::string& hair = "", const std::vector<std::string_view>& hidden = {}) {
             const mge::GpuModel& model = m_kit.placeholder(body);
             const std::vector<mge::AnimationClip>* clips =
                 model.skins.empty() ? nullptr : &m_anims.clipsFor(model.skins[0].skeleton);
-            actor.spawn(m_registry, model, clips);
+            actor.spawn(m_registry, model, clips, hidden);
             for (const std::string& part : parts)
                 if (m_kit.hasPlaceholder(part)) actor.addLayer(m_registry, m_kit.placeholder(part));
             if (!hair.empty() && m_kit.hasPlaceholder(hair))

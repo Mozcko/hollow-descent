@@ -10,9 +10,9 @@
   kinds + elites (burning, armored, swift, explosive), 4 bosses (Bone Brute, Grave Hexer, Shade Stalker, Hollow
   Warden with a second phase), spike traps, breakable props, pickups.
 - **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).
-- **Look:** our own dungeon of four strata, props, weapons and abyss creatures (no KayKit left); Quaternius
-  placeholder characters (race + body chosen on the class
-  screen, outfit by class) animated by the Universal Animation Library; enemies built from the same placeholders.
+- **Look:** all our own models: the dungeon of four strata, props, weapons, abyss creatures, hero bodies (race +
+  body chosen on the class screen), clothes by class and the armour worn piece by piece; animated by the Universal
+  Animation Library on the Quaternius rig.
 
 ## Decisions already taken (don't reopen without the owner)
 - Roguelike (no power between runs). Isaac-style floors with a boss each floor.
