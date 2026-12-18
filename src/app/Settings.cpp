@@ -1,0 +1,145 @@
+#include "Settings.h"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <string>
+#include <type_traits>
+
+namespace hd {
+
+    namespace {
+        // Every saved value with its key, for loading and saving alike
+        template <class S, class F> void fields(S& s, F&& f) {
+            f("fullscreen", s.fullscreen);
+            f("vsync", s.vsync);
+            f("width", s.resolution.x);
+            f("height", s.resolution.y);
+            f("ui_size", s.uiSize);
+            f("sensitivity", s.sensitivity);
+            f("invert_y", s.invertY);
+            f("camera_shake", s.cameraShake);
+            f("volume", s.volume);
+            f("render_scale", s.renderScale);
+            f("brightness", s.brightness);
+            f("shadows", s.shadows);
+            f("bloom", s.bloom);
+            f("fxaa", s.antiAliasing);
+            f("vignette", s.vignette);
+            f("shadow_resolution", s.shadowResolution);
+            f("shadow_cascades", s.shadowCascades);
+            f("shadow_distance", s.shadowDistance);
+            f("bloom_intensity", s.bloomIntensity);
+            f("bloom_threshold", s.bloomThreshold);
+            f("contrast", s.contrast);
+            f("saturation", s.saturation);
+            f("warmth", s.warmth);
+            f("vignette_strength", s.vignetteStrength);
+            f("field_of_view", s.fieldOfView);
+        }
+
+        struct Preset {
+            float renderScale;
+            bool shadows;
+            int shadowResolution, shadowCascades;
+            float shadowDistance;
+            bool bloom, antiAliasing;
+        };
+        constexpr Preset kPresets[kQualityPresets] = {
+            {0.75f, false, 1024, 1, 20.0f, false, false}, // Low
+            {1.0f, true, 1024, 2, 25.0f, true, true},     // Medium
+            {1.0f, true, 2048, 3, 35.0f, true, true},     // High (the defaults)
+            {1.0f, true, 4096, 4, 60.0f, true, true},     // Ultra
+        };
+    } // namespace
+
+    const char* qualityName(Quality quality) {
+        switch (quality) {
+        case Quality::Low: return "Low";
+        case Quality::Medium: return "Medium";
+        case Quality::High: return "High";
+        case Quality::Ultra: return "Ultra";
+        case Quality::Custom: break;
+        }
+        return "Custom";
+    }
+
+    void Settings::load(const std::filesystem::path& file) {
+        std::ifstream in(file);
+        std::string key;
+        double value = 0.0;
+        while (in >> key >> value)
+            fields(*this, [&](const char* name, auto& field) {
+                if (key == name) field = static_cast<std::remove_reference_t<decltype(field)>>(value);
+            });
+        clamp();
+    }
+
+    bool Settings::save(const std::filesystem::path& file) const {
+        std::ofstream out(file);
+        fields(*this, [&](const char* name, const auto& field) { out << name << ' ' << field << '\n'; });
+        return bool(out);
+    }
+
+    void Settings::clamp() {
+        resolution = {std::max(resolution.x, 0), std::max(resolution.y, 0)};
+        uiSize = std::clamp(uiSize, 0, 3);
+        sensitivity = std::clamp(sensitivity, 0.03f, 0.5f);
+        cameraShake = std::clamp(cameraShake, 0.0f, 1.0f);
+        volume = std::clamp(volume, 0.0f, 1.0f);
+        renderScale = std::clamp(renderScale, 0.5f, 1.0f);
+        brightness = std::clamp(brightness, 0.5f, 1.8f);
+        shadowResolution = shadowResolution <= 1024 ? 1024 : shadowResolution <= 2048 ? 2048 : 4096;
+        shadowCascades = std::clamp(shadowCascades, 1, 4);
+        shadowDistance = std::clamp(shadowDistance, 15.0f, 80.0f);
+        bloomIntensity = std::clamp(bloomIntensity, 0.0f, 1.5f);
+        bloomThreshold = std::clamp(bloomThreshold, 0.5f, 2.0f);
+        contrast = std::clamp(contrast, 0.8f, 1.4f);
+        saturation = std::clamp(saturation, 0.0f, 1.5f);
+        warmth = std::clamp(warmth, -0.5f, 0.5f);
+        vignetteStrength = std::clamp(vignetteStrength, 0.0f, 1.0f);
+        fieldOfView = std::clamp(fieldOfView, 45.0f, 80.0f);
+    }
+
+    void Settings::applyQuality(Quality quality) {
+        if (quality == Quality::Custom) return;
+        const Preset& p = kPresets[int(quality)];
+        renderScale = p.renderScale;
+        shadows = p.shadows;
+        shadowResolution = p.shadowResolution;
+        shadowCascades = p.shadowCascades;
+        shadowDistance = p.shadowDistance;
+        bloom = p.bloom;
+        antiAliasing = p.antiAliasing;
+    }
+
+    Quality Settings::quality() const {
+        for (int i = 0; i < kQualityPresets; ++i) {
+            const Preset& p = kPresets[i];
+            // With shadows off, their resolution and range don't matter
+            const bool shadowsMatch =
+                shadows == p.shadows &&
+                (!shadows || (shadowResolution == p.shadowResolution && shadowCascades == p.shadowCascades &&
+                              std::abs(shadowDistance - p.shadowDistance) < 0.5f));
+            if (std::abs(renderScale - p.renderScale) < 0.01f && shadowsMatch && bloom == p.bloom &&
+                antiAliasing == p.antiAliasing)
+                return Quality(i);
+        }
+        return Quality::Custom;
+    }
+
+    void Settings::resetAdvanced() {
+        const Settings defaults;
+        shadowResolution = defaults.shadowResolution;
+        shadowCascades = defaults.shadowCascades;
+        shadowDistance = defaults.shadowDistance;
+        bloomIntensity = defaults.bloomIntensity;
+        bloomThreshold = defaults.bloomThreshold;
+        contrast = defaults.contrast;
+        saturation = defaults.saturation;
+        warmth = defaults.warmth;
+        vignetteStrength = defaults.vignetteStrength;
+        fieldOfView = defaults.fieldOfView;
+    }
+
+} // namespace hd

@@ -55,6 +55,8 @@ mge_add_game(hollow_descent
         src/app/AnimLibrary.cpp
         src/app/Music.h
         src/app/Music.cpp
+        src/app/Settings.h
+        src/app/Settings.cpp
     LIBRARIES hd_logic
     MODULES platform gpu graphics audio gltf ui
     SMOKE_FRAMES 120

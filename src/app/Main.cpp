@@ -18,6 +18,7 @@
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
 #include "app/Music.h"
+#include "app/Settings.h"
 #include "game/Game.h"
 #include "game/Lore.h"
 #include "game/Progress.h"
@@ -281,7 +282,9 @@ namespace {
             m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
             if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
             m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
-            if (!m_headless) loadSettings();
+            if (!m_headless) m_settings.load(m_settingsFile);
+            if (std::getenv("HD_WINDOW")) m_settings.resolution = {0, 0}; // The debug size wins
+            if (m_audio) m_audio->setMasterVolume(m_settings.volume);
 
             mge::GpuDevice& device = m_gpu->device();
             const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
@@ -296,12 +299,12 @@ namespace {
             if (!m_renderer->valid() || !m_ui2d->valid() || !m_particles->valid() || !m_palette->valid() ||
                 !m_instances->valid())
                 return false;
-            applyGraphics();
             mge::ShadowSettings shadows;
             shadows.enabled = true;
             shadows.maxDistance = 35.0f;
             m_shadows = std::make_unique<mge::ShadowMap>(device, shadows);
             if (!m_shadows->valid()) m_shadows.reset();
+            applyGraphics();
 
             if (!m_anims.load()) return false;
             if (!m_kit.load(device)) {
@@ -319,7 +322,7 @@ namespace {
             mge::ThirdPersonCameraConfig cameraConfig;
             cameraConfig.distance = 5.5f;
             cameraConfig.pivotOffset = {0.0f, 2.0f, 0.0f};
-            cameraConfig.sensitivity = m_sensitivity;
+            cameraConfig.sensitivity = m_settings.sensitivity;
             m_camera = mge::ThirdPersonCamera(cameraConfig, -90.0f, -18.0f);
             m_camera.setCollisionProbe([this](const glm::vec3& origin, const glm::vec3& direction,
                                               float maxDistance) -> std::optional<float> {
@@ -463,8 +466,8 @@ namespace {
                 look.lookY = mouse.y + m_platform->axis("LookY") * 600.0f * dt;
                 flickLockOn(mouse.x, m_platform->axis("LookX"), dt);
             }
-            m_camera.config().sensitivity = m_sensitivity;
-            m_camera.config().invertY = m_invertY;
+            m_camera.config().sensitivity = m_settings.sensitivity;
+            m_camera.config().invertY = m_settings.invertY;
             const bool paused =
                 m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
             m_camera.update(paused ? 0.0f : dt, m_game->playerPosition(), look);
@@ -1822,12 +1825,12 @@ namespace {
             const float aspect = float(sceneW) / float(sceneH > 0 ? sceneH : 1);
             mge::Transform camTransform;
             m_camera.apply(camTransform);
-            if (m_shake > 0.0f && m_shakeAmount > 0.0f) {
-                const float s = m_shake * m_shake * 0.08f * m_shakeAmount;
+            if (m_shake > 0.0f && m_settings.cameraShake > 0.0f) {
+                const float s = m_shake * m_shake * 0.08f * m_settings.cameraShake;
                 camTransform.position +=
                     glm::vec3(std::sin(m_clock * 71.0f), std::sin(m_clock * 53.0f), 0.0f) * s;
             }
-            const float fovY = glm::radians(55.0f);
+            const float fovY = glm::radians(m_settings.fieldOfView);
             const glm::mat4 view = glm::inverse(camTransform.localMatrix());
             const glm::mat4 proj = glm::perspectiveRH_ZO(fovY, aspect, 0.1f, 90.0f);
             const glm::mat4 viewProj = proj * view;
@@ -1847,7 +1850,7 @@ namespace {
 
             const hd::Dungeon& dungeon = m_game->dungeon();
             const glm::vec3 bonfire = dungeon.bonfire();
-            if (m_shadows && m_shadowsOn) {
+            if (m_shadows && m_settings.shadows) {
                 const mge::ShadowCascades cascades = mge::computeShadowCascades(
                     view, fovY, aspect, 0.1f, light.sunDirection, m_shadows->settings());
                 m_shadows->render(cmd, cascades, [&](mge::ShadowPass& pass) {
@@ -1953,7 +1956,7 @@ namespace {
             // The UI follows the window: 1 at 1280 x 720, times the player's "UI size"
             m_uiScreen = screen;
             m_uiScale = std::clamp(std::min(screen.x / 1280.0f, screen.y / 720.0f), 0.5f, 3.0f) *
-                        kUiSizes[std::size_t(m_uiSize)].scale;
+                        kUiSizes[std::size_t(m_settings.uiSize)].scale;
             m_ui.setScale(m_uiScale);
             const bool menu = m_screen != Screen::Game;
             m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
@@ -2245,11 +2248,11 @@ namespace {
             const int before = index;
             m_ui.pushId(label);
             m_ui.beginRow();
-            m_ui.nextSize(mge::ui::Size::percent(0.45f), mge::ui::Size::autoSize());
+            m_ui.nextSize(mge::ui::Size::percent(0.38f), mge::ui::Size::autoSize());
             m_ui.label(label);
             m_ui.nextSize(mge::ui::Size::percent(0.12f), mge::ui::Size::autoSize());
             if (m_ui.button("<") && count > 0) index = (index + count - 1) % count;
-            m_ui.nextSize(mge::ui::Size::percent(0.31f), mge::ui::Size::autoSize());
+            m_ui.nextSize(mge::ui::Size::percent(0.38f), mge::ui::Size::autoSize());
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label(count > 0 ? names[std::size_t(std::clamp(index, 0, count - 1))] : std::string(),
@@ -2486,157 +2489,183 @@ namespace {
         }
 
         void settingsMenu() {
+            hd::Settings& st = m_settings;
             beginMenu("settings", mge::ui::Anchor::Center, {900, 0});
             mge::ui::TextOptions title;
             title.align = mge::ui::Align::Center;
             m_ui.label("SETTINGS", title);
+            // Tabs: the open one is marked and does nothing
+            static constexpr const char* kTabs[] = {"General", "Graphics", "Advanced"};
+            m_ui.beginRow();
+            for (int t = 0; t < 3; ++t) {
+                m_ui.nextSize(mge::ui::Size::percent(0.33f), mge::ui::Size::autoSize());
+                const std::string name = t == m_settingsTab ? std::string("- ") + kTabs[t] + " -" : kTabs[t];
+                if (m_ui.button(name + "##tab" + std::to_string(t))) m_settingsTab = t;
+            }
+            m_ui.endLayout();
             bool graphics = false;
             m_ui.beginRow();
             m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-            heading("DISPLAY");
-            graphics |= m_ui.toggle("Fullscreen", m_fullscreen);
-            graphics |= m_ui.toggle("VSync", m_vsync);
-            {
-                // Resolutions that fit this monitor; the current window size when none was picked
-                const std::vector<glm::ivec2> sizes = resolutions();
+            if (m_settingsTab == 0) {
+                heading("DISPLAY");
+                graphics |= m_ui.toggle("Fullscreen", st.fullscreen);
+                graphics |= m_ui.toggle("VSync", st.vsync);
+                graphics |= resolutionStepper();
+                std::vector<std::string> sizes;
+                for (const UiSize& size : kUiSizes) sizes.emplace_back(size.name);
+                stepper("UI size", st.uiSize, sizes);
+                m_ui.endLayout();
+                m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+                heading("CONTROLS");
+                valueSlider("Sensitivity", st.sensitivity, 0.03f, 0.5f, 0.01f,
+                            percent(st.sensitivity / 0.15f));
+                m_ui.toggle("Invert Y", st.invertY);
+                valueSlider("Camera shake", st.cameraShake, 0.0f, 1.0f, 0.1f, percent(st.cameraShake));
+                heading("AUDIO");
+                if (valueSlider("Volume", st.volume, 0.0f, 1.0f, 0.05f, percent(st.volume)) && m_audio)
+                    m_audio->setMasterVolume(st.volume);
+            } else if (m_settingsTab == 1) {
+                heading("QUALITY");
+                // Low..Ultra; Custom shows when the values match none (picking moves to a preset)
                 std::vector<std::string> names;
-                int current = -1;
-                for (std::size_t i = 0; i < sizes.size(); ++i) {
-                    names.push_back(std::to_string(sizes[i].x) + "x" + std::to_string(sizes[i].y));
-                    if (sizes[i] == m_resolution) current = int(i);
-                }
-                if (current < 0) {
-                    names.insert(names.begin(),
-                                 std::to_string(int(m_uiScreen.x)) + "x" + std::to_string(int(m_uiScreen.y)));
-                    current = 0;
-                    if (stepper("Resolution", current, names) && current > 0) {
-                        m_resolution = sizes[std::size_t(current - 1)];
-                        graphics = true;
-                    }
-                } else if (stepper("Resolution", current, names)) {
-                    m_resolution = sizes[std::size_t(current)];
+                for (int q = 0; q <= hd::kQualityPresets; ++q)
+                    names.emplace_back(hd::qualityName(hd::Quality(q)));
+                int quality = int(st.quality());
+                if (stepper("Preset", quality, names)) {
+                    if (quality == int(hd::Quality::Custom)) quality = 0; // Wraps past Custom
+                    st.applyQuality(hd::Quality(quality));
                     graphics = true;
                 }
+                graphics |=
+                    valueSlider("Render scale", st.renderScale, 0.5f, 1.0f, 0.05f, percent(st.renderScale));
+                graphics |=
+                    valueSlider("Brightness", st.brightness, 0.5f, 1.8f, 0.05f, percent(st.brightness));
+                m_ui.endLayout();
+                m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+                heading("EFFECTS");
+                graphics |= m_ui.toggle("Shadows", st.shadows);
+                graphics |= m_ui.toggle("Bloom", st.bloom);
+                graphics |= m_ui.toggle("Anti-aliasing", st.antiAliasing);
+                graphics |= m_ui.toggle("Vignette", st.vignette);
+            } else {
+                heading("SHADOWS");
+                static const std::vector<std::string> kShadowSizes{"1024", "2048", "4096"};
+                int size = st.shadowResolution <= 1024 ? 0 : st.shadowResolution <= 2048 ? 1 : 2;
+                if (stepper("Detail", size, kShadowSizes)) {
+                    st.shadowResolution = 1024 << size;
+                    graphics = true;
+                }
+                static const std::vector<std::string> kCascades{"1", "2", "3", "4"};
+                int cascades = st.shadowCascades - 1;
+                if (stepper("Cascades", cascades, kCascades)) {
+                    st.shadowCascades = cascades + 1;
+                    graphics = true;
+                }
+                graphics |= valueSlider("Distance", st.shadowDistance, 15.0f, 80.0f, 5.0f,
+                                        decimal(st.shadowDistance, 0) + " m");
+                heading("CAMERA");
+                valueSlider("Field of view", st.fieldOfView, 45.0f, 80.0f, 1.0f, decimal(st.fieldOfView, 0));
+                m_ui.endLayout();
+                m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+                heading("POST-PROCESSING");
+                graphics |=
+                    valueSlider("Bloom", st.bloomIntensity, 0.0f, 1.5f, 0.05f, decimal(st.bloomIntensity, 2));
+                graphics |= valueSlider("Bloom from", st.bloomThreshold, 0.5f, 2.0f, 0.05f,
+                                        decimal(st.bloomThreshold, 2));
+                graphics |= valueSlider("Contrast", st.contrast, 0.8f, 1.4f, 0.01f, decimal(st.contrast, 2));
+                graphics |=
+                    valueSlider("Saturation", st.saturation, 0.0f, 1.5f, 0.05f, percent(st.saturation));
+                graphics |= valueSlider("Warmth", st.warmth, -0.5f, 0.5f, 0.01f, decimal(st.warmth, 2));
+                graphics |= valueSlider("Vignette", st.vignetteStrength, 0.0f, 1.0f, 0.05f,
+                                        percent(st.vignetteStrength));
             }
-            {
-                std::vector<std::string> names;
-                for (const UiSize& size : kUiSizes) names.emplace_back(size.name);
-                stepper("UI size", m_uiSize, names);
+            m_ui.endLayout();
+            m_ui.endLayout();
+            if (m_settingsTab == 2 && m_ui.button("Reset advanced")) {
+                st.resetAdvanced();
+                graphics = true;
             }
-            heading("GRAPHICS");
-            graphics |= valueSlider("Render scale", m_renderScale, 0.5f, 1.0f, 0.05f, percent(m_renderScale));
-            graphics |= valueSlider("Brightness", m_brightness, 0.5f, 1.8f, 0.05f, percent(m_brightness));
-            m_ui.toggle("Shadows", m_shadowsOn);
-            graphics |= m_ui.toggle("Bloom", m_bloom);
-            graphics |= m_ui.toggle("Anti-aliasing", m_fxaa);
-            graphics |= m_ui.toggle("Vignette", m_vignette);
-            m_ui.endLayout();
-            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-            heading("CONTROLS");
-            valueSlider("Sensitivity", m_sensitivity, 0.03f, 0.5f, 0.01f, percent(m_sensitivity / 0.15f));
-            m_ui.toggle("Invert Y", m_invertY);
-            valueSlider("Camera shake", m_shakeAmount, 0.0f, 1.0f, 0.1f, percent(m_shakeAmount));
-            heading("AUDIO");
-            if (valueSlider("Volume", m_volume, 0.0f, 1.0f, 0.05f, percent(m_volume)) && m_audio)
-                m_audio->setMasterVolume(m_volume);
-            m_ui.endLayout();
-            m_ui.endLayout();
             if (graphics) applyGraphics();
             if (m_ui.button("Back") || m_ui.backPressed()) {
-                saveSettings();
+                if (!m_headless) st.save(m_settingsFile);
                 m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
             }
             endMenu();
         }
 
-        // The display and graphics settings onto the window, the swapchain and the post-processing
+        // Window sizes that fit this monitor; the current size first when it is none of them
+        bool resolutionStepper() {
+            const std::vector<glm::ivec2> sizes = resolutions();
+            std::vector<std::string> names;
+            int current = -1;
+            for (std::size_t i = 0; i < sizes.size(); ++i) {
+                names.push_back(std::to_string(sizes[i].x) + "x" + std::to_string(sizes[i].y));
+                if (sizes[i] == m_settings.resolution) current = int(i);
+            }
+            const bool custom = current < 0;
+            if (custom) {
+                names.insert(names.begin(),
+                             std::to_string(int(m_uiScreen.x)) + "x" + std::to_string(int(m_uiScreen.y)));
+                current = 0;
+            }
+            if (!stepper("Resolution", current, names) || (custom && current == 0)) return false;
+            m_settings.resolution = sizes[std::size_t(custom ? current - 1 : current)];
+            return true;
+        }
+
+        static std::string decimal(float v, int places) {
+            char text[32];
+            std::snprintf(text, sizeof(text), "%.*f", places, double(v));
+            return text;
+        }
+
+        // The display and graphics settings onto the window, the swapchain, the shadows and the
+        // post-processing
         void applyGraphics() {
+            const hd::Settings& st = m_settings;
             if (m_post) {
                 mge::PostSettings post;
-                post.renderScale = m_renderScale;
-                post.bloom = m_bloom;
-                post.bloomThreshold = 1.0f;
-                post.bloomIntensity = 0.5f;
+                post.renderScale = st.renderScale;
+                post.bloom = st.bloom;
+                post.bloomThreshold = st.bloomThreshold;
+                post.bloomIntensity = st.bloomIntensity;
                 post.tonemap = mge::Tonemap::Aces;
-                post.exposure = m_brightness;
+                post.exposure = st.brightness;
                 post.colorGrading = true;
-                post.grade.contrast = 1.08f;
-                post.grade.saturation = 0.9f;
-                post.grade.temperature = 0.08f;
-                post.vignette = m_vignette ? 0.45f : 0.0f;
-                post.fxaa = m_fxaa;
+                post.grade.contrast = st.contrast;
+                post.grade.saturation = st.saturation;
+                post.grade.temperature = st.warmth;
+                post.vignette = st.vignette ? st.vignetteStrength : 0.0f;
+                post.fxaa = st.antiAliasing;
                 post.dither = false;
                 m_post->setSettings(post);
             }
-            if (m_gpu && m_gpu->vsync() != m_vsync) m_gpu->setVsync(m_vsync);
+            if (m_shadows) {
+                mge::ShadowSettings shadows = m_shadows->settings();
+                shadows.resolution = std::uint32_t(st.shadowResolution);
+                shadows.cascadeCount = st.shadowCascades;
+                shadows.maxDistance = st.shadowDistance;
+                m_shadows->setSettings(shadows);
+            }
+            if (m_gpu && m_gpu->vsync() != st.vsync) m_gpu->setVsync(st.vsync);
             if (m_platform && !m_headless) {
                 SDL_Window* window = m_platform->getWindow().getSDLWindow();
                 const bool isFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
-                if (m_resolution != m_appliedResolution && m_resolution.x > 0) {
+                if (st.resolution != m_appliedResolution && st.resolution.x > 0) {
                     // Fullscreen takes the closest mode the monitor has; a window takes the size as is
                     SDL_DisplayMode mode{};
-                    const bool found = SDL_GetClosestFullscreenDisplayMode(
-                        SDL_GetDisplayForWindow(window), m_resolution.x, m_resolution.y, 0.0f, false, &mode);
+                    const bool found =
+                        SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window), st.resolution.x,
+                                                            st.resolution.y, 0.0f, false, &mode);
                     SDL_SetWindowFullscreenMode(window, found ? &mode : nullptr);
                     if (!isFullscreen) {
-                        SDL_SetWindowSize(window, m_resolution.x, m_resolution.y);
+                        SDL_SetWindowSize(window, st.resolution.x, st.resolution.y);
                         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
                     }
-                    m_appliedResolution = m_resolution;
+                    m_appliedResolution = st.resolution;
                 }
-                if (isFullscreen != m_fullscreen) SDL_SetWindowFullscreen(window, m_fullscreen);
+                if (isFullscreen != st.fullscreen) SDL_SetWindowFullscreen(window, st.fullscreen);
             }
-        }
-
-        // settings.cfg: one "key value" per line; unknown keys are ignored, missing ones keep their default
-        void loadSettings() {
-            std::ifstream in(m_settingsFile);
-            std::string key;
-            float value = 0.0f;
-            while (in >> key >> value) {
-                if (key == "sensitivity")
-                    m_sensitivity = std::clamp(value, 0.03f, 0.5f);
-                else if (key == "invert_y")
-                    m_invertY = value != 0.0f;
-                else if (key == "volume")
-                    m_volume = std::clamp(value, 0.0f, 1.0f);
-                else if (key == "shadows")
-                    m_shadowsOn = value != 0.0f;
-                else if (key == "ui_size")
-                    m_uiSize = std::clamp(int(value), 0, int(std::size(kUiSizes)) - 1);
-                else if (key == "width")
-                    m_resolution.x = std::max(0, int(value));
-                else if (key == "height")
-                    m_resolution.y = std::max(0, int(value));
-                else if (key == "render_scale")
-                    m_renderScale = std::clamp(value, 0.5f, 1.0f);
-                else if (key == "brightness")
-                    m_brightness = std::clamp(value, 0.5f, 1.8f);
-                else if (key == "camera_shake")
-                    m_shakeAmount = std::clamp(value, 0.0f, 1.0f);
-                else if (key == "fullscreen")
-                    m_fullscreen = value != 0.0f;
-                else if (key == "vsync")
-                    m_vsync = value != 0.0f;
-                else if (key == "bloom")
-                    m_bloom = value != 0.0f;
-                else if (key == "fxaa")
-                    m_fxaa = value != 0.0f;
-                else if (key == "vignette")
-                    m_vignette = value != 0.0f;
-            }
-            if (std::getenv("HD_WINDOW")) m_resolution = {0, 0}; // The debug size wins over the saved one
-            if (m_audio) m_audio->setMasterVolume(m_volume);
-        }
-        void saveSettings() const {
-            if (m_headless) return;
-            std::ofstream out(m_settingsFile);
-            out << "sensitivity " << m_sensitivity << "\ninvert_y " << m_invertY << "\nvolume " << m_volume
-                << "\nshadows " << m_shadowsOn << "\nui_size " << m_uiSize << "\nrender_scale "
-                << m_renderScale << "\nbrightness " << m_brightness << "\ncamera_shake " << m_shakeAmount
-                << "\nfullscreen " << m_fullscreen << "\nvsync " << m_vsync << "\nbloom " << m_bloom
-                << "\nfxaa " << m_fxaa << "\nvignette " << m_vignette << "\nwidth " << m_resolution.x
-                << "\nheight " << m_resolution.y << "\n";
         }
 
         void bonfireMenu() {
@@ -3074,12 +3103,7 @@ namespace {
         float m_fade = 0.0f;
         float m_restFlash = 0.0f;
         float m_emberTick = 0.0f;
-        float m_sensitivity = 0.15f;
-        float m_volume = 1.0f;
-        bool m_invertY = false;
         bool m_triggerHeld = false;
-        bool m_shadowsOn = true;
-        // Display and graphics settings (saved to settings.cfg next to the progress file)
         // UI sizes, times the automatic scale (which already follows the window)
         struct UiSize {
             const char* name;
@@ -3087,13 +3111,9 @@ namespace {
         };
         static constexpr UiSize kUiSizes[] = {
             {"Small", 0.8f}, {"Normal", 1.0f}, {"Large", 1.2f}, {"Huge", 1.4f}};
-        int m_uiSize = 1;
-        glm::ivec2 m_resolution{0, 0};        // Picked in the settings (0 = the window as it opened)
-        glm::ivec2 m_appliedResolution{0, 0}; // The last one set on the window
-        float m_renderScale = 1.0f;           // The 3D scene's resolution against the window's
-        float m_brightness = 1.0f;            // Exposure
-        float m_shakeAmount = 1.0f;           // Camera shake (0 = off)
-        bool m_fullscreen = false, m_vsync = true, m_bloom = true, m_fxaa = true, m_vignette = true;
+        hd::Settings m_settings;              // Saved to settings.cfg next to the progress file
+        int m_settingsTab = 0;                // General, Graphics, Advanced
+        glm::ivec2 m_appliedResolution{0, 0}; // The last size set on the window
         std::filesystem::path m_settingsFile;
         bool m_settingsFromTitle = false;
         bool m_pickAct = false;

@@ -21,7 +21,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   `Rules.h` (all numbers: weapons, classes, enemies, relics), `Dungeon` (Isaac-style floor generation, collision,
   navmesh), `Game` (player, combat, AI, bosses, relics, traps, items, forge), `Progress` (meta save: unlocks only).
 - `src/app/` – the view: `Main.cpp` (app, rendering, HUD, menus, effects), `Kit` (model loading), `Actor`
-  (animated character: body + outfit layers + attachments, crossfades), `AnimLibrary` (shared clips retargeted
+  (animated character: body + outfit layers + attachments, crossfades), `Settings` (the player's settings,
+  saved to `settings.cfg`), `AnimLibrary` (shared clips retargeted
   by joint name, relative to the rest pose).
 - `assets/` – `game/` (our own models: all the game draws), `anim/` (Universal Animation Library clips, kept),
   `placeholder/` (Quaternius, not loaded any more: the rig's source for the Blender scripts).
