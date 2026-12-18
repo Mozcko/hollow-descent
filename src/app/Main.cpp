@@ -313,8 +313,6 @@ namespace {
             m_soulMesh = device.uploadMesh(mge::primitives::uvSphere(0.18f, 12, 8, {0.5f, 0.9f, 1.0f, 1.0f}));
             m_healMesh =
                 device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.25f, 0.25f, 1.0f}));
-            for (int a = 0; a < hd::kArmorCount; ++a)
-                m_armorMeshes[std::size_t(a)] = device.uploadMesh(armorMesh(hd::ArmorId(a)));
 
             mge::ThirdPersonCameraConfig cameraConfig;
             cameraConfig.distance = 5.5f;
@@ -531,7 +529,6 @@ namespace {
             m_playerBoltMesh = {};
             m_soulMesh = {};
             m_healMesh = {};
-            for (mge::GpuMesh& mesh : m_armorMeshes) mesh = {};
             m_shadows.reset();
             m_instances.reset();
             m_palette.reset();
@@ -771,6 +768,9 @@ namespace {
             else if (shield != hd::ArmorId::Count)
                 out.push_back(
                     actor.attach(m_registry, m_kit.placeholder(shieldModel(shield)), "hand_l", shieldGrip()));
+        }
+        static std::string pieceModel(hd::ArmorId a) {
+            return hd::armorDef(a).slot == hd::ArmorSlot::Shield ? shieldModel(a) : armorModel(a);
         }
         static const char* shieldModel(hd::ArmorId a) {
             switch (a) {
@@ -1875,10 +1875,10 @@ namespace {
                 for (const hd::ArmorPickup& a : m_game->armorPickups()) {
                     if (a.taken) continue;
                     const float bob = 0.1f * std::sin(m_clock * 2.0f + a.position.x);
-                    m_renderer->draw(m_armorMeshes[std::size_t(a.armor)],
-                                     glm::rotate(glm::translate(glm::mat4(1.0f),
-                                                                a.position + glm::vec3(0, 0.35f + bob, 0)),
-                                                 m_clock * 1.2f, glm::vec3(0, 1, 0)));
+                    drawPickup(m_kit.placeholder(pieceModel(a.armor)),
+                               glm::rotate(
+                                   glm::translate(glm::mat4(1.0f), a.position + glm::vec3(0, 0.55f + bob, 0)),
+                                   m_clock * 1.2f, glm::vec3(0, 1, 0)));
                 }
                 if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
                 const glm::mat4 inv = glm::inverse(view);
@@ -2529,14 +2529,15 @@ namespace {
 
         // Draws a static model's meshes at `transform` (for things that come and go every frame)
         void drawModel(const mge::GpuModel& model, const glm::mat4& transform) {
-            for (const mge::GpuModelNode& node : model.nodes) {
-                if (node.meshIndex < 0) continue;
-                for (const mge::GpuModelPrimitive& prim :
-                     model.meshes[std::size_t(node.meshIndex)].primitives) {
-                    const mge::Texture2D* tex =
-                        prim.textureIndex >= 0 ? &model.textures[std::size_t(prim.textureIndex)] : nullptr;
-                    m_renderer->draw(prim.mesh, transform * node.modelMatrix, tex, prim.pass);
-                }
+            for (const mge::GpuModelNode& node : model.nodes) drawNode(model, node, transform);
+        }
+        // One node's meshes (`transform` places the model)
+        void drawNode(const mge::GpuModel& model, const mge::GpuModelNode& node, const glm::mat4& transform) {
+            if (node.meshIndex < 0) return;
+            for (const mge::GpuModelPrimitive& prim : model.meshes[std::size_t(node.meshIndex)].primitives) {
+                const mge::Texture2D* tex =
+                    prim.textureIndex >= 0 ? &model.textures[std::size_t(prim.textureIndex)] : nullptr;
+                m_renderer->draw(prim.mesh, transform * node.modelMatrix, tex, prim.pass);
             }
         }
 
@@ -2572,46 +2573,47 @@ namespace {
             m_platform->setCursorLocked(!m_headless);
         }
 
-        // A test shape per armour piece (the slot's silhouette in the set's colour), until our own models
-        static mge::MeshData armorMesh(hd::ArmorId id) {
-            static const glm::vec4 colours[3] = {
-                {0.42f, 0.27f, 0.15f, 1.0f}, {0.5f, 0.52f, 0.55f, 1.0f}, {0.78f, 0.8f, 0.84f, 1.0f}};
-            const glm::vec4 c = colours[std::size_t(hd::armorSet(id))];
-            const glm::vec4 trim = c * glm::vec4(0.7f, 0.7f, 0.7f, 1.0f);
-            mge::MeshData mesh;
-            auto part = [&](const glm::vec3& size, const glm::vec3& at, const glm::vec4& colour) {
-                mge::MeshData box = mge::primitives::box(size, colour);
-                for (glm::vec3& p : box.positions) p += at;
-                mge::appendMesh(mesh, box);
+        // The middle of a model's meshes (or of one mesh node), in model space
+        static glm::vec3 modelCentre(const mge::GpuModel& model, int only = -1) {
+            glm::vec3 lo(1e30f), hi(-1e30f);
+            for (std::size_t n = 0; n < model.nodes.size(); ++n) {
+                const mge::GpuModelNode& node = model.nodes[n];
+                if (node.meshIndex < 0 || (only >= 0 && int(n) != only)) continue;
+                for (const mge::GpuModelPrimitive& prim :
+                     model.meshes[std::size_t(node.meshIndex)].primitives)
+                    for (int c = 0; c < 8; ++c) {
+                        const mge::Aabb& b = prim.localBounds;
+                        const glm::vec3 corner(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y,
+                                               c & 4 ? b.max.z : b.min.z);
+                        const glm::vec3 p = glm::vec3(node.modelMatrix * glm::vec4(corner, 1.0f));
+                        lo = glm::min(lo, p);
+                        hi = glm::max(hi, p);
+                    }
+            }
+            return lo.x <= hi.x ? (lo + hi) * 0.5f : glm::vec3(0.0f);
+        }
+        // An armour piece lying on the floor, centred on `at`: as worn (rest pose), except pairs (gloves,
+        // boots...), whose halves are worn far apart and lie side by side
+        void drawPickup(const mge::GpuModel& model, const glm::mat4& at) {
+            auto side = [&](const mge::GpuModelNode& node) {
+                const std::string& n = node.name;
+                const bool pair = n.size() > 2 && n[n.size() - 2] == '_';
+                return !pair ? 0.0f : n.back() == 'l' ? 1.0f : n.back() == 'r' ? -1.0f : 0.0f;
             };
-            switch (hd::armorDef(id).slot) {
-            case hd::ArmorSlot::Helm:
-                part({0.28f, 0.3f, 0.3f}, {0, 0.15f, 0}, c);
-                part({0.3f, 0.06f, 0.32f}, {0, 0.02f, 0}, trim);
-                break;
-            case hd::ArmorSlot::Chest:
-                part({0.46f, 0.5f, 0.26f}, {0, 0.25f, 0}, c);
-                part({0.6f, 0.12f, 0.28f}, {0, 0.48f, 0}, trim);
-                break;
-            case hd::ArmorSlot::Gauntlets:
-                part({0.12f, 0.12f, 0.24f}, {-0.1f, 0.06f, 0}, c);
-                part({0.12f, 0.12f, 0.24f}, {0.1f, 0.06f, 0}, c);
-                break;
-            case hd::ArmorSlot::Greaves:
-                part({0.13f, 0.42f, 0.14f}, {-0.1f, 0.21f, 0}, c);
-                part({0.13f, 0.42f, 0.14f}, {0.1f, 0.21f, 0}, c);
-                part({0.14f, 0.08f, 0.22f}, {-0.1f, 0.04f, 0.04f}, trim);
-                part({0.14f, 0.08f, 0.22f}, {0.1f, 0.04f, 0.04f}, trim);
-                break;
-            case hd::ArmorSlot::Shield: {
-                const float size = 0.5f + 0.25f * float(hd::armorSet(id)); // Wooden, kite, tower
-                part({size * 0.8f, size, 0.06f}, {0, size * 0.5f, 0}, c);
-                part({0.1f, 0.1f, 0.08f}, {0, size * 0.5f, 0.05f}, trim); // The boss
-                break;
+            bool pairs = true;
+            for (const mge::GpuModelNode& node : model.nodes)
+                if (node.meshIndex >= 0 && side(node) == 0.0f) pairs = false;
+            if (!pairs) {
+                drawModel(model, glm::translate(at, -modelCentre(model)));
+                return;
             }
-            case hd::ArmorSlot::Count: break;
+            for (std::size_t n = 0; n < model.nodes.size(); ++n) {
+                const mge::GpuModelNode& node = model.nodes[n];
+                if (node.meshIndex < 0) continue;
+                drawNode(model, node,
+                         glm::translate(at, glm::vec3(side(node) * 0.14f, 0.0f, 0.0f) -
+                                                modelCentre(model, int(n))));
             }
-            return mesh;
         }
 
         // A ring of stones and ashes under the bonfire's spear
@@ -2710,7 +2712,6 @@ namespace {
         std::unique_ptr<mge::ShadowMap> m_shadows;
         mge::RenderQueue m_queue;
         mge::GpuMesh m_bonfireMesh, m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
-        std::array<mge::GpuMesh, hd::kArmorCount> m_armorMeshes; // Test shapes until our own models
         Screen m_inventoryFrom = Screen::Game;
         mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
         mge::ui::Context m_ui;
