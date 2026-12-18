@@ -33,6 +33,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -663,12 +664,13 @@ namespace {
                 m_songBoss[std::size_t(act)] = m_audio->addSong(hd::music::boss(act));
             }
             m_audio->setBusVolume(mge::AudioBus::Music, 0.55f);
-            m_sndSwing = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
-            m_sndHit = m_audio->addSfx(mge::sfx::hurt(3));
-            m_sndPlayerHit = m_audio->addSfx(mge::sfx::explosion(5));
-            m_sndBlock = m_audio->addSfx(mge::sfx::mutate(mge::sfx::hurt(8), 0.5f, 2));
-            m_sndParry = m_audio->addSfx(mge::sfx::mutate(mge::sfx::coin(21), 0.3f, 6));
-            m_sndCrit = m_audio->addSfx(mge::sfx::mutate(mge::sfx::explosion(17), 0.3f, 2));
+            // Combat: our own takes (assets-src/custom/sfx_kit.py), else the synth presets
+            m_sndSwing = loadTakes("swing", mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
+            m_sndHit = loadTakes("hit", mge::sfx::hurt(3));
+            m_sndPlayerHit = loadTakes("player_hit", mge::sfx::explosion(5));
+            m_sndBlock = loadTakes("block", mge::sfx::mutate(mge::sfx::hurt(8), 0.5f, 2));
+            m_sndParry = loadTakes("parry", mge::sfx::mutate(mge::sfx::coin(21), 0.3f, 6));
+            m_sndCrit = loadTakes("crit", mge::sfx::mutate(mge::sfx::explosion(17), 0.3f, 2));
             m_sndRest = m_audio->addSfx(mge::sfx::powerUp(2));
             m_sndSouls = m_audio->addSfx(mge::sfx::coin(4));
             m_sndRoll = m_audio->addSfx(mge::sfx::jump(6));
@@ -1309,6 +1311,28 @@ namespace {
 
         void play(mge::SampleId id, float gain) {
             if (m_audio) m_audio->play(id, gain);
+        }
+        // One of a sound's takes, never the same one twice in a row
+        void play(const std::vector<mge::SampleId>& takes, float gain) {
+            if (takes.empty()) return;
+            std::size_t pick = std::size_t(m_clock * 977.0f) % takes.size();
+            if (takes.size() > 1 && takes[pick] == m_lastTake) pick = (pick + 1) % takes.size();
+            m_lastTake = takes[pick];
+            play(takes[pick], gain);
+        }
+        // assets/game/sfx/sfx_<name>_<n>.wav (n = 1, 2, ...), or the synth preset when there are none
+        std::vector<mge::SampleId> loadTakes(const std::string& name, const mge::SfxParams& fallback) {
+            std::vector<mge::SampleId> takes;
+            for (int n = 1;; ++n) {
+                const std::filesystem::path file =
+                    mge::assetPath("game/sfx/sfx_" + name + "_" + std::to_string(n) + ".wav");
+                std::error_code error;
+                if (!std::filesystem::is_regular_file(file, error)) break;
+                if (const mge::SampleId id = m_audio->loadWav(file); id != mge::kInvalidSample)
+                    takes.push_back(id);
+            }
+            if (takes.empty()) takes.push_back(m_audio->addSfx(fallback));
+            return takes;
         }
 
         void toggleLockOn() {
@@ -2776,9 +2800,10 @@ namespace {
         std::array<mge::SongId, hd::kActs> m_songBoss{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong,
                                                       mge::kInvalidSong};
         mge::SongId m_song = mge::kInvalidSong; // Playing now (kInvalidSong = silence)
-        mge::SampleId m_sndSwing{}, m_sndHit{}, m_sndPlayerHit{}, m_sndBlock{}, m_sndParry{}, m_sndCrit{},
-            m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{}, m_sndDrink{},
-            m_sndBoom{}, m_sndGate{}, m_sndTell{};
+        std::vector<mge::SampleId> m_sndSwing, m_sndHit, m_sndPlayerHit, m_sndBlock, m_sndParry, m_sndCrit;
+        mge::SampleId m_lastTake{};
+        mge::SampleId m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{},
+            m_sndDrink{}, m_sndBoom{}, m_sndGate{}, m_sndTell{};
         std::string m_message, m_bannerTitle, m_bannerSubtitle, m_bannerEpitaph;
         int m_prologueBlock = 0;
         float m_prologueStart = 0.0f;
