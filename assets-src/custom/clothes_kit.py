@@ -6,7 +6,8 @@ segments under them (see spawnHero in src/app/Main.cpp):
 - clothes_<outfit>_legs: thighs and shins (seg_thigh_*, seg_shin_*)
 - clothes_<outfit>_feet: feet (seg_foot_*)
 - clothes_rogue_hood: over the head (hidden under a helm)
-Outfits: tunic (knight), rogue, robe (mage), barbarian (legs and feet only). Hair: hair_short, hair_long, hair_braid
+Outfits: tunic (knight), rogue, robe (mage), barbarian (legs and feet only), and the knight's surcoat
+(clothes_knight_surcoat, worn over any armour). Hair: hair_short, hair_long, hair_braid
 (rigid to Head). Built 1.5-3 cm over the human male body (qwen-art briefs: F_characters.md); wide enough for the
 other bodies because the segments underneath are hidden.
 
@@ -249,6 +250,36 @@ def outfit_barbarian():
     o.save()
 
 
+def outfit_surcoat():
+    """The knight's red surcoat over its armour: sleeveless, a gold cross on the chest, split flaps to the knees,
+    a gold hem, a belt and a cape. Sized over the plate cuirass (x +-0.196, y -0.16..0.183), worn in every case."""
+    o = Outfit("clothes_knight_surcoat")
+    p = hb.Part("clothes_knight_surcoat_body")
+    rings = [(1.5, 0.1, 0.085, 0.03), (1.46, 0.19, 0.17, 0.02), (1.38, 0.215, 0.195, 0.012),
+             (1.2, 0.212, 0.19, 0.012), (1.04, 0.2, 0.18, 0.012), (0.9, 0.22, 0.19, 0.012)]
+    tube_path(p, [((0, yc, z), hw, hd) for z, hw, hd, yc in rings], "cloth_red", sides=12)
+    p.box((0, -0.18, 1.24), (0.05, 0.01, 0.24), "gold")  # The cross
+    p.box((0, -0.181, 1.28), (0.16, 0.01, 0.05), "gold")
+    tube_path(p, [((0, 0.012, 0.955), 0.225, 0.195), ((0, 0.012, 1.0), 0.222, 0.192)], "leather", sides=12)
+    p.box((0, -0.185, 0.977), (0.05, 0.012, 0.045), "gold")  # Buckle
+    o.add(p, bones=TRUNK)
+    for side, s in BOTH:  # Flaps: front and back halves follow each thigh
+        p = hb.Part(f"clothes_knight_surcoat_flaps_{side}")
+        x0, x1 = s * 0.008, s * 0.2
+        lo, hi = sorted((x0, x1))
+        for y in (-0.19, 0.2):
+            p.prism([(lo, 0.5), (hi, 0.52), (hi + s * 0.01 if s > 0 else hi, 0.91), (lo, 0.91)]
+                    if s > 0 else [(lo, 0.52), (hi, 0.5), (hi, 0.91), (lo - 0.01, 0.91)], 0.012, "cloth_red", y=y)
+            p.box(((lo + hi) / 2, y, 0.52), (0.195, 0.016, 0.04), "gold")  # Hem
+        o.add(p, bones=["pelvis", f"thigh_{side}"])
+    p = hb.Part("clothes_knight_surcoat_cape")
+    p.prism([(-0.2, 1.46), (0.2, 1.46), (0.27, 1.0), (0.3, 0.52), (-0.3, 0.52), (-0.27, 1.0)], 0.014,
+            "cloth_crimson", y=0.245)
+    p.box((0, 0.24, 1.46), (0.42, 0.04, 0.04), "gold")  # Where it clasps at the shoulders
+    o.add(p, bones=["spine_03", "spine_02", "spine_01"])
+    o.save()
+
+
 # --- Hair -----------------------------------------------------------------------------------------------------------
 def hair(name, colour, build):
     o = Outfit(name)
@@ -285,6 +316,7 @@ def braid(p, colour):
 
 BUILDS = {
     "tunic": outfit_tunic, "rogue": outfit_rogue, "robe": outfit_robe, "barbarian": outfit_barbarian,
+    "surcoat": outfit_surcoat,
     "hair_short": lambda: hair("hair_short", "hair_brown", cap),
     "hair_long": lambda: hair("hair_long", "hair_black", long_hair),
     "hair_braid": lambda: hair("hair_braid", "hair_red", braid),

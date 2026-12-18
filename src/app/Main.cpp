@@ -159,8 +159,9 @@ namespace {
     // assets-src/custom/clothes_kit.py): zones body (torso, hips, arms), legs, feet, and the rogue's hood
     std::vector<std::string> outfitParts(hd::PlayerClass c) {
         switch (c) {
-        case hd::PlayerClass::Knight:
-            return {"clothes_tunic_body", "clothes_tunic_legs", "clothes_tunic_feet"};
+        case hd::PlayerClass::Knight: // The surcoat is worn over whatever armour
+            return {"clothes_tunic_body", "clothes_tunic_legs", "clothes_tunic_feet",
+                    "clothes_knight_surcoat"};
         case hd::PlayerClass::Rogue:
             return {"clothes_rogue_body", "clothes_rogue_legs", "clothes_rogue_feet", "clothes_rogue_hood"};
         case hd::PlayerClass::Mage: return {"clothes_robe_body", "clothes_robe_legs", "clothes_robe_feet"};
