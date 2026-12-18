@@ -1,4 +1,5 @@
-"""props_kit - the dungeon props: candles, barrel, crate, coin pile, wall torch, banners, bonfire and chests.
+"""props_kit - the dungeon props: candles, barrel, crate, coin pile, wall torch, banners, bonfire, chests, floor
+items, souls, and the forge and store-room pieces (anvil, grindstone, bars, logs, stone, textiles, parts).
 
 Each prop keeps the native size and origin of the placeholder / KayKit model it replaces, because the game places
 and scales them the same way (the world size is what counts: barrel x1.8, crate x1.4, candles x1.6, coins x1.4,
@@ -316,6 +317,159 @@ def chest(gold):
     return [body, rig]
 
 
+# --- The forge and the store rooms (KayKit's sizes: the game places them unscaled or with its own scale) ----------
+def anvil():
+    """A smith's anvil on a stump: the horn toward -X (x -0.9 .. 0.7), 0.8 m tall."""
+    p = hb.Part("prop_anvil")
+    p.tube((0.05, 0, 0.0), (0.05, 0, 0.42), 0.3, 0.27, "wood_dark", sides=9)  # The stump
+    p.tube((0.05, 0, 0.42), (0.05, 0, 0.44), 0.27, 0.25, "wood", sides=9)
+    for k in range(3):  # Iron bands
+        z = 0.08 + k * 0.14
+        p.tube((0.05, 0, z), (0.05, 0, z + 0.03), 0.305 - k * 0.01, 0.305 - k * 0.01, "iron_dark", sides=9)
+    p.box((0.05, 0, 0.5), (0.34, 0.26, 0.12), "iron_dark", taper=0.8)  # Foot
+    p.box((0.05, 0, 0.6), (0.2, 0.16, 0.1), "iron_dark")  # Waist
+    p.box((0.1, 0, 0.71), (0.9, 0.24, 0.13), "iron")  # Body and face
+    p.box((0.12, 0, 0.78), (0.86, 0.22, 0.02), "steel")  # The worn face
+    p.tube((-0.35, 0, 0.72), (-0.9, 0, 0.76), 0.1, 0.0, "iron", sides=6, squash=(1.0, 0.8))  # Horn
+    p.box((0.62, 0, 0.72), (0.18, 0.18, 0.1), "iron", taper=0.7)  # Heel
+    p.box((0.45, 0, 0.795), (0.03, 0.03, 0.01), "ink")  # Hardy hole
+    p.tube((0.35, -0.05, 0.8), (0.0, -0.08, 0.82), 0.015, 0.015, "wood", sides=5)  # A hammer left on it
+    p.box((0.38, -0.05, 0.82), (0.06, 0.05, 0.05), "iron_dark")
+    return [p.object()]
+
+
+def grindstone():
+    """A treadle grindstone: a stone wheel in a timber frame, 1.55 m tall (x -0.7 .. 1.24, y -1.1 .. 1.1)."""
+    p = hb.Part("prop_grindstone")
+    cx, cz, r = 0.25, 0.85, 0.62
+    p.tube((cx, -0.12, cz), (cx, 0.12, cz), r, r, "stone", sides=14)  # The wheel, axle along Y
+    p.tube((cx, -0.125, cz), (cx, 0.125, cz), r * 0.35, r * 0.35, "stone_dark", sides=10)
+    p.tube((cx, -0.75, cz), (cx, 0.75, cz), 0.035, 0.035, "iron_dark", sides=6)  # Axle
+    for s in (-1, 1):  # Two A-frames
+        y = s * 0.55
+        p.box((cx - 0.4, y, 0.45), (0.09, 0.09, 1.0), "wood", rot=(0, 0.42, 0))
+        p.box((cx + 0.4, y, 0.45), (0.09, 0.09, 1.0), "wood", rot=(0, -0.42, 0))
+        p.box((cx, y, 0.3), (0.85, 0.08, 0.08), "wood_dark")
+        p.box((cx, y, cz), (0.16, 0.12, 0.14), "wood_dark")  # Bearing block
+    for s in (-1, 1):  # Rails between the frames
+        p.box((cx + s * 0.62, 0, 0.12), (0.08, 1.2, 0.08), "wood_dark")
+    p.box((cx, 0, 0.05), (1.2, 0.1, 0.06), "wood")  # Treadle
+    p.tube((cx, 0.75, cz), (cx, 0.95, cz), 0.03, 0.03, "iron_dark", sides=6)  # Crank
+    p.tube((cx, 0.95, cz), (cx, 1.05, cz - 0.3), 0.025, 0.025, "iron_dark", sides=6)
+    p.tube((cx, 1.05, cz - 0.3), (cx, 1.05, cz - 0.6), 0.02, 0.02, "wood", sides=6)
+    p.tube((-0.55, 0, 0.0), (-0.55, 0, 0.36), 0.16, 0.18, "wood_dark", sides=8)  # A water tub
+    p.tube((-0.55, 0, 0.33), (-0.55, 0, 0.34), 0.15, 0.15, "water", sides=8)
+    return [p.object()]
+
+
+def bars(name, metal, light):
+    """A small stack of ingots on a pallet: 0.8 x 0.8, 0.75 m tall."""
+    p = hb.Part(name)
+    p.box((0, 0, 0.04), (0.8, 0.8, 0.08), "wood_dark")  # Pallet
+    for k in (-0.3, 0.0, 0.3):
+        p.box((k, 0, 0.1), (0.12, 0.78, 0.04), "wood")
+    layer, z = 0, 0.12
+    while z < 0.7:
+        across = layer % 2 == 0
+        count = 4 - layer // 3
+        for i in range(count):
+            off = (i - (count - 1) / 2) * 0.17
+            centre = (off, 0, z + 0.055) if across else (0, off, z + 0.055)
+            size = (0.13, 0.6 - layer * 0.04, 0.11) if across else (0.6 - layer * 0.04, 0.13, 0.11)
+            p.box(centre, size, metal, taper=0.82)
+            top = (centre[0], centre[1], z + 0.112)
+            p.box(top, (size[0] * 0.7, size[1] * 0.75, 0.005), light)
+        z += 0.115
+        layer += 1
+    return [p.object()]
+
+
+def logs():
+    """A stack of split logs between stakes: 1.67 x 1.5, 1.5 m tall."""
+    rng = random.Random(21)
+    p = hb.Part("prop_logs")
+    rows = [(5, 0.0), (4, 0.27), (3, 0.53), (2, 0.78), (1, 1.02)]
+    for count, z in rows:
+        for i in range(count):
+            x = (i - (count - 1) / 2) * 0.3
+            r = 0.13 + rng.uniform(-0.015, 0.015)
+            y0, y1 = -0.7 + rng.uniform(0, 0.06), 0.7 - rng.uniform(0, 0.06)
+            p.tube((x, y0, z + 0.14), (x, y1, z + 0.14), r, r, "wood", sides=7, twist=rng.uniform(0, 1))
+            for y in (y0 - 0.005, y1 + 0.005):  # Pale cut ends with rings
+                p.tube((x, y, z + 0.14), (x, y + (0.01 if y < 0 else -0.01), z + 0.14), r * 0.8, r * 0.8,
+                       "wood_light", sides=7)
+    for s in (-1, 1):  # Stakes
+        p.box((s * 0.82, -0.45, 0.6), (0.07, 0.07, 1.2), "wood_dark")
+        p.box((s * 0.82, 0.45, 0.6), (0.07, 0.07, 1.2), "wood_dark")
+    p.box((0.35, -0.2, 1.38), (0.05, 0.05, 0.25), "wood_dark", rot=(0, 0.6, 0))  # An axe left in the top log
+    p.prism([(0.38, 1.47), (0.5, 1.43), (0.5, 1.55), (0.38, 1.52)], 0.014, "iron", y=-0.2)
+    return [p.object()]
+
+
+def stone_chunks():
+    """Quarried blocks and rubble: 1.5 x 1.34, about 1 m tall."""
+    rng = random.Random(23)
+    p = hb.Part("prop_stone_chunks")
+    blocks = [((-0.3, -0.15, 0.22), (0.7, 0.55, 0.44)), ((0.35, 0.2, 0.2), (0.6, 0.6, 0.4)),
+              ((0.0, 0.05, 0.66), (0.62, 0.5, 0.42)), ((0.45, -0.4, 0.14), (0.35, 0.3, 0.28))]
+    for (x, y, z), size in blocks:
+        p.box((x, y, z), size, rng.choice(["stone", "stone_light"]), rot=(0, 0, rng.uniform(-0.3, 0.3)),
+              taper=0.9)
+    for _ in range(9):
+        a = rng.uniform(0, 2 * math.pi)
+        d = rng.uniform(0.5, 0.7)
+        p.ball((math.cos(a) * d, math.sin(a) * d * 0.85, 0.06), rng.uniform(0.06, 0.12), "stone_dark",
+               scale=(1.2, 1.0, 0.7))
+    p.box((-0.1, 0.1, 0.89), (0.5, 0.05, 0.03), "ink")  # A chisel line on the top block
+    return [p.object()]
+
+
+def textiles():
+    """Bolts of cloth and folded sheets on a low platform: 1.64 square, 0.9 m tall."""
+    rng = random.Random(25)
+    p = hb.Part("prop_textiles")
+    p.box((0, 0, 0.05), (1.6, 1.6, 0.1), "wood_dark")
+    colours = ["cloth_red", "cloth_blue", "cloth_teal", "cloth_white", "cloth_purple", "cloth_green",
+               "cloth_crimson"]
+    for i in range(5):  # A layer of bolts
+        x = (i - 2) * 0.3
+        c = colours[i % len(colours)]
+        p.tube((x, -0.7, 0.24), (x, 0.7, 0.24), 0.14, 0.14, c, sides=8)
+        p.tube((x, -0.71, 0.24), (x, 0.71, 0.24), 0.04, 0.04, "wood", sides=6)
+    for i in range(3):  # Bolts lying across on top
+        y = (i - 1) * 0.3
+        c = colours[(i + 3) % len(colours)]
+        p.tube((-0.6, y, 0.51), (0.6, y, 0.51), 0.13, 0.13, c, sides=8)
+    for k in range(3):  # Folded sheets
+        p.box((0.1 + rng.uniform(-0.05, 0.05), 0.0, 0.69 + k * 0.07), (0.7, 0.5, 0.07), colours[(k + 1) * 2 % 7],
+              rot=(0, 0, rng.uniform(-0.15, 0.15)))
+    p.box((-0.3, -0.5, 0.15), (0.6, 0.05, 0.02), "rope")
+    return [p.object()]
+
+
+def parts_pile():
+    """Scrap of the fallen: a pile of dented armour, a broken shield and spears, 1.47 m tall at the spears."""
+    rng = random.Random(27)
+    p = hb.Part("prop_parts")
+    p.ball((0, 0, 0.0), 0.48, "dirt", scale=(1.0, 0.9, 0.45), detail=1)
+    for _ in range(7):  # Helmets and plates
+        x, y = rng.uniform(-0.35, 0.35), rng.uniform(-0.3, 0.3)
+        p.ball((x, y, 0.2 + rng.uniform(0, 0.1)), rng.uniform(0.09, 0.13), rng.choice(["iron", "rust", "iron_dark"]),
+               scale=(1.0, 1.0, 0.6))
+    p.box((0.1, -0.1, 0.38), (0.3, 0.1, 0.25), "iron", rot=(0.5, 0.2, 0.3))  # A cuirass
+    p.tube((-0.15, 0.2, 0.25), (-0.15, -0.05, 0.42), 0.25, 0.25, "wood", sides=10)  # A broken shield
+    p.tube((-0.15, 0.2, 0.25), (-0.15, -0.06, 0.425), 0.07, 0.07, "iron", sides=8)
+    for k in range(3):  # Spears leaning in the pile
+        a = k * 2.1
+        base = (math.cos(a) * 0.25, math.sin(a) * 0.2, 0.1)
+        tip = (math.cos(a) * 0.05, math.sin(a) * 0.05, 1.3 + k * 0.05)
+        p.tube(base, tip, 0.016, 0.014, "wood_light", sides=5)
+        p.tube(tip, (tip[0] * 0.9, tip[1] * 0.9, tip[2] + 0.14), 0.03, 0.0, "steel", sides=4)
+    p.tube((0.3, 0.2, 0.1), (0.15, 0.3, 0.75), 0.02, 0.02, "iron_dark", sides=5)  # A sword hilt up
+    p.box((0.15, 0.3, 0.75), (0.16, 0.03, 0.03), "iron_dark")
+    return [p.object()]
+
+
 PROPS = {
     "prop_candles": candles,
     "prop_barrel": barrel,
@@ -332,6 +486,14 @@ PROPS = {
     "prop_souls": souls,
     "prop_chest": lambda: chest(False),
     "prop_chest_gold": lambda: chest(True),
+    "prop_anvil": anvil,
+    "prop_grindstone": grindstone,
+    "prop_gold_bars": lambda: bars("prop_gold_bars", "gold", "gold_light"),
+    "prop_iron_bars": lambda: bars("prop_iron_bars", "iron", "steel_light"),
+    "prop_logs": logs,
+    "prop_stone_chunks": stone_chunks,
+    "prop_textiles": textiles,
+    "prop_parts": parts_pile,
 }
 
 for name, build in PROPS.items():

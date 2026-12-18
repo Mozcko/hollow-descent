@@ -1,4 +1,4 @@
-# Hollow Descent: a third-person soulslike roguelike dungeon crawler on miniGameEngine, with KayKit (CC0) models.
+# Hollow Descent: a third-person soulslike roguelike dungeon crawler on miniGameEngine.
 cmake_minimum_required(VERSION 3.25)
 project(hollow_descent VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -43,7 +43,7 @@ target_include_directories(hd_logic PUBLIC src)
 target_link_libraries(hd_logic PUBLIC mge::core mge::procgen mge::physics)
 hd_warnings(hd_logic)
 
-# The playable game: KayKit models, third-person camera, HUD and menus
+# The playable game: models, third-person camera, HUD and menus
 mge_add_game(hollow_descent
     SOURCES
         src/app/Main.cpp

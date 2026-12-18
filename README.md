@@ -1,7 +1,7 @@
 # Hollow Descent
 
 A third-person **soulslike roguelike** dungeon crawler built on [miniGameEngine](https://github.com/Mozcko/miniGameEngine)
-(C++17, SDL3 GPU), with [KayKit](https://kaylousberg.itch.io/) models by Kay Lousberg (CC0).
+(C++17, SDL3 GPU), with our own low-poly models (Blender scripts in `assets-src/custom/`).
 
 Descend seven procedurally generated floors in four strata, from the Barracks of the Pact down to the Hollow Heart. Like The Binding of Isaac, every floor ends in a boss
 room: its gates close behind you, and when the boss falls a trapdoor opens in the middle of the room (marked on the
@@ -11,7 +11,7 @@ Nothing carries over between runs except *options*: new classes and later starti
 
 ## Features
 
-- **Floors** (`src/game/Dungeon.*`): rooms and corridors on a 4 m grid (the KayKit tile size); a bonfire room, a
+- **Floors** (`src/game/Dungeon.*`): rooms and corridors on a 4 m grid; a bonfire room, a
   treasure room (golden chest), sometimes a shrine (cursed relics), a 4×4 boss room with gates; spike traps,
   breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
 - **Combat** (`src/game/Game.*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
@@ -30,7 +30,8 @@ Nothing carries over between runs except *options*: new classes and later starti
   Lantern (for the run: a brighter light and the traps on the map).
 - **Unlocks** (`src/game/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
   starting in an act you have cleared.
-- **View** (`src/app/`): KayKit characters with their animations and weapons, third-person camera with lock-on,
+- **View** (`src/app/`): heroes, the abyss's creatures and their weapons on one shared rig and animation library,
+  third-person camera with lock-on,
   attack tells, sun shadows, torch lights, particles, post-processing, synthesized sounds, HUD, minimap, menus.
 
 ## Placeholder characters (temporary)
@@ -79,12 +80,11 @@ with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=of
 | Path | What |
 |---|---|
 | `src/game/` | The rules (`hd_logic`, no window or GPU): dungeon, combat, AI, run, progress |
-| `src/app/` | The game: `Kit` (KayKit models), `Actor` (animated characters), `Main.cpp` (view, HUD, menus) |
+| `src/app/` | The game: `Kit` (models by name), `Actor` (animated characters), `Main.cpp` (view, HUD, menus) |
 | `tests/` | doctest unit tests for the rules |
-| `assets/kaykit/` | The KayKit models in use (CC0); `scripts/fetch-kaykit.sh` re-downloads them |
+| `assets/game/` | Our own models (characters, creatures, weapons, props, dungeon pieces), built by `assets-src/custom/` |
 
 ## Credits
 
-3D models: KayKit Dungeon Remastered, Character Pack: Adventurers, Character Pack: Skeletons, Fantasy Weapons
-Bits, RPG Tools Bits and Resource Bits by [Kay Lousberg](https://kaylousberg.com), CC0 (`assets/kaykit/LICENSE*.txt`).
-The last three come from itch.io; their original zips are in `kaykit-src/`.
+3D models: our own, except the temporary Quaternius placeholders (`assets/placeholder/`). Earlier versions used
+KayKit packs by [Kay Lousberg](https://kaylousberg.com) (CC0); their zips stay in `kaykit-src/` as reference.

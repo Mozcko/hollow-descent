@@ -1,5 +1,5 @@
 // Hollow Descent: the playable view. The rules live in hd::Game (headless, tested); this file draws them with
-// KayKit models – the dungeon pieces, the four classes and the skeletons with their animations – a
+// our own models – the dungeon of four strata, the heroes, the abyss's creatures, props and weapons – a
 // third-person camera with lock-on, torches, a bonfire and the trapdoor's beacon, post-processing,
 // synthesized sounds, the HUD with an Isaac-style minimap, and the menus (class select, relic choice,
 // bonfire).
@@ -210,7 +210,7 @@ namespace {
     struct EnemyLook {
         std::string body;
         std::vector<std::string> parts;
-        std::string right, left; // Weapon placeholders ("" = none; "kaykit:<weapon>" = a KayKit gear model)
+        std::string right, left; // Weapon models by name ("" = none)
         bool shield = false;     // The left model is a shield
         bool zombie = false;     // Shambles (zombie clips)
     };
@@ -301,7 +301,7 @@ namespace {
 
             if (!m_anims.load()) return false;
             if (!m_kit.load(device)) {
-                MGE_LOG_ERROR("HollowDescent", "KayKit models missing: run scripts/fetch-kaykit.sh");
+                MGE_LOG_ERROR("HollowDescent", "Dungeon models missing (assets/game/env)");
                 return false;
             }
             m_bonfireMesh = device.uploadMesh(bonfireMesh());
@@ -719,12 +719,9 @@ namespace {
         // A weapon in the right hand, and a second one or the shield in the left
         void attachGear(hd::Actor& actor, hd::WeaponId weapon, bool shield,
                         std::vector<hd::Attachment>& out) {
-            const bool kaykit = isKayKit(weapon);
-            out.push_back(
-                actor.attach(m_registry, weaponModel(weapon), "hand_r", scaled(rightGrip(), kaykit)));
+            out.push_back(actor.attach(m_registry, weaponModel(weapon), "hand_r", rightGrip()));
             if (hd::weaponDef(weapon).grip == hd::Grip::Dual)
-                out.push_back(
-                    actor.attach(m_registry, weaponModel(weapon), "hand_l", scaled(leftGrip(), kaykit)));
+                out.push_back(actor.attach(m_registry, weaponModel(weapon), "hand_l", leftGrip()));
             else if (shield)
                 out.push_back(
                     actor.attach(m_registry,
@@ -746,10 +743,6 @@ namespace {
                 actor.addLayer(m_registry, m_kit.placeholder(hair));
         }
 
-        // KayKit gear is sized for KayKit's big hands: smaller on the universal rig
-        bool isKayKit(hd::WeaponId w) const {
-            return !m_kit.hasPlaceholder(ownWeapon(w)) && w != hd::WeaponId::Sword && w != hd::WeaponId::Axe;
-        }
         // Our own weapon models: assets/game/weapons/wpn_<name>.glb (e.g. wpn_sword, wpn_greataxe)
         static std::string ownWeapon(hd::WeaponId w) {
             std::string name = "wpn_" + std::string(hd::weaponDef(w).name);
@@ -757,27 +750,7 @@ namespace {
                            [](unsigned char c) { return char(std::tolower(c)); });
             return name;
         }
-        static mge::Transform scaled(mge::Transform t, bool kaykit) {
-            if (kaykit) t.scale = glm::vec3(0.75f);
-            return t;
-        }
-
-        // The model of a weapon: a Quaternius placeholder where there is one, else the KayKit gear
-        const mge::GpuModel& weaponModel(hd::WeaponId w) const {
-            if (m_kit.hasPlaceholder(ownWeapon(w))) return m_kit.placeholder(ownWeapon(w));
-            if (w == hd::WeaponId::Sword) return m_kit.placeholder("wpn_sword_bronze");
-            if (w == hd::WeaponId::Axe) return m_kit.placeholder("wpn_axe_bronze");
-            return m_kit.gear(w);
-        }
-        const mge::GpuModel& weaponByName(const std::string& name) const {
-            static const std::pair<const char*, hd::WeaponId> kaykit[] = {
-                {"kaykit:dagger", hd::WeaponId::Daggers},
-                {"kaykit:staff", hd::WeaponId::Staff},
-                {"kaykit:greataxe", hd::WeaponId::Greataxe}};
-            for (const auto& [n, w] : kaykit)
-                if (name == n) return m_kit.gear(w);
-            return m_kit.placeholder(name);
-        }
+        const mge::GpuModel& weaponModel(hd::WeaponId w) const { return m_kit.placeholder(ownWeapon(w)); }
 
         // HD_SHOWCASE: every enemy kind twice (both looks) in a row in the boss room, facing the player
         void setupShowcase() {
@@ -973,12 +946,10 @@ namespace {
             spawnHumanoid(v.actor, look.body, look.parts);
             v.zombie = look.zombie;
             if (!look.right.empty())
-                v.actor.attach(m_registry, weaponByName(look.right), "hand_r",
-                               scaled(rightGrip(), look.right.rfind("kaykit:", 0) == 0));
+                v.actor.attach(m_registry, m_kit.placeholder(look.right), "hand_r", rightGrip());
             if (!look.left.empty())
-                v.actor.attach(m_registry, weaponByName(look.left), "hand_l",
-                               look.shield ? shieldGrip()
-                                           : scaled(leftGrip(), look.left.rfind("kaykit:", 0) == 0));
+                v.actor.attach(m_registry, m_kit.placeholder(look.left), "hand_l",
+                               look.shield ? shieldGrip() : leftGrip());
             v.idleOffset = float(m_enemyViews.size()) * 0.37f;
             if (e.elite != hd::Elite::None) {
                 static const glm::vec4 colors[] = {{1, 1, 1, 1},
@@ -1622,7 +1593,7 @@ namespace {
                     view.entities.clear();
                     view.shown = shown;
                     if (shown != hd::WeaponId::Count) {
-                        view.entities = place(m_kit.gear(shown), w.position, 0.0f);
+                        view.entities = place(weaponModel(shown), w.position, 0.0f);
                         view.holder = view.entities[0];
                     }
                 }
@@ -2589,7 +2560,7 @@ namespace {
             return mesh;
         }
 
-        // A ring of stones and ashes under the KayKit sword
+        // A ring of stones and ashes under the bonfire's spear
         static mge::MeshData bonfireMesh() {
             mge::MeshData mesh;
             for (int i = 0; i < 9; ++i) {

@@ -23,9 +23,9 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - `src/app/` – the view: `Main.cpp` (app, rendering, HUD, menus, effects), `Kit` (model loading), `Actor`
   (animated character: body + outfit layers + attachments, crossfades), `AnimLibrary` (shared clips retargeted
   by joint name, relative to the rest pose).
-- `assets/` – what the game loads: `kaykit/` (being phased out), `placeholder/` (Quaternius, temporary, made by
+- `assets/` – what the game loads: `placeholder/` (Quaternius, temporary, made by
   `tools/placeholders/prepare.py`), `anim/` (Universal Animation Library clips, kept), `game/` (our own models).
-- `assets-src/` – sources (Quaternius packs, KayKit zips, our Blender work in `custom/`). `tools/` – Blender
+- `assets-src/` – sources (Quaternius packs, our Blender work in `custom/`). `tools/` – Blender
   scripts (`blender/`), placeholder prep, `check_rig.py`.
 
 ## Rules of the project
@@ -43,14 +43,15 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - The game picks our models automatically: `assets/game/characters/chr_<class>.glb`,
   `assets/game/weapons/wpn_<weapon>.glb` (`wpn_sword`, `wpn_greataxe`, … and `wpn_shield`) replace placeholders.
 - Dungeon pieces: `assets-src/custom/env_kit.py` builds `assets/game/env/env_<piece>_a<act>.glb` (floor, floor_alt,
-  wall, wall_cracked, gate, pillar, column, grate, grate_open, spikes) on KayKit's grid and origins; the game uses
-  them per stratum (four, `_a1`..`_a4`) instead of KayKit's (`Kit::ownPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
+  wall, wall_cracked, gate, pillar, column, grate, grate_open, spikes) on the 4 m grid; the game uses
+  them per stratum (four, `_a1`..`_a4`, `Kit::actPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
   assets/game/env`.
 - Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
-  wall torch, banners a/b/c, bonfire, floor items, souls, chests skinned with the placeholder's clips) at the native size of the model
-  each replaces, since the game scales them.
+  wall torch, banners a/b/c, bonfire, floor items, souls, chests skinned with the placeholder's clips, forge and store-room
+  pieces) at the sizes the game places them. `assets-src/custom/weapons_kit.py` builds every `wpn_*.glb` but the
+  sword and kite shield (grip at the origin, blade up +Z).
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds
   `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,
   warden) on the universal rig; `lookFor()` in
   `Main.cpp` picks them. Never name a mesh node like a bone (the game finds joints by name).
-- KayKit is being phased out (characters first); don't add new KayKit or placeholder content.
+- KayKit is gone (only `kaykit-src/` zips remain, as reference); don't add pack or placeholder content.
