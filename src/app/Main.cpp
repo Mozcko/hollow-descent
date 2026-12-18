@@ -40,6 +40,7 @@
 #include <optional>
 #include <string>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -2263,20 +2264,23 @@ namespace {
             return index != before;
         }
 
-        // Common window sizes no larger than the monitor, and the monitor's own size
+        // Common window sizes that fit, title bar included, in the usable area of the window's monitor
         std::vector<glm::ivec2> resolutions() const {
-            glm::ivec2 desktop{1920, 1080};
+            glm::ivec2 usable{1920, 1040};
             if (m_platform) {
-                SDL_Window* window = m_platform->getWindow().getSDLWindow();
-                if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window)))
-                    desktop = {mode->w, mode->h};
+                SDL_Rect bounds{};
+                if (SDL_GetDisplayUsableBounds(
+                        SDL_GetDisplayForWindow(m_platform->getWindow().getSDLWindow()), &bounds))
+                    usable = {bounds.w, bounds.h};
             }
+            constexpr int kTitleBar = 48;
             std::vector<glm::ivec2> sizes;
             for (const glm::ivec2 size :
-                 {glm::ivec2{1280, 720}, glm::ivec2{1366, 768}, glm::ivec2{1600, 900}, glm::ivec2{1920, 1080},
-                  glm::ivec2{2560, 1440}, glm::ivec2{3200, 1800}, glm::ivec2{3840, 2160}})
-                if (size.x < desktop.x && size.y < desktop.y) sizes.push_back(size);
-            sizes.push_back(desktop);
+                 {glm::ivec2{960, 540}, glm::ivec2{1280, 720}, glm::ivec2{1366, 768}, glm::ivec2{1600, 900},
+                  glm::ivec2{1920, 1080}, glm::ivec2{2560, 1440}, glm::ivec2{3200, 1800},
+                  glm::ivec2{3840, 2160}})
+                if (size.x <= usable.x && size.y + kTitleBar <= usable.y) sizes.push_back(size);
+            if (sizes.empty()) sizes.push_back({960, 540});
             return sizes;
         }
 
@@ -2595,6 +2599,11 @@ namespace {
 
         // Window sizes that fit this monitor; the current size first when it is none of them
         bool resolutionStepper() {
+            if (m_settings.fullscreen) { // Always the monitor's own size
+                int only = 0;
+                stepper("Resolution", only, {"Desktop"});
+                return false;
+            }
             const std::vector<glm::ivec2> sizes = resolutions();
             std::vector<std::string> names;
             int current = -1;
@@ -2649,22 +2658,33 @@ namespace {
             }
             if (m_gpu && m_gpu->vsync() != st.vsync) m_gpu->setVsync(st.vsync);
             if (m_platform && !m_headless) {
+                // Fullscreen is borderless at the monitor's own size (changing the monitor's mode shuffles
+                // windows between monitors); the resolution sizes the window, centred on its own monitor
                 SDL_Window* window = m_platform->getWindow().getSDLWindow();
-                const bool isFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
-                if (st.resolution != m_appliedResolution && st.resolution.x > 0) {
-                    // Fullscreen takes the closest mode the monitor has; a window takes the size as is
-                    SDL_DisplayMode mode{};
-                    const bool found =
-                        SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window), st.resolution.x,
-                                                            st.resolution.y, 0.0f, false, &mode);
-                    SDL_SetWindowFullscreenMode(window, found ? &mode : nullptr);
-                    if (!isFullscreen) {
-                        SDL_SetWindowSize(window, st.resolution.x, st.resolution.y);
-                        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+                const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
+                if (st.fullscreen != m_appliedFullscreen) {
+                    SDL_SetWindowFullscreenMode(window, nullptr);
+                    SDL_SetWindowFullscreen(window, st.fullscreen);
+                    m_appliedFullscreen = st.fullscreen;
+                    m_appliedResolution = {0, 0}; // Back in a window: size it again
+                }
+                if (!st.fullscreen && st.resolution.x > 0 && st.resolution != m_appliedResolution) {
+                    // A saved size that doesn't fit this monitor becomes the largest one that does
+                    const std::vector<glm::ivec2> sizes = resolutions();
+                    if (std::find(sizes.begin(), sizes.end(), st.resolution) == sizes.end()) {
+                        glm::ivec2 fit = sizes.front();
+                        for (const glm::ivec2 size : sizes)
+                            if (size.x <= st.resolution.x && size.y <= st.resolution.y) fit = size;
+                        m_settings.resolution = fit;
                     }
+                    SDL_SetWindowSize(window, st.resolution.x, st.resolution.y);
+                    // Wayland doesn't let a window place itself: the compositor keeps it where it is
+                    const char* driver = SDL_GetCurrentVideoDriver();
+                    if (!driver || std::string_view(driver) != "wayland")
+                        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                                              SDL_WINDOWPOS_CENTERED_DISPLAY(display));
                     m_appliedResolution = st.resolution;
                 }
-                if (isFullscreen != st.fullscreen) SDL_SetWindowFullscreen(window, st.fullscreen);
             }
         }
 
@@ -3114,6 +3134,7 @@ namespace {
         hd::Settings m_settings;              // Saved to settings.cfg next to the progress file
         int m_settingsTab = 0;                // General, Graphics, Advanced
         glm::ivec2 m_appliedResolution{0, 0}; // The last size set on the window
+        bool m_appliedFullscreen = false;     // The window opens in a window
         std::filesystem::path m_settingsFile;
         bool m_settingsFromTitle = false;
         bool m_pickAct = false;
