@@ -1952,7 +1952,8 @@ namespace {
             const glm::vec2 screen{float(width), float(height)};
             // The UI follows the window: 1 at 1280 x 720, times the player's "UI size"
             m_uiScreen = screen;
-            m_uiScale = std::clamp(std::min(screen.x / 1280.0f, screen.y / 720.0f), 0.5f, 3.0f) * m_uiSize;
+            m_uiScale = std::clamp(std::min(screen.x / 1280.0f, screen.y / 720.0f), 0.5f, 3.0f) *
+                        kUiSizes[std::size_t(m_uiSize)].scale;
             m_ui.setScale(m_uiScale);
             const bool menu = m_screen != Screen::Game;
             m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
@@ -2238,6 +2239,44 @@ namespace {
             m_panelFit[m_menuId] = std::clamp(available / std::max(natural, 1.0f), 0.35f, 1.0f);
             m_ui.setScale(m_uiScale);
         }
+        // A setting picked from a list: its name, then < value >; returns true when it changed
+        bool stepper(const char* label, int& index, const std::vector<std::string>& names) {
+            const int count = int(names.size());
+            const int before = index;
+            m_ui.pushId(label);
+            m_ui.beginRow();
+            m_ui.nextSize(mge::ui::Size::percent(0.45f), mge::ui::Size::autoSize());
+            m_ui.label(label);
+            m_ui.nextSize(mge::ui::Size::percent(0.12f), mge::ui::Size::autoSize());
+            if (m_ui.button("<") && count > 0) index = (index + count - 1) % count;
+            m_ui.nextSize(mge::ui::Size::percent(0.31f), mge::ui::Size::autoSize());
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            m_ui.label(count > 0 ? names[std::size_t(std::clamp(index, 0, count - 1))] : std::string(),
+                       center);
+            if (m_ui.button(">") && count > 0) index = (index + 1) % count;
+            m_ui.endLayout();
+            m_ui.popId();
+            return index != before;
+        }
+
+        // Common window sizes no larger than the monitor, and the monitor's own size
+        std::vector<glm::ivec2> resolutions() const {
+            glm::ivec2 desktop{1920, 1080};
+            if (m_platform) {
+                SDL_Window* window = m_platform->getWindow().getSDLWindow();
+                if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window)))
+                    desktop = {mode->w, mode->h};
+            }
+            std::vector<glm::ivec2> sizes;
+            for (const glm::ivec2 size :
+                 {glm::ivec2{1280, 720}, glm::ivec2{1366, 768}, glm::ivec2{1600, 900}, glm::ivec2{1920, 1080},
+                  glm::ivec2{2560, 1440}, glm::ivec2{3200, 1800}, glm::ivec2{3840, 2160}})
+                if (size.x < desktop.x && size.y < desktop.y) sizes.push_back(size);
+            sizes.push_back(desktop);
+            return sizes;
+        }
+
         // A setting's row: its name, the slider's track and the value ("100%"), in fixed shares of the width
         bool valueSlider(const char* label, float& value, float min, float max, float step,
                          const std::string& shown) {
@@ -2457,9 +2496,35 @@ namespace {
             heading("DISPLAY");
             graphics |= m_ui.toggle("Fullscreen", m_fullscreen);
             graphics |= m_ui.toggle("VSync", m_vsync);
-            valueSlider("UI size", m_uiSize, 0.6f, 1.6f, 0.05f, percent(m_uiSize));
+            {
+                // Resolutions that fit this monitor; the current window size when none was picked
+                const std::vector<glm::ivec2> sizes = resolutions();
+                std::vector<std::string> names;
+                int current = -1;
+                for (std::size_t i = 0; i < sizes.size(); ++i) {
+                    names.push_back(std::to_string(sizes[i].x) + "x" + std::to_string(sizes[i].y));
+                    if (sizes[i] == m_resolution) current = int(i);
+                }
+                if (current < 0) {
+                    names.insert(names.begin(),
+                                 std::to_string(int(m_uiScreen.x)) + "x" + std::to_string(int(m_uiScreen.y)));
+                    current = 0;
+                    if (stepper("Resolution", current, names) && current > 0) {
+                        m_resolution = sizes[std::size_t(current - 1)];
+                        graphics = true;
+                    }
+                } else if (stepper("Resolution", current, names)) {
+                    m_resolution = sizes[std::size_t(current)];
+                    graphics = true;
+                }
+            }
+            {
+                std::vector<std::string> names;
+                for (const UiSize& size : kUiSizes) names.emplace_back(size.name);
+                stepper("UI size", m_uiSize, names);
+            }
             heading("GRAPHICS");
-            graphics |= valueSlider("Resolution", m_renderScale, 0.5f, 1.0f, 0.05f, percent(m_renderScale));
+            graphics |= valueSlider("Render scale", m_renderScale, 0.5f, 1.0f, 0.05f, percent(m_renderScale));
             graphics |= valueSlider("Brightness", m_brightness, 0.5f, 1.8f, 0.05f, percent(m_brightness));
             m_ui.toggle("Shadows", m_shadowsOn);
             graphics |= m_ui.toggle("Bloom", m_bloom);
@@ -2507,6 +2572,18 @@ namespace {
             if (m_platform && !m_headless) {
                 SDL_Window* window = m_platform->getWindow().getSDLWindow();
                 const bool isFullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+                if (m_resolution != m_appliedResolution && m_resolution.x > 0) {
+                    // Fullscreen takes the closest mode the monitor has; a window takes the size as is
+                    SDL_DisplayMode mode{};
+                    const bool found = SDL_GetClosestFullscreenDisplayMode(
+                        SDL_GetDisplayForWindow(window), m_resolution.x, m_resolution.y, 0.0f, false, &mode);
+                    SDL_SetWindowFullscreenMode(window, found ? &mode : nullptr);
+                    if (!isFullscreen) {
+                        SDL_SetWindowSize(window, m_resolution.x, m_resolution.y);
+                        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+                    }
+                    m_appliedResolution = m_resolution;
+                }
                 if (isFullscreen != m_fullscreen) SDL_SetWindowFullscreen(window, m_fullscreen);
             }
         }
@@ -2526,7 +2603,11 @@ namespace {
                 else if (key == "shadows")
                     m_shadowsOn = value != 0.0f;
                 else if (key == "ui_size")
-                    m_uiSize = std::clamp(value, 0.6f, 1.6f);
+                    m_uiSize = std::clamp(int(value), 0, int(std::size(kUiSizes)) - 1);
+                else if (key == "width")
+                    m_resolution.x = std::max(0, int(value));
+                else if (key == "height")
+                    m_resolution.y = std::max(0, int(value));
                 else if (key == "render_scale")
                     m_renderScale = std::clamp(value, 0.5f, 1.0f);
                 else if (key == "brightness")
@@ -2544,6 +2625,7 @@ namespace {
                 else if (key == "vignette")
                     m_vignette = value != 0.0f;
             }
+            if (std::getenv("HD_WINDOW")) m_resolution = {0, 0}; // The debug size wins over the saved one
             if (m_audio) m_audio->setMasterVolume(m_volume);
         }
         void saveSettings() const {
@@ -2553,7 +2635,8 @@ namespace {
                 << "\nshadows " << m_shadowsOn << "\nui_size " << m_uiSize << "\nrender_scale "
                 << m_renderScale << "\nbrightness " << m_brightness << "\ncamera_shake " << m_shakeAmount
                 << "\nfullscreen " << m_fullscreen << "\nvsync " << m_vsync << "\nbloom " << m_bloom
-                << "\nfxaa " << m_fxaa << "\nvignette " << m_vignette << "\n";
+                << "\nfxaa " << m_fxaa << "\nvignette " << m_vignette << "\nwidth " << m_resolution.x
+                << "\nheight " << m_resolution.y << "\n";
         }
 
         void bonfireMenu() {
@@ -2925,7 +3008,7 @@ namespace {
         hd::Actor m_preview; // The class select's hero
         PreviewKey m_previewKey;
         hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
-        // UI scale: m_uiScale = the window's size against 1280 x 720 x m_uiSize; panels too tall for the
+        // UI scale: m_uiScale = the window's size against 1280 x 720 x the UI size; panels too tall for the
         // screen shrink by their own fit factor (see beginMenu)
         static constexpr float kUiMargin = 8.0f;
         float m_uiScale = 1.0f;
@@ -2997,10 +3080,19 @@ namespace {
         bool m_triggerHeld = false;
         bool m_shadowsOn = true;
         // Display and graphics settings (saved to settings.cfg next to the progress file)
-        float m_uiSize = 1.0f;      // Times the automatic UI scale
-        float m_renderScale = 1.0f; // The 3D scene's resolution against the window's
-        float m_brightness = 1.0f;  // Exposure
-        float m_shakeAmount = 1.0f; // Camera shake (0 = off)
+        // UI sizes, times the automatic scale (which already follows the window)
+        struct UiSize {
+            const char* name;
+            float scale;
+        };
+        static constexpr UiSize kUiSizes[] = {
+            {"Small", 0.8f}, {"Normal", 1.0f}, {"Large", 1.2f}, {"Huge", 1.4f}};
+        int m_uiSize = 1;
+        glm::ivec2 m_resolution{0, 0};        // Picked in the settings (0 = the window as it opened)
+        glm::ivec2 m_appliedResolution{0, 0}; // The last one set on the window
+        float m_renderScale = 1.0f;           // The 3D scene's resolution against the window's
+        float m_brightness = 1.0f;            // Exposure
+        float m_shakeAmount = 1.0f;           // Camera shake (0 = off)
         bool m_fullscreen = false, m_vsync = true, m_bloom = true, m_fxaa = true, m_vignette = true;
         std::filesystem::path m_settingsFile;
         bool m_settingsFromTitle = false;
