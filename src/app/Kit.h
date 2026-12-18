@@ -43,6 +43,9 @@ namespace hd {
         const mge::GpuModel& model(const std::string& name) const;
         // assets/game/env/env_<piece>_a<act + 1>.glb
         const mge::GpuModel& actPiece(const char* piece, int act) const;
+        // A corner decoration in the stratum's own look (prop_<name>_a<act+1>), or the common one
+        // (prop_<name>)
+        const mge::GpuModel& decor(const std::string& base, int act) const;
 
         std::map<std::string, mge::GpuModel> m_models;
     };
