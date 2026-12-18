@@ -1,0 +1,276 @@
+"""relics_kit - the relics (assets/game/props/prop_relic_<name>.glb): small objects, base at z = 0, centred on the
+origin, 0.2-0.45 m tall, that float over the spot while the relic choice is open.
+
+Rarity accent on a ring, base or trim: common bronze / iron, rare gold, cursed `curse` and bone_old.
+
+    blender -b --python assets-src/custom/relics_kit.py -- OUT_DIR [NAME ...] [--lineup PNG]
+"""
+import math
+import os
+import random
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "blender"))
+import bpy  # noqa: E402
+import hd_build as hb  # noqa: E402
+
+args = sys.argv[sys.argv.index("--") + 1:]
+LINEUP = None
+if "--lineup" in args:
+    i = args.index("--lineup")
+    LINEUP = args[i + 1]
+    del args[i:i + 2]
+OUT = args[0]
+ONLY = set(args[1:])
+
+
+def base(p, colour, r=0.07, h=0.02):
+    p.tube((0, 0, 0), (0, 0, h), r, r * 0.92, colour, sides=10)
+
+
+def ring_of(p, z, r, colour, n=10, thick=0.008):
+    for k in range(n):
+        a0, a1 = k * 2 * math.pi / n, (k + 1) * 2 * math.pi / n
+        p.tube((math.cos(a0) * r, math.sin(a0) * r, z), (math.cos(a1) * r, math.sin(a1) * r, z), thick, thick,
+               colour, sides=4)
+
+
+# --- Common -------------------------------------------------------------------------------------------------------
+def ember_heart(p):
+    base(p, "bronze", 0.06)
+    p.ball((0, 0, 0.12), 0.08, "ember", scale=(1.0, 0.8, 1.1))
+    p.ball((0.025, -0.03, 0.14), 0.03, "flame")
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        x, y = math.cos(a) * 0.085, math.sin(a) * 0.07
+        p.tube((x, y, 0.02), (x * 1.1, y * 1.1, 0.12), 0.006, 0.006, "iron_dark", sides=4)
+        p.tube((x * 1.1, y * 1.1, 0.12), (0, 0, 0.215), 0.006, 0.006, "iron_dark", sides=4)
+    p.tube((0, 0, 0.21), (0, 0, 0.235), 0.02, 0.02, "iron_dark", sides=6)
+
+
+def whetstone(p):
+    base(p, "bronze", 0.1, 0.015)
+    p.box((0, 0, 0.03), (0.18, 0.08, 0.02), "leather", rot=(0, 0, 0.2))
+    p.box((0, 0, 0.065), (0.2, 0.05, 0.045), "stone_light", rot=(0, 0, 0.2))
+    for s in (-1, 1):
+        p.box((s * 0.115 * math.cos(0.2), s * 0.115 * math.sin(0.2), 0.062), (0.04, 0.045, 0.035), "stone_light",
+              rot=(0, s * 0.5, 0.2), taper=0.5)
+
+
+def iron_skin(p):
+    base(p, "bronze", 0.07)
+    p.tube((0, 0, 0.02), (0, 0, 0.26), 0.055, 0.048, "iron", sides=10, squash=(1.0, 0.8))
+    p.tube((0, 0, 0.255), (0, 0, 0.262), 0.05, 0.05, "ink", sides=10, squash=(1.0, 0.8))  # Open end
+    for z in (0.08, 0.19):
+        p.tube((0, 0, z), (0, 0, z + 0.025), 0.059, 0.059, "leather_dark", sides=10, squash=(1.0, 0.8))
+        p.ball((0, -0.048, z + 0.012), 0.009, "bronze", detail=0)
+
+
+def swift_boots(p):
+    p.tube((0, 0.02, 0.02), (0, 0.025, 0.2), 0.048, 0.05, "leather", sides=8)
+    p.box((0, -0.03, 0.035), (0.09, 0.16, 0.07), "leather", taper=0.85)
+    p.box((0, -0.02, 0.008), (0.095, 0.17, 0.016), "leather_dark")
+    p.box((0, -0.03, 0.15), (0.03, 0.012, 0.025), "bronze")
+    p.prism([(0.04, 0.17), (0.07, 0.2), (0.1, 0.3), (0.07, 0.28), (0.045, 0.2)], 0.006, "cloth_white", y=0.04)
+
+
+def deep_flask(p):
+    base(p, "bronze", 0.06, 0.012)
+    p.ball((0, 0, 0.1), 0.085, "glass", detail=2)
+    p.ball((0, 0, 0.09), 0.07, "flame", detail=1)
+    p.tube((0, 0, 0.17), (0, 0, 0.25), 0.025, 0.022, "glass", sides=8)
+    p.tube((0, 0, 0.2), (0, 0, 0.215), 0.028, 0.028, "bronze", sides=8)
+    p.tube((0, 0, 0.245), (0, 0, 0.28), 0.02, 0.018, "wood", sides=6)
+
+
+def soul_siphon(p):
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        p.tube((math.cos(a) * 0.05, math.sin(a) * 0.05, 0.0), (math.cos(a) * 0.03, math.sin(a) * 0.03, 0.08),
+               0.008, 0.006, "bronze", sides=4)
+    p.tube((0, 0, 0.07), (0, 0, 0.16), 0.02, 0.09, "bronze", sides=10)
+    p.tube((0, 0, 0.155), (0, 0, 0.165), 0.093, 0.093, "iron", sides=10)
+    p.ball((0, 0, 0.24), 0.04, "soul", scale=(0.8, 0.8, 2.0))
+    p.ball((0.015, 0, 0.33), 0.02, "soul", scale=(0.8, 0.8, 1.8))
+
+
+def stamina_leech(p):
+    p.ball((0, 0, 0.01), 0.1, "stone", scale=(1.0, 0.9, 0.25))
+    pts = [(math.cos(t) * (0.075 - t * 0.008), math.sin(t) * (0.075 - t * 0.008), 0.04 + t * 0.006)
+           for t in [k * 0.9 for k in range(7)]]
+    for k, (a, b) in enumerate(zip(pts, pts[1:])):
+        p.tube(a, b, 0.024 - k * 0.002, 0.022 - k * 0.002, "poison" if k % 2 == 0 else "moss_dark", sides=6)
+    p.ball(pts[0], 0.024, "poison")
+    p.ball((pts[0][0], pts[0][1] - 0.015, pts[0][2]), 0.012, "ink")  # Its mouth
+
+
+def feather_step(p):
+    base(p, "bronze", 0.045, 0.02)
+    p.tube((0, 0, 0.02), (0.0, 0.0, 0.34), 0.004, 0.002, "parchment", sides=4)
+    p.prism([(0.0, 0.05), (0.03, 0.12), (0.035, 0.22), (0.018, 0.31), (0.0, 0.36), (-0.02, 0.3), (-0.03, 0.2),
+             (-0.025, 0.11)], 0.004, "cloth_white")
+
+
+# --- Rare -----------------------------------------------------------------------------------------------------------
+def blood_fang(p):
+    base(p, "gold", 0.05, 0.02)
+    pts = [(0, 0, 0.02), (0.01, 0, 0.12), (0.035, 0, 0.21), (0.075, 0, 0.27)]
+    radii = [0.03, 0.026, 0.018, 0.0]
+    for k in range(3):
+        p.tube(pts[k], pts[k + 1], radii[k], radii[k + 1], "blood" if k == 2 else "bone", sides=6)
+    p.tube((0, 0, 0.02), (0, 0, 0.045), 0.034, 0.034, "gold", sides=8)
+
+
+def ember_trail(p):
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        p.tube((math.cos(a) * 0.07, math.sin(a) * 0.07, 0.0), (math.cos(a) * 0.05, math.sin(a) * 0.05, 0.08), 0.008,
+               0.008, "iron_dark", sides=4)
+    p.tube((0, 0, 0.06), (0, 0, 0.12), 0.04, 0.08, "iron_dark", sides=10)
+    p.tube((0, 0, 0.118), (0, 0, 0.128), 0.083, 0.083, "gold", sides=10)
+    rng = random.Random(3)
+    for _ in range(5):
+        p.ball((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0.12), 0.025, "ember")
+    p.prism([(-0.04, 0.12), (0.04, 0.12), (0.01, 0.2), (0.0, 0.26), (-0.015, 0.18)], 0.03, "flame")
+
+
+def parry_bloom(p):
+    base(p, "gold", 0.05, 0.015)
+    p.tube((0, 0, 0.015), (0, 0, 0.2), 0.008, 0.008, "iron", sides=5)
+    for s in (-1, 1):
+        p.prism([(0, 0.08), (s * 0.04, 0.1), (s * 0.06, 0.13), (s * 0.02, 0.11)] if s > 0 else
+                [(0, 0.08), (s * 0.02, 0.11), (s * 0.06, 0.13), (s * 0.04, 0.1)], 0.004, "iron")
+    for k in range(6):
+        a = k * math.pi / 3
+        tip = (math.cos(a) * 0.085, math.sin(a) * 0.085, 0.27)
+        p.tube((math.cos(a) * 0.012, math.sin(a) * 0.012, 0.2), tip, 0.025, 0.004, "steel_light", sides=4,
+               squash=(1.0, 0.3))
+    p.ball((0, 0, 0.215), 0.025, "flame")
+
+
+def echo_strike(p):
+    p.box((0, 0, 0.01), (0.14, 0.08, 0.02), "wood_dark")
+    for s in (-1, 1):
+        p.tube((s * 0.055, 0, 0.02), (s * 0.055, 0, 0.3), 0.007, 0.007, "gold", sides=5)
+    p.tube((-0.06, 0, 0.3), (0.06, 0, 0.3), 0.008, 0.008, "gold", sides=5)
+    p.tube((0, 0, 0.29), (0, 0, 0.27), 0.012, 0.012, "bronze", sides=5)
+    p.tube((0, 0, 0.27), (0, 0, 0.15), 0.025, 0.05, "bronze", sides=10)
+    p.tube((0, 0, 0.15), (0, 0, 0.135), 0.05, 0.055, "bronze", sides=10)
+    p.ball((0, 0, 0.13), 0.012, "iron_dark")
+
+
+def thorn_guard(p):
+    base(p, "gold", 0.05, 0.02)
+    p.tube((0, 0, 0.02), (0, 0, 0.07), 0.01, 0.01, "gold", sides=5)
+    c, r, n = 0.18, 0.1, 8
+    pts = [(math.cos(k * 2 * math.pi / n) * r, 0, c + math.sin(k * 2 * math.pi / n) * r) for k in range(n)]
+    for k in range(n):
+        a, b = pts[k], pts[(k + 1) % n]
+        p.tube(a, b, 0.014, 0.014, "wood_dark", sides=5)
+        ang = (k + 0.5) * 2 * math.pi / n
+        mid = ((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2)
+        p.tube(mid, (mid[0] + math.cos(ang) * 0.04, 0, mid[2] + math.sin(ang) * 0.04), 0.008, 0.0, "bone", sides=4)
+
+
+def assassins_mark(p):
+    base(p, "gold", 0.04, 0.015)
+    p.tube((0, 0, 0.015), (0, 0, 0.1), 0.006, 0.006, "gold", sides=4)
+    p.prism([(-0.1, 0.18), (-0.06, 0.13), (0.0, 0.11), (0.06, 0.13), (0.1, 0.18), (0.09, 0.23), (0.0, 0.215),
+             (-0.09, 0.23)], 0.012, "cloth_black")
+    for s in (-1, 1):
+        p.box((s * 0.045, -0.008, 0.18), (0.035, 0.006, 0.015), "eye_dark")
+    p.box((0.06, -0.008, 0.19), (0.008, 0.006, 0.07), "blood", rot=(0, 0.3, 0))
+
+
+def second_wind(p):
+    for z in (0.0, 0.26):
+        p.tube((0, 0, z), (0, 0, z + 0.02), 0.07, 0.07, "gold", sides=10)
+    for k in range(3):
+        a = k * 2 * math.pi / 3
+        p.tube((math.cos(a) * 0.06, math.sin(a) * 0.06, 0.02), (math.cos(a) * 0.06, math.sin(a) * 0.06, 0.26), 0.007,
+               0.007, "wood_dark", sides=4)
+    p.tube((0, 0, 0.02), (0, 0, 0.14), 0.05, 0.008, "glass", sides=8)
+    p.tube((0, 0, 0.14), (0, 0, 0.26), 0.008, 0.05, "glass", sides=8)
+    p.tube((0, 0, 0.02), (0, 0, 0.05), 0.045, 0.03, "parchment", sides=8)
+
+
+def berserker_brand(p):
+    p.ball((0, 0, 0.02), 0.1, "stone", scale=(1.2, 0.8, 0.3))
+    p.tube((-0.12, 0, 0.06), (0.06, 0, 0.11), 0.009, 0.009, "iron_dark", sides=5)
+    p.tube((-0.2, 0, 0.04), (-0.12, 0, 0.06), 0.018, 0.016, "wood", sides=6)
+    p.tube((-0.125, 0, 0.058), (-0.115, 0, 0.061), 0.02, 0.02, "gold", sides=6)
+    p.prism([(0.05, 0.09), (0.11, 0.09), (0.11, 0.15), (0.08, 0.12), (0.05, 0.15)], 0.015, "glow_red")
+
+
+# --- Cursed ---------------------------------------------------------------------------------------------------------
+def glass_soul(p):
+    base(p, "bone_old", 0.06, 0.02)
+    p.ball((0, 0, 0.1), 0.012, "curse")
+    for k in range(4):
+        a = k * math.pi / 2
+        p.tube((math.cos(a) * 0.05, math.sin(a) * 0.05, 0.02), (math.cos(a) * 0.07, math.sin(a) * 0.07, 0.11), 0.008,
+               0.004, "bone_old", sides=4)
+    p.ball((0, 0, 0.03), 0.025, "curse")
+    p.ball((0, 0, 0.14), 0.08, "glass", detail=1)
+    p.ball((0, 0, 0.13), 0.04, "soul", scale=(1.0, 1.0, 1.5))
+    p.box((0.03, -0.075, 0.16), (0.004, 0.004, 0.06), "ink", rot=(0, 0.4, 0))  # A crack
+
+
+def vampire_pact(p):
+    p.tube((0, 0, 0), (0, 0, 0.015), 0.055, 0.05, "gold", sides=10)
+    p.tube((0, 0, 0.015), (0, 0, 0.11), 0.012, 0.01, "gold", sides=6)
+    p.ball((0, 0, 0.11), 0.02, "gold")
+    p.tube((0, 0, 0.115), (0, 0, 0.23), 0.03, 0.065, "gold", sides=10)
+    p.tube((0, 0, 0.222), (0, 0, 0.226), 0.06, 0.06, "blood", sides=10)
+    p.tube((0, 0, 0.17), (0, 0, 0.185), 0.05, 0.052, "curse", sides=10)
+
+
+def hollow_crown(p):
+    p.ball((0, 0, 0.01), 0.11, "bone_old", scale=(1.0, 1.0, 0.2))
+    r, n = 0.085, 8
+    for k in range(n):  # The band, tilted a little
+        a0, a1 = k * 2 * math.pi / n, (k + 1) * 2 * math.pi / n
+        z0, z1 = 0.05 + math.cos(a0) * 0.02, 0.05 + math.cos(a1) * 0.02
+        p.tube((math.cos(a0) * r, math.sin(a0) * r, z0), (math.cos(a1) * r, math.sin(a1) * r, z1), 0.012, 0.012,
+               "iron_dark", sides=4)
+        tall = 0.06 if k in (2, 5) else 0.13
+        p.tube((math.cos(a0) * r, math.sin(a0) * r, z0), (math.cos(a0) * r * 1.05, math.sin(a0) * r * 1.05,
+                                                            z0 + tall), 0.014, 0.0, "iron_dark", sides=4)
+    for k in (0, 3, 6):
+        a = k * 2 * math.pi / n + 0.4
+        p.ball((math.cos(a) * r * 1.1, math.sin(a) * r * 1.1, 0.06 + math.cos(a) * 0.02), 0.014, "curse")
+
+
+RELICS = {
+    "ember_heart": ember_heart, "whetstone": whetstone, "iron_skin": iron_skin, "swift_boots": swift_boots,
+    "deep_flask": deep_flask, "soul_siphon": soul_siphon, "stamina_leech": stamina_leech,
+    "feather_step": feather_step, "blood_fang": blood_fang, "ember_trail": ember_trail, "parry_bloom": parry_bloom,
+    "echo_strike": echo_strike, "thorn_guard": thorn_guard, "assassins_mark": assassins_mark,
+    "second_wind": second_wind, "berserker_brand": berserker_brand, "glass_soul": glass_soul,
+    "vampire_pact": vampire_pact, "hollow_crown": hollow_crown,
+}
+
+built = []
+for name, build in RELICS.items():
+    if ONLY and name not in ONLY:
+        continue
+    hb.reset()
+    p = hb.Part("prop_relic_" + name)
+    build(p)
+    ob = p.object()
+    path = os.path.join(OUT, "prop_relic_" + name + ".glb")
+    hb.export_glb(path)
+    print("wrote", path, "triangles", hb.triangles([ob]))
+    built.append(path)
+
+if LINEUP:
+    hb.reset()
+    for i, path in enumerate(built):
+        before = set(bpy.context.scene.objects)
+        bpy.ops.import_scene.gltf(filepath=path)
+        for o in set(bpy.context.scene.objects) - before:
+            if o.parent is None:
+                o.location.x += (i % 10) * 0.3
+                o.location.y += (i // 10) * 0.4
+    hb.preview(LINEUP, views=((0.25, -1.0), (-0.4, -0.9)), size=(1600, 600))
