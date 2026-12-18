@@ -167,6 +167,20 @@ namespace {
         default: return {};
         }
     }
+    // The body segments under an armour piece: hidden, so wider bodies (female, orc) don't show through it
+    std::vector<std::string_view> hiddenUnder(hd::ArmorId a) {
+        switch (hd::armorDef(a).slot) {
+        case hd::ArmorSlot::Helm:
+            if (a == hd::ArmorId::PlateHelm) return {"seg_head"}; // Closed; caps and coifs show the face
+            return {};
+        case hd::ArmorSlot::Chest: return {"seg_torso"};
+        case hd::ArmorSlot::Gauntlets: return {"seg_hand_l", "seg_hand_r"};
+        case hd::ArmorSlot::Greaves:
+            if (a == hd::ArmorId::LeatherBoots) return {"seg_foot_l", "seg_foot_r"};
+            return {"seg_thigh_l", "seg_thigh_r", "seg_shin_l", "seg_shin_r", "seg_foot_l", "seg_foot_r"};
+        default: return {};
+        }
+    }
     // The body segments a piece of clothing hides (assets-src/custom/body_base.py names them)
     std::vector<std::string_view> hiddenBy(const std::string& part) {
         auto ends = [&](std::string_view zone) {
@@ -698,26 +712,21 @@ namespace {
             m_platform->setCursorLocked(!m_headless);
         }
 
-        // The hero of a class wearing `armor`: the class's own model (assets/game/characters/chr_<class>.glb)
-        // while it wears its starting armour, else the race body with the worn pieces
-        // (assets/game/characters/armor_<piece>.glb) over what is left of the class's outfit
+        // The hero of a class wearing `armor`: the chosen race and body, the worn pieces
+        // (assets/game/characters/armor_<piece>.glb) over what is left of the class's clothes, and the body
+        // segments under both hidden
         void spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look,
                        const WornArmor& armor) {
-            std::string own = "chr_" + std::string(hd::classDef(playerClass).name);
-            std::transform(own.begin(), own.end(), own.begin(),
-                           [](unsigned char c) { return char(std::tolower(c)); });
-            if (armor == hd::classDef(playerClass).armor && m_kit.hasPlaceholder(own) &&
-                !m_kit.placeholder(own).skins.empty()) {
-                spawnHumanoid(actor, own, {});
-                return;
-            }
             auto worn = [&](hd::ArmorSlot s) { return armor[std::size_t(s)] != hd::ArmorId::Count; };
-            // The clothes a worn slot covers make way for the armour
+            // Boots in the greaves slot cover only the feet; the robe's skirt is worn over any leg armour
+            const bool bootsOnly = armor[std::size_t(hd::ArmorSlot::Greaves)] == hd::ArmorId::LeatherBoots;
+            // The clothes a worn piece covers make way for the armour
             auto covered = [&](const std::string& part) {
                 auto has = [&](const char* word) { return part.find(word) != std::string::npos; };
                 if (has("_hood")) return worn(hd::ArmorSlot::Helm);
                 if (has("_body")) return worn(hd::ArmorSlot::Chest);
-                if (has("_legs") || has("_feet")) return worn(hd::ArmorSlot::Greaves);
+                if (has("_legs")) return worn(hd::ArmorSlot::Greaves) && !bootsOnly && !has("_robe_");
+                if (has("_feet")) return worn(hd::ArmorSlot::Greaves);
                 return false;
             };
             std::vector<std::string> parts;
@@ -730,8 +739,11 @@ namespace {
                 hooded |= part.find("_hood") != std::string::npos;
             }
             for (int s = 0; s < hd::kArmorSlotCount; ++s)
-                if (hd::ArmorSlot(s) != hd::ArmorSlot::Shield && worn(hd::ArmorSlot(s)))
+                if (hd::ArmorSlot(s) != hd::ArmorSlot::Shield && worn(hd::ArmorSlot(s))) {
                     parts.push_back(armorModel(armor[std::size_t(s)]));
+                    for (const std::string_view seg : hiddenUnder(armor[std::size_t(s)]))
+                        hidden.push_back(seg);
+                }
             std::string hair;
             if (look.race == Race::Human && !worn(hd::ArmorSlot::Helm) && !hooded)
                 hair = look.female                                 ? "hair_long"

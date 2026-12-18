@@ -40,8 +40,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Humanoids are skinned to the Quaternius universal rig (import `assets/placeholder/body_elf_male.gltf` with
   "Bone Dir: Blender (best for re-importing)"; never edit, rename or re-orient bones). Check with
   `python3 tools/check_rig.py <file>`.
-- The game picks our models automatically: `assets/game/characters/chr_<class>.glb`,
-  `assets/game/weapons/wpn_<weapon>.glb` (`wpn_sword`, `wpn_greataxe`, … and `wpn_shield`) replace placeholders.
+- The game picks our models by name: heroes are `body_<race>_<sex>` + clothes + armour (no per-class model),
+  weapons `assets/game/weapons/wpn_<weapon>.glb` (`wpn_sword`, `wpn_greataxe`, … and `wpn_shield`).
 - Dungeon pieces: `assets-src/custom/env_kit.py` builds `assets/game/env/env_<piece>_a<act>.glb` (floor, floor_alt,
   wall, wall_cracked, gate, pillar, column, grate, grate_open, spikes) on the 4 m grid; the game uses
   them per stratum (four, `_a1`..`_a4`, `Kit::actPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
