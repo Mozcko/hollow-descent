@@ -10,9 +10,10 @@
 // Gamepad: left stick move, right stick look, RB light, RT heavy, LB block, LB + RB parry, B roll, X flask, A
 // interact, Y swap, R3 lock-on, D-pad up inventory, Back map, Start pause. Debug: HD_DEMO=1 plays by itself;
 // HD_CAPTURE=file.png saves frame HD_CAPTURE_FRAME (default 90) and quits; HD_DEPTH=n starts on floor n;
-// HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_RACE=0..2 (human, elf,
-// orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up every enemy in the boss room; HD_SCREEN=n opens a
-// menu (Screen order); HD_UNLOCK=1 unlocks every class and act (not saved).
+// HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_ARMOR=0..2 a full set
+// (leather, chain, plate); HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1 lines up
+// every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order); HD_UNLOCK=1 unlocks every class and
+// act (not saved).
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -148,6 +149,7 @@ namespace {
         Race race = Race::Human;
         bool female = false;
     };
+    using WornArmor = std::array<hd::ArmorId, hd::kArmorSlotCount>; // Per slot (Count = nothing)
     std::string bodyModel(Race race, bool female) {
         static const char* names[] = {"human", "elf", "orc"};
         return std::string("body_") + names[std::size_t(race)] + (female ? "_female" : "_male");
@@ -686,48 +688,96 @@ namespace {
             m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race});
             if (const char* weapon = std::getenv("HD_WEAPON"))
                 m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
+            if (const char* set = std::getenv("HD_ARMOR")) // Every slot from one set (0 leather .. 2 plate)
+                for (int s = 0; s < hd::kArmorSlotCount; ++s)
+                    m_game->setArmor(hd::ArmorSlot(s),
+                                     hd::armorPiece(hd::ArmorSlot(s), std::clamp(std::atoi(set), 0, 2)));
             m_deathTimer = 0.0f;
             m_victoryTimer = 0.0f;
             m_lockedEnemy = -1;
             m_camera.clearLockOn();
-            for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
-            m_player.destroy(m_registry);
-            spawnHero(m_player, playerClass, m_look);
-            const hd::Actor& p = m_player;
-            m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
-                           p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
-                           p.clip("Idle_Shield_Break"), p.clip("Consume"),   p.clip("Death01")};
-            m_gearWeapon = hd::WeaponId::Count;
+            respawnPlayer();
             buildFloor();
             m_screen = Screen::Game;
             m_platform->setCursorLocked(!m_headless);
         }
 
-        // The hero of a class: our own model (assets/game/characters/chr_<class>.glb) if there is one, else
-        // the placeholder race body and outfit
-        void spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look) {
+        // The hero of a class wearing `armor`: the class's own model (assets/game/characters/chr_<class>.glb)
+        // while it wears its starting armour, else the race body with the worn pieces
+        // (assets/game/characters/armor_<piece>.glb) over what is left of the class's outfit
+        void spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look,
+                       const WornArmor& armor) {
             std::string own = "chr_" + std::string(hd::classDef(playerClass).name);
             std::transform(own.begin(), own.end(), own.begin(),
                            [](unsigned char c) { return char(std::tolower(c)); });
-            if (m_kit.hasPlaceholder(own) && !m_kit.placeholder(own).skins.empty())
+            if (armor == hd::classDef(playerClass).armor && m_kit.hasPlaceholder(own) &&
+                !m_kit.placeholder(own).skins.empty()) {
                 spawnHumanoid(actor, own, {});
-            else
-                spawnHumanoid(actor, bodyModel(look.race, look.female), outfitParts(playerClass, look.female),
-                              look.race == Race::Human ? (look.female ? "hair_long" : "hair_buzzed") : "");
+                return;
+            }
+            auto worn = [&](hd::ArmorSlot s) { return armor[std::size_t(s)] != hd::ArmorId::Count; };
+            // The outfit pieces a worn slot covers
+            auto covered = [&](const std::string& part) {
+                auto has = [&](const char* word) { return part.find(word) != std::string::npos; };
+                if (has("hood")) return worn(hd::ArmorSlot::Helm);
+                if (has("_body") || has("_arms") || has("pauldron")) return worn(hd::ArmorSlot::Chest);
+                if (has("bracer")) return worn(hd::ArmorSlot::Gauntlets) || worn(hd::ArmorSlot::Chest);
+                if (has("_legs") || has("_feet") || has("kneepads")) return worn(hd::ArmorSlot::Greaves);
+                return false;
+            };
+            std::vector<std::string> parts;
+            for (const std::string& part : outfitParts(playerClass, look.female))
+                if (!covered(part)) parts.push_back(part);
+            for (int s = 0; s < hd::kArmorSlotCount; ++s)
+                if (hd::ArmorSlot(s) != hd::ArmorSlot::Shield && worn(hd::ArmorSlot(s)))
+                    parts.push_back(armorModel(armor[std::size_t(s)]));
+            const bool hair = look.race == Race::Human && !worn(hd::ArmorSlot::Helm);
+            spawnHumanoid(actor, bodyModel(look.race, look.female), parts,
+                          hair ? (look.female ? "hair_long" : "hair_buzzed") : "");
+        }
+        // armor_<name>.glb: "Leather Cap" -> armor_leather_cap
+        static std::string armorModel(hd::ArmorId a) {
+            std::string name = "armor_" + std::string(hd::armorDef(a).name);
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c) { return c == ' ' ? '_' : char(std::tolower(c)); });
+            return name;
+        }
+        WornArmor wornArmor() const {
+            WornArmor out{};
+            for (int s = 0; s < hd::kArmorSlotCount; ++s)
+                out[std::size_t(s)] = m_game->armor(hd::ArmorSlot(s));
+            return out;
+        }
+        // The hero as the rules have it now (again when the armour changes)
+        void respawnPlayer() {
+            for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
+            m_playerGear.clear();
+            m_player.destroy(m_registry);
+            m_gearArmor = wornArmor();
+            spawnHero(m_player, m_game->playerClass(), m_look, m_gearArmor);
+            const hd::Actor& p = m_player;
+            m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
+                           p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
+                           p.clip("Idle_Shield_Break"), p.clip("Consume"),   p.clip("Death01")};
+            m_gearWeapon = hd::WeaponId::Count;
         }
 
         // A weapon in the right hand, and a second one or the shield in the left
-        void attachGear(hd::Actor& actor, hd::WeaponId weapon, bool shield,
+        void attachGear(hd::Actor& actor, hd::WeaponId weapon, hd::ArmorId shield,
                         std::vector<hd::Attachment>& out) {
             out.push_back(actor.attach(m_registry, weaponModel(weapon), "hand_r", rightGrip()));
             if (hd::weaponDef(weapon).grip == hd::Grip::Dual)
                 out.push_back(actor.attach(m_registry, weaponModel(weapon), "hand_l", leftGrip()));
-            else if (shield)
+            else if (shield != hd::ArmorId::Count)
                 out.push_back(
-                    actor.attach(m_registry,
-                                 m_kit.placeholder(m_kit.hasPlaceholder("wpn_shield") ? "wpn_shield"
-                                                                                      : "wpn_shield_wooden"),
-                                 "hand_l", shieldGrip()));
+                    actor.attach(m_registry, m_kit.placeholder(shieldModel(shield)), "hand_l", shieldGrip()));
+        }
+        static const char* shieldModel(hd::ArmorId a) {
+            switch (a) {
+            case hd::ArmorId::WoodenShield: return "wpn_shield_wooden";
+            case hd::ArmorId::TowerShield: return "wpn_shield_tower";
+            default: return "wpn_shield"; // The kite shield
+            }
         }
 
         // A body on the universal rig, its outfit pieces and hair as layers, the shared animations
@@ -778,12 +828,15 @@ namespace {
 
         // Weapons in the hero's hands follow the rules' weapon slot
         void refreshPlayerGear() {
+            if (wornArmor() != m_gearArmor) respawnPlayer();
             if (m_gearWeapon == m_game->weapon() && m_gearShield == m_game->canBlock()) return;
             m_gearWeapon = m_game->weapon();
             m_gearShield = m_game->canBlock();
             for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
             m_playerGear.clear();
-            attachGear(m_player, m_gearWeapon, m_game->canBlock(), m_playerGear);
+            attachGear(m_player, m_gearWeapon,
+                       m_game->canBlock() ? m_game->armor(hd::ArmorSlot::Shield) : hd::ArmorId::Count,
+                       m_playerGear);
             const hd::WeaponDef& w = hd::weaponDef(m_gearWeapon);
             // Clips for this grip (Universal Animation Library)
             const hd::Actor& p = m_player;
@@ -1644,10 +1697,11 @@ namespace {
                 if (key.playerClass >= 0) {
                     const hd::ClassDef& def = hd::classDef(m_previewClass);
                     std::vector<hd::Attachment> gear; // Destroyed with the actor
-                    spawnHero(m_preview, m_previewClass, m_look);
+                    spawnHero(m_preview, m_previewClass, m_look, def.armor);
                     attachGear(m_preview, def.weapon,
-                               def.armor[std::size_t(hd::ArmorSlot::Shield)] != hd::ArmorId::Count &&
-                                   hd::weaponDef(def.weapon).grip == hd::Grip::OneHanded,
+                               hd::weaponDef(def.weapon).grip == hd::Grip::OneHanded
+                                   ? def.armor[std::size_t(hd::ArmorSlot::Shield)]
+                                   : hd::ArmorId::Count,
                                gear);
                 }
             }
@@ -2632,6 +2686,7 @@ namespace {
         hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
         hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
         bool m_gearShield = false;
+        WornArmor m_gearArmor{}; // The armour the hero's actor was built with
         HeroClips m_heroClips{};
         GripClips m_gripClips{};
         std::vector<EnemyView> m_enemyViews;
