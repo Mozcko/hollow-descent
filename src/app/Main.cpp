@@ -1394,6 +1394,7 @@ namespace {
                 m_game->step(open);
                 m_game->events().clear();
                 if (!m_game->choosingRelic()) return;
+                m_camera.snap(m_game->playerPosition());
             }
             m_screen = s;
         }
@@ -1887,6 +1888,7 @@ namespace {
                                    glm::translate(glm::mat4(1.0f), a.position + glm::vec3(0, 0.55f + bob, 0)),
                                    m_clock * 1.2f, glm::vec3(0, 1, 0)));
                 }
+                if (m_screen == Screen::Relic && m_game->choosingRelic()) drawRelicChoice(view, me);
                 if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
                 const glm::mat4 inv = glm::inverse(view);
                 const glm::vec3 right(inv[0]), up(inv[1]);
@@ -2288,9 +2290,11 @@ namespace {
             }
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
-            m_ui.beginPanel("relic", mge::ui::Anchor::Center, {640, 0});
+            // Low on the screen: the relics on offer float above it, over the hero
+            m_ui.beginPanel("relic", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -40});
             m_ui.label("CHOOSE A RELIC", center);
             const std::array<hd::Relic, 3> choice = g.relicChoice();
+            int hovered = -1;
             for (int i = 0; i < 3; ++i) {
                 const hd::Relic r = choice[std::size_t(i)];
                 std::string label = "A pile of souls",
@@ -2306,11 +2310,13 @@ namespace {
                     for (const hd::Event& e : g.events()) onEvent(e);
                     g.events().clear();
                 }
+                if (m_ui.lastHovered() || m_ui.lastFocused()) hovered = i;
                 note(description, true);
                 m_ui.popId();
             }
             if (m_ui.button("Leave it")) g.chooseRelic(-1);
             m_ui.endPanel();
+            m_relicHover = hovered;
             if (!g.choosingRelic()) resume();
         }
 
@@ -2601,6 +2607,35 @@ namespace {
         }
         // An armour piece lying on the floor, centred on `at`: as worn (rest pose), except pairs (gloves,
         // boots...), whose halves are worn far apart and lie side by side
+        // prop_relic_<name>.glb: "Assassin's Mark" -> prop_relic_assassins_mark
+        static std::string relicModel(hd::Relic r) {
+            std::string name = "prop_relic_";
+            for (const char c : hd::relicInfo(r).name)
+                if (c == ' ')
+                    name += '_';
+                else if (std::isalnum(static_cast<unsigned char>(c)))
+                    name += char(std::tolower(static_cast<unsigned char>(c)));
+            return name;
+        }
+        // The relics on offer float over the hero while the choice is open, the hovered one larger
+        void drawRelicChoice(const glm::mat4& view, glm::vec3 hero) {
+            const glm::vec3 right = glm::normalize(glm::vec3(glm::inverse(view)[0]));
+            const std::array<hd::Relic, 3> choice = m_game->relicChoice();
+            for (int i = 0; i < 3; ++i) {
+                const hd::Relic r = choice[std::size_t(i)];
+                const float bob = 0.06f * std::sin(m_clock * 2.0f + float(i) * 2.1f);
+                const float size = i == m_relicHover ? 3.4f : 2.5f;
+                const glm::vec3 at = hero + right * (float(i - 1) * 1.25f) + glm::vec3(0, 2.1f + bob, 0);
+                const glm::mat4 m = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), at),
+                                                           m_clock * 0.9f + float(i), glm::vec3(0, 1, 0)),
+                                               glm::vec3(size));
+                if (r == hd::Relic::Count)
+                    drawModel(m_kit.souls(), glm::scale(m, glm::vec3(0.35f)));
+                else if (m_kit.hasPlaceholder(relicModel(r)))
+                    drawModel(m_kit.placeholder(relicModel(r)), m);
+            }
+        }
+
         void drawPickup(const mge::GpuModel& model, const glm::mat4& at) {
             auto side = [&](const mge::GpuModelNode& node) {
                 const std::string& n = node.name;
@@ -2693,6 +2728,7 @@ namespace {
         hd::Actor m_preview; // The class select's hero
         PreviewKey m_previewKey;
         hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
+        int m_relicHover = -1; // The relic under the cursor in the choice (drawn larger)
         hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
         bool m_gearShield = false;
         WornArmor m_gearArmor{}; // The armour the hero's actor was built with
