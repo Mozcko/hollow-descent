@@ -717,6 +717,7 @@ TEST_CASE("Each creature fights its own way (its Enemy subclass)") {
     // The Gilded Stalker dashes from afar; the Matron summons and casts
     CHECK(abilitiesOf(EnemyKind::Stalker, 4.6f).count(Ability::Dash) == 1);
     const A matron = abilitiesOf(EnemyKind::Hexer, 4.6f);
+    CHECK(matron.count(Ability::Summon) == 1); // Every 14 s, even while she keeps casting
     CHECK(matron.count(Ability::Bolt) == 1);
     CHECK(matron.count(Ability::Volley) == 1);
 }
