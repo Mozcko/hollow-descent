@@ -185,14 +185,16 @@ namespace hd::app {
         std::vector<mge::LocalLight> lights;
         lights.push_back(mge::LocalLight::point(bonfire + glm::vec3(0.0f, 0.9f, 0.0f), {1.0f, 0.55f, 0.2f},
                                                 (1.8f + m_restFlash * 2.5f) * flicker, 10.0f));
-        std::vector<const Torch*> near;
-        for (const Torch& t : m_torches) near.push_back(&t);
-        std::sort(near.begin(), near.end(), [&](const Torch* a, const Torch* b) {
-            return glm::length(a->flame - me) < glm::length(b->flame - me);
-        });
-        for (std::size_t i = 0; i < near.size() && i < 10; ++i) {
-            const float f = 0.85f + 0.15f * std::sin(m_clock * (9.0f + float(i)) + float(i) * 1.7f);
-            lights.push_back(mge::LocalLight::point(near[i]->flame, {1.0f, 0.6f, 0.25f}, 0.9f * f, 7.5f));
+        // Every torch within 28 m of the hero, faded out over the last 6 m: a fixed "nearest 10" made far
+        // torches switch on and off as the hero walked. Each flickers at its own pace (its index)
+        constexpr float kTorchReach = 28.0f, kTorchFade = 6.0f;
+        for (std::size_t i = 0; i < m_torches.size(); ++i) {
+            const float distance = glm::length(m_torches[i].flame - me);
+            const float fade = std::clamp((kTorchReach - distance) / kTorchFade, 0.0f, 1.0f);
+            if (fade <= 0.0f) continue;
+            const float f = 0.85f + 0.15f * std::sin(m_clock * (9.0f + float(i % 7)) + float(i) * 1.7f);
+            lights.push_back(
+                mge::LocalLight::point(m_torches[i].flame, {1.0f, 0.6f, 0.25f}, 0.9f * f * fade, 7.5f));
         }
         lights.push_back(mge::LocalLight::point(me + glm::vec3(0.0f, 2.6f, 0.0f), {0.9f, 0.8f, 0.65f},
                                                 m_game->hasLantern() ? 1.3f : 0.7f,
