@@ -283,7 +283,7 @@ TEST_CASE("Chests offer three relics to choose from; the world waits") {
     CHECK(g.playerPosition() == p); // Frozen while choosing
     g.chooseRelic(1);
     CHECK_FALSE(g.choosingRelic());
-    if (choice[1] != Relic::Count) CHECK(g.hasRelic(choice[1]));
+    if (choice[1].kind == OfferKind::Relic) CHECK(g.hasRelic(choice[1].relic));
 }
 
 TEST_CASE("Relic kinds: stacks add up, softcapped relics approach their cap, unique ones count once") {
@@ -332,24 +332,62 @@ TEST_CASE("Relic choices never run dry: only unique relics run out, and never tw
     Game g = quiet();
     for (int i = 0; i < kRelicCount; ++i) // Every unique relic already taken
         if (relicInfo(Relic(i)).kind == RelicKind::Unique) g.giveRelic(Relic(i));
+    int chosen = 0;
     for (const RelicSource source : {RelicSource::Chest, RelicSource::Treasure, RelicSource::Boss,
                                      RelicSource::Shrine, RelicSource::StartBoon}) {
         for (int k = 0; k < 40; ++k) {
             g.offerRelicChoice(source);
-            const std::array<Relic, 3> choice = g.relicChoice();
+            const std::array<Offer, 3> choice = g.relicChoice();
             for (std::size_t a = 0; a < 3; ++a) {
-                CHECK(choice[a] != Relic::Count); // No pile of souls while stackable relics exist
-                if (choice[a] == Relic::Count) continue;
-                CHECK(relicInfo(choice[a]).kind != RelicKind::Unique);
+                CHECK(choice[a].kind != OfferKind::Souls); // No pile of souls while stackable relics exist
+                if (choice[a].kind != OfferKind::Relic) continue;
+                CHECK(relicInfo(choice[a].relic).kind != RelicKind::Unique);
                 for (std::size_t b = a + 1; b < 3; ++b) CHECK(choice[a] != choice[b]);
             }
-            g.chooseRelic(int(k % 3));
+            const int pick = k % 3;
+            if (choice[std::size_t(pick)].kind == OfferKind::Relic) ++chosen;
+            g.chooseRelic(pick);
         }
     }
     int copies = 0;
     for (int i = 0; i < kRelicCount; ++i)
         if (relicInfo(Relic(i)).kind != RelicKind::Unique) copies += g.relicCopies(Relic(i));
-    CHECK(copies == 5 * 40);
+    CHECK(copies == chosen);
+    CHECK(chosen > 150);
+}
+
+TEST_CASE("Chests sometimes offer a free +1 on the weapon in hand, never past the max; bosses never") {
+    Game g = quiet();
+    int offered = 0;
+    for (int k = 0; k < 200 && g.weaponLevel() < kMaxWeaponLevel; ++k) {
+        g.offerRelicChoice(RelicSource::Chest);
+        const std::array<Offer, 3> choice = g.relicChoice();
+        CHECK(choice[0].kind == OfferKind::Relic);
+        CHECK(choice[1].kind == OfferKind::Relic);
+        if (choice[2].kind == OfferKind::WeaponUpgrade) {
+            ++offered;
+            const int before = g.weaponLevel();
+            const int souls = g.souls();
+            g.chooseRelic(2);
+            CHECK(g.weaponLevel() == before + 1);
+            CHECK(g.souls() == souls); // Free
+        } else {
+            g.chooseRelic(-1);
+        }
+    }
+    CHECK(offered == kMaxWeaponLevel);
+    CHECK(g.weaponLevel() == kMaxWeaponLevel);
+    for (int k = 0; k < 50; ++k) { // Maxed out: never offered again
+        g.offerRelicChoice(RelicSource::Treasure);
+        CHECK(g.relicChoice()[2].kind == OfferKind::Relic);
+        g.chooseRelic(-1);
+    }
+    Game h = quiet();
+    for (int k = 0; k < 50; ++k) {
+        h.offerRelicChoice(RelicSource::Boss);
+        for (const Offer& o : h.relicChoice()) CHECK(o.kind == OfferKind::Relic);
+        h.chooseRelic(-1);
+    }
 }
 
 TEST_CASE("Second Wind stacks: each copy saves one more lethal hit per floor") {
