@@ -13,6 +13,7 @@ namespace hd {
 
     using namespace detail;
 
+    // Wakes every calm creature (not bosses) within `radius`: they turn and come for the hero
     void Game::alertNear(const glm::vec3& position, float radius) {
         for (Enemy& o : m_enemies) {
             if (!o.alive() || o.aggressive() || isBoss(o.kind) || flatDistance(o.position, position) > radius)
@@ -25,6 +26,7 @@ namespace hd {
         }
     }
 
+    // Queues two crawlers on either side of a caster (on the navmesh); Game::step adds them after the AI
     void Game::spawnSummons(const Enemy& caster) {
         const glm::vec3 side(std::cos(caster.yaw), 0.0f, -std::sin(caster.yaw));
         for (const float s : {-2.2f, 2.2f}) {

@@ -8,9 +8,11 @@ namespace hd::enemies {
         class Warden final : public Enemy {
         protected:
             std::optional<Ability> chooseAttack(const AttackContext& context) override {
+                // Second phase only: every third attack is a slam within 4.5 m
                 if (context.distance < 4.5f && attacks % 3 == 2 && phase2) return Ability::Slam;
                 return Enemy::chooseAttack(context);
             }
+            // 40% (65% in the second phase) chance to chain a second swing
             unsigned followUpChance() const override { return phase2 ? 65u : 40u; }
             bool summonsOnPhaseTwo() const override { return true; }
         };

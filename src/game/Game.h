@@ -181,8 +181,13 @@ namespace hd {
         int value = 0;
     };
 
+    // The run: owns the hero (Player), the current floor (Dungeon), its creatures (EnemyList), projectiles,
+    // fire, chests, pickups and shops, and advances them all in step(), 60 times a second, with no graphics.
+    // The view (src/app) feeds it an Input each step, reads its state to draw it, and turns its Events into
+    // sounds and effects. Its methods are split by area over the Game*.cpp files (see the private section).
     class Game {
     public:
+        // Seconds per step: the rules are deterministic at this fixed rate
         static constexpr float kStep = 1.0f / 60.0f;
         const Rules& rules = kRules;
 
@@ -297,12 +302,15 @@ namespace hd {
         friend class Player;
         friend class Enemy;
 
+        // GameCombat.cpp: the hero's attacks, blows both ways, bolts, fire
         void updateAttack();
         void updateBolts();
         void updateHazards();
+        // GameFloor.cpp: traps, pickups, the boss room, the map
         void updateTraps();
         void updatePickups();
         void updateBossRoom();
+        // GameEnemies.cpp: bodies pushing apart (and alertNear, spawnSummons below)
         void separate();
         void markSeen();
         void damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
@@ -312,9 +320,12 @@ namespace hd {
         void hitPlayer(float damage, const glm::vec3& from, bool unblockable = false, int attacker = -1);
         void alertNear(const glm::vec3& position, float radius);
         bool spend(float cost);
+        // GameInteraction.cpp: the interact button and collision moves (moveCapsule)
         void interact();
+        // GameRelics.cpp: relic choices
         void offerRelics(RelicSource source, int salt);
         void addRelic(Relic r);
+        // GameItems.cpp: consumables and shops
         void applyConsumable(Consumable c); // UseItem's effect, or Throw's projectile
         void burst(const Bolt& bomb);
         void stockShops();

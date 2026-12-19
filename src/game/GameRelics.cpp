@@ -13,6 +13,9 @@ namespace hd {
 
     using namespace detail;
 
+    // Queues a choice of three (the view shows it and calls chooseRelic). Each slot draws a rarity by the
+    // source's odds, then a relic of that rarity; chests may swap slot 3 for a weapon tempering and slot 2
+    // for consumables. `salt` makes each chest / boss / boon give a different choice from the same seed
     void Game::offerRelics(RelicSource source, int salt) {
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, salt + 7919 * m_choiceSalt++, 0x2e11cu));
         std::array<Offer, 3> choice{};
@@ -58,6 +61,7 @@ namespace hd {
         m_choices.push_back(choice);
     }
 
+    // The player picked option `index` (0-2) of the oldest pending choice
     void Game::chooseRelic(int index) {
         if (m_choices.empty()) return;
         const std::array<Offer, 3> choice = m_choices.front();
@@ -78,6 +82,8 @@ namespace hd {
         m_events.push_back({EventKind::RelicChosen, m_player.m_position, int(offer.relic)});
     }
 
+    // Gives a relic (another copy if it stacks). A few take effect at once: Ember Heart's health, Deep
+    // Flask's flask, the Vampire Pact taking the flasks away
     void Game::addRelic(Relic r) {
         if (relicInfo(r).kind == RelicKind::Unique && m_player.hasRelic(r)) return;
         std::uint8_t& copies = m_player.m_relicCopies[std::size_t(r)];

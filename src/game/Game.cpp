@@ -13,6 +13,8 @@ namespace hd {
 
     using namespace detail;
 
+    // A new run: the class's starting weapon and armour, full health / stamina / flasks, and the first floor
+    // of the chosen act. Everything random in the run comes from `runSeed`, so the same seed plays the same.
     Game::Game(std::uint32_t runSeed, RunConfig config)
         : m_runSeed(runSeed), m_config(config), m_player(config.playerClass, config.race) {
         m_player.m_weapons = {m_player.classDef().weapon, WeaponId::Count};
@@ -27,6 +29,7 @@ namespace hd {
         for (int i = 0; i < 2 * act; ++i) offerRelics(RelicSource::StartBoon, 100 + i);
     }
 
+    // A random armour piece for a chest or a drop: deeper acts make chain and plate likelier
     ArmorId Game::randomArmor(std::uint32_t seed) const {
         mge::Pcg32 rng(seed);
         const float roll = rng.nextFloat01() + 0.25f * float(actOf(m_depth));
@@ -34,10 +37,12 @@ namespace hd {
         return armorPiece(ArmorSlot(rng.nextBounded(kArmorSlotCount)), set);
     }
 
+    // Gear only changes at a bonfire, standing still, outside a boss fight (an owner's decision)
     bool Game::canChangeGear() const {
         return nearBonfire() && !m_player.dead() && m_player.m_action == PlayerAction::Move && !bossFight();
     }
 
+    // Wears a piece from the bag; the piece it replaces goes into the bag
     bool Game::equipArmor(std::size_t bagIndex) {
         if (!canChangeGear() || bagIndex >= m_player.m_storedArmor.size()) return false;
         const ArmorId piece = m_player.m_storedArmor[bagIndex];
@@ -49,6 +54,7 @@ namespace hd {
         return true;
     }
 
+    // Takes a worn piece off into the bag
     bool Game::unequipArmor(ArmorSlot s) {
         ArmorId& slot = m_player.m_armor[std::size_t(s)];
         if (!canChangeGear() || slot == ArmorId::Count) return false;
@@ -58,6 +64,7 @@ namespace hd {
         return true;
     }
 
+    // Puts a weapon from the bag into a hand (0 or 1); what was there goes into the bag
     bool Game::equipWeapon(std::size_t bagIndex, int hand) {
         if (!canChangeGear() || bagIndex >= m_player.m_storedWeapons.size() || hand < 0 || hand > 1)
             return false;
@@ -73,6 +80,7 @@ namespace hd {
         return true;
     }
 
+    // Puts a hand's weapon into the bag; the last weapon in hand can't be stored
     bool Game::storeWeapon(int hand) {
         if (!canChangeGear() || hand < 0 || hand > 1) return false;
         const auto h = std::size_t(hand);
@@ -96,6 +104,8 @@ namespace hd {
                flatDistance(m_player.m_position, m_dungeon.forge()) < rules.player.interactRadius + 0.6f;
     }
 
+    // Forge: raises the active weapon's level by one for souls (Rules::forgeDamage gives the damage per
+    // level)
     bool Game::upgradeWeapon() {
         int& level = m_player.m_weaponLevels[std::size_t(m_player.m_slot)];
         if (!nearForge() || m_player.dead() || level >= kMaxWeaponLevel || m_player.m_souls < upgradeCost())
@@ -110,17 +120,22 @@ namespace hd {
         return flatDistance(m_player.m_position, m_dungeon.bonfire()) < rules.player.interactRadius;
     }
 
+    // The map: has the hero seen this cell of the dungeon grid?
     bool Game::seen(const glm::ivec2& c) const {
         if (c.x < 0 || c.y < 0 || c.x >= m_dungeon.width() || c.y >= m_dungeon.height()) return false;
         return m_seen[std::size_t(c.y * m_dungeon.width() + c.x)] != 0;
     }
 
+    // Spike traps cycle on a timer: 0 = down, 1 = warning (rattling), 2 = up and hurting
     int Game::trapState(std::size_t trap) const {
         const SpikeTrap& t = m_dungeon.traps()[trap];
         const float c = std::fmod(m_time + t.phase, rules.spikePeriod);
         return c < rules.spikeWarn ? 0 : (c < rules.spikeUp ? 1 : 2);
     }
 
+    // How long a creature's tell lasts before the blow: its kind's windup, changed by the ability (slams are
+    // slower, dashes and summons fixed), and shorter for Swift elites, follow-up swings and second phases.
+    // Raise these to make fights easier to read
     float Game::windupTime(const Enemy& e) const {
         float t = rules.stats(e.kind).windup;
         switch (e.ability) {
@@ -135,6 +150,7 @@ namespace hd {
         return t;
     }
 
+    // What the interact button would do right now, nearest kinds first (the HUD shows the prompt)
     Game::Interaction Game::interaction() const {
         if (m_player.dead()) return Interaction::None;
         const float r = rules.player.interactRadius;
@@ -155,6 +171,8 @@ namespace hd {
         return Interaction::None;
     }
 
+    // Pays stamina for an action. Any stamina left is enough (the bar may go to 0), then it waits
+    // staminaDelay before regenerating
     bool Game::spend(float cost) {
         if (m_player.m_stamina <= 0.0f) {
             m_events.push_back({EventKind::NotEnoughStamina, m_player.m_position});
@@ -166,6 +184,7 @@ namespace hd {
         return true;
     }
 
+    // Buys one level in an attribute at a bonfire; gaining Vigor also fills the new health
     bool Game::levelUp(Stat stat) {
         if (!nearBonfire() || m_player.dead() || m_player.m_souls < m_player.nextLevelCost()) return false;
         m_player.m_souls -= m_player.nextLevelCost();
@@ -177,6 +196,9 @@ namespace hd {
         return true;
     }
 
+    // One fixed 60 Hz step of the whole run, in order: the hero, every creature, queued summons, bolts,
+    // hazards, traps, pickups, the boss room, and pushing bodies apart. Nothing moves while a relic is being
+    // chosen or during hitstop (the brief freeze on a heavy hit)
     void Game::step(const Input& pressed) {
         // Presses during a freeze are kept for the step after it, so no input is lost
         m_buffered.light |= pressed.light;
@@ -218,6 +240,7 @@ namespace hd {
             s.memory = 8.0f;
             s.lastSeen = m_player.m_position;
         }
+        // Summons are added after the enemy loop (adding during it would move the list under its feet)
         m_summonQueue.clear();
         updateBolts();
         updateHazards();
@@ -227,6 +250,7 @@ namespace hd {
         separate();
     }
 
+    // The enemy to lock on to: the nearest, preferring those in front (each radian off-centre counts as 3 m)
     int Game::lockOnCandidate(float range) const {
         int best = -1;
         float bestScore = 1e9f;

@@ -13,6 +13,9 @@ namespace hd {
 
     using namespace detail;
 
+    // Starts a floor: generates its dungeon from the run seed and the depth (Dungeon::generate), creates its
+    // creatures, chests, weapon / armour pickups (half of the weapon spots become armour), floor items and
+    // shops, clears what the last floor left, and puts the hero at the start. Called on descending
     void Game::startFloor(int depth) {
         m_depth = depth;
         m_dungeon = Dungeon::generate(m_runSeed, depth);
@@ -37,6 +40,7 @@ namespace hd {
                 m_weaponPickups.push_back({w.position, w.weapon, false});
         }
         m_items.clear();
+        // A second lantern would be useless: once the hero has one, lanterns become maps
         for (const ItemSpawn& it : m_dungeon.items())
             m_items.push_back(
                 {it.position, it.kind == ItemKind::Lantern && m_lantern ? ItemKind::Map : it.kind, false});
@@ -47,6 +51,7 @@ namespace hd {
         m_rested = false;
         m_bossFight = false;
         m_secondWindsUsed = 0;
+        // The Soul Lure lasts until the floor ends
         m_player.m_soulLure = false;
         stockShops();
         m_player.m_position = m_dungeon.playerStart();
@@ -59,12 +64,15 @@ namespace hd {
         markSeen();
     }
 
+    // Removes every creature (also used by the tests to set up a fight)
     void Game::clearEnemies() {
         m_enemies.clear();
         m_player.m_hitThisSwing.clear();
         m_boss = -1;
     }
 
+    // Adds a creature: its subclass from Enemy::create, health and damage scaled by depth (Rules::scaled*),
+    // x1.6 health for elites, and the Hollow Crown's harder enemies
     void Game::addEnemy(EnemyKind kind, const glm::vec3& position, float yaw, Elite elite) {
         Enemy& e = m_enemies.add(Enemy::create(kind));
         e.kind = kind;
@@ -81,12 +89,14 @@ namespace hd {
         m_player.m_hitThisSwing.resize(m_enemies.size(), false);
     }
 
+    // Moves the hero (debugging and tests)
     void Game::setPlayer(const glm::vec3& position, float yaw) {
         m_player.m_position = position;
         m_player.m_yaw = yaw;
         markSeen();
     }
 
+    // The map: marks the cells around the hero, and the whole room it stands in, as seen
     void Game::markSeen() {
         const glm::ivec2 c = Dungeon::cellAt(m_player.m_position);
         auto mark = [&](const glm::ivec2& cell) {
@@ -102,6 +112,7 @@ namespace hd {
         }
     }
 
+    // Spike traps: while up (trapState 2) they hurt whoever stands on their 4 m tile, once per cycle
     void Game::updateTraps() {
         for (std::size_t t = 0; t < m_dungeon.traps().size(); ++t) {
             m_trapCooldown[t] = std::max(0.0f, m_trapCooldown[t] - kStep);
@@ -125,6 +136,7 @@ namespace hd {
         }
     }
 
+    // Walking over things picks them up: map / compass / lantern items, souls and heals (within 1.3 m)
     void Game::updatePickups() {
         for (FloorItem& it : m_items) {
             if (it.taken || m_player.dead() || flatDistance(it.position, m_player.m_position) > 1.3f)
@@ -150,6 +162,7 @@ namespace hd {
             m_pickups.end());
     }
 
+    // The boss room: entering it closes the gates and wakes the boss; killing it opens them and offers relics
     void Game::updateBossRoom() {
         const Room& room = m_dungeon.rooms()[std::size_t(m_dungeon.bossRoom())];
         if (!m_bossFight && bossAlive() && !m_player.dead() &&

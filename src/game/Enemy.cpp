@@ -15,6 +15,8 @@ namespace hd {
 
     using namespace detail;
 
+    // Builds the right subclass for a kind. A new creature: add its EnemyKind and stats (Types.h, Rules.h),
+    // a file in enemies/ with its make function (declared in enemies/Enemies.h), and a case here.
     std::unique_ptr<Enemy> Enemy::create(EnemyKind kind) {
         switch (kind) {
         case EnemyKind::Minion: return enemies::makeCrawler();
@@ -36,6 +38,13 @@ namespace hd {
         return std::nullopt;
     }
 
+    // One 60 Hz step of a creature's AI. A state machine (EnemyState):
+    //   Idle -> Wander (short strolls near home) -> Notice (sees the hero, alerts its neighbours)
+    //   -> Chase (follows the navmesh; ranged kinds Retreat when too close) -> Windup (the tell)
+    //   -> Strike (the blow lands) -> Recover (open to punishment) -> back to Chase.
+    //   Stagger / Parried interrupt it; Return walks home and heals when the hero is lost.
+    // The subclass hooks decide which attack (chooseAttack), follow-up combos and summons.
+    // `index` is this creature's place in Game's enemy list (events and blows refer to it).
     void Enemy::update(Game& game, std::size_t index) {
         Enemy& e = *this;
         const Rules& rules = game.rules;
@@ -47,11 +56,13 @@ namespace hd {
         // still gets to summon)
         e.abilityCooldown -= dt;
         e.summonCooldown -= dt;
+        // Knockback from heavy blows slides the body and dies out quickly
         if (glm::length(e.knockback) > 0.05f) {
             bool grounded = true;
             game.moveCapsule(e.position, e.knockback * dt + glm::vec3(0, -0.02f, 0), stats.radius, grounded);
             e.knockback *= std::max(0.0f, 1.0f - 9.0f * dt);
         }
+        // Dead: only the Volatile elite's fuse still counts down to its explosion
         if (e.state == EnemyState::Dead) {
             if (e.fuse > 0.0f) {
                 e.fuse -= dt;
@@ -64,6 +75,7 @@ namespace hd {
             return;
         }
         const bool boss = isBoss(e.kind);
+        // Swift elites and bosses in their second phase move faster
         const float speedMul = (e.elite == Elite::Swift ? 1.4f : 1.0f) * (e.phase2 ? 1.2f : 1.0f);
         // Bosses sleep until the gates close behind the player
         if (boss && !game.m_bossFight) {
@@ -72,12 +84,15 @@ namespace hd {
                 approachAngle(e.yaw, yawOf(game.m_dungeon.trapdoor() + glm::vec3(0, 0, 1) - e.position), dt);
             return;
         }
+        // Bosses change phase at half health: faster, shorter recoveries, and some summon
         if (boss && !e.phase2 && e.health < e.maxHealth * 0.5f) {
             e.phase2 = true;
             game.m_events.push_back({EventKind::BossPhase, e.position, int(e.kind)});
             if (summonsOnPhaseTwo()) game.spawnSummons(e);
         }
 
+        // Perception: a sight cone (130 degrees, sightRange metres), always aware within 3 m, and walls block
+        // it. Once seen, the hero's last position is remembered for 5 s
         const glm::vec3 eye = e.position + glm::vec3(0, 1.6f * stats.scale, 0);
         mge::SightSettings sight;
         sight.range = stats.sightRange;
@@ -100,6 +115,7 @@ namespace hd {
             e.memory = std::max(0.0f, e.memory - dt);
         }
         const float distance = flatDistance(e.position, game.m_player.m_position);
+        // Burning elites leave fire behind them while they fight
         if (e.elite == Elite::Burning && e.aggressive()) {
             e.hazardTimer -= dt;
             if (e.hazardTimer <= 0.0f) {
@@ -107,6 +123,7 @@ namespace hd {
                 game.m_hazards.push_back({e.position, 1.0f, 2.5f, true});
             }
         }
+        // Walks along a navmesh path to `target` (recomputed every 0.35 s, as the hero moves)
         auto moveTowards = [&](const glm::vec3& target, float speed) {
             e.repath -= dt;
             if (e.path.empty() || e.repath <= 0.0f) {
@@ -127,6 +144,7 @@ namespace hd {
             bool grounded = true;
             game.moveCapsule(e.position, step + glm::vec3(0, -0.02f, 0), stats.radius, grounded);
         };
+        // Begins an attack: the wind-up (the readable tell) comes first, its length from Game::windupTime
         auto startAttack = [&](Ability chosen) {
             e.state = EnemyState::Windup;
             e.ability = chosen;
@@ -134,6 +152,7 @@ namespace hd {
             e.struck = false;
             ++e.attacks;
         };
+        // Spots the hero: a short pause, an exclamation in the view, and nearby creatures wake up too
         auto notice = [&] {
             e.state = EnemyState::Notice;
             e.timer = 0.0f;
@@ -142,6 +161,7 @@ namespace hd {
                 {EventKind::EnemyNoticed, e.position + glm::vec3(0, 2.4f * stats.scale, 0)});
             game.alertNear(e.position, 7.0f);
         };
+        // A magic bolt from the chest toward the hero; `spread` turns it sideways (radians) for volleys
         auto fireBolt = [&](float spread) {
             const glm::vec3 from =
                 e.position + glm::vec3(0.0f, 1.4f * stats.scale, 0.0f) + e.forward() * 0.6f * stats.scale;
@@ -163,6 +183,7 @@ namespace hd {
         };
 
         switch (e.state) {
+        // Standing at home; now and then it wanders a couple of metres (summons never wander)
         case EnemyState::Idle:
             if (sees) {
                 notice();
@@ -187,6 +208,7 @@ namespace hd {
                 e.timer = 0.0f;
             }
             break;
+        // Turns to face the hero for half a second, then gives chase
         case EnemyState::Notice:
             e.yaw = approachAngle(e.yaw, yawOf(game.m_player.m_position - e.position), 6.0f * dt);
             if (e.timer >= 0.5f) {
@@ -194,6 +216,7 @@ namespace hd {
                 e.timer = 0.0f;
             }
             break;
+        // Follows the hero, or the last place it saw it; gives up when the memory runs out (bosses never do)
         case EnemyState::Chase:
             if ((e.memory <= 0.0f || game.m_player.dead()) && !boss) {
                 e.state = EnemyState::Return;
@@ -208,6 +231,8 @@ namespace hd {
             if ((sees || boss) && tryAttack()) break;
             moveTowards(boss ? game.m_player.m_position : e.lastSeen, stats.speed * speedMul);
             break;
+        // Casters back away from a hero that gets close, then try again (stops at a wall, after 1.5 s or 6.5
+        // m)
         case EnemyState::Retreat: {
             const glm::vec3 away = flatDir(game.m_player.m_position, e.position);
             bool grounded = true;
@@ -223,6 +248,8 @@ namespace hd {
             }
             break;
         }
+        // The tell: it keeps turning toward the hero (slowly, so rolling past it works), then the ability
+        // fires. A dash locks its direction just before it goes
         case EnemyState::Windup:
             if (e.ability != Ability::Dash || e.timer < game.windupTime(e) - 0.15f)
                 e.yaw = approachAngle(e.yaw, yawOf(game.m_player.m_position - e.position),
@@ -249,6 +276,8 @@ namespace hd {
                     game.spawnSummons(e);
                     e.struck = true;
                     break;
+                // Slam: an area blow 1.2 m in front, 4 m wide, that can't be blocked well (the `true` =
+                // heavy)
                 case Ability::Slam: {
                     const glm::vec3 center = e.position + e.forward() * 1.2f;
                     game.m_events.push_back({EventKind::EnemySlam, center, 40});
@@ -262,6 +291,7 @@ namespace hd {
                 }
             }
             break;
+        // The blow is active: melee checks reach and angle once per attack; a dash charges at 12 m/s
         case EnemyState::Strike: {
             float active = stats.active;
             if (e.ability == Ability::Dash) {
@@ -275,6 +305,7 @@ namespace hd {
                     game.hitPlayer(e.damage, e.position, false, int(index));
                 }
             } else if (e.ability == Ability::Melee) {
+                // Melee steps forward a little while swinging
                 const float reach = stats.attackRange + 0.4f + rules.player.radius;
                 if (!e.struck &&
                     inReach(e.position, e.yaw, game.m_player.m_position, reach, boss ? 150.0f : 100.0f)) {
@@ -291,6 +322,8 @@ namespace hd {
             }
             break;
         }
+        // After the blow: the window to punish it. Some kinds (followUpChance) chain a second swing; the roll
+        // is a hash of the run's state, so it stays deterministic
         case EnemyState::Recover: {
             const float recover = stats.recover * (e.phase2 ? 0.8f : 1.0f);
             if (followUpChance() > 0 && e.ability == Ability::Melee && e.combo == 0 && e.timer >= 0.35f &&
@@ -308,6 +341,7 @@ namespace hd {
             }
             break;
         }
+        // Staggered by a blow that broke its poise
         case EnemyState::Stagger:
             if (e.timer >= stats.stagger) {
                 e.combo = 0;
@@ -316,12 +350,14 @@ namespace hd {
                 e.memory = std::max(e.memory, 3.0f);
             }
             break;
+        // Parried: open to a riposte for a while (shorter for bosses)
         case EnemyState::Parried:
             if (e.timer >= (boss ? 1.2f : 1.6f)) {
                 e.state = EnemyState::Chase;
                 e.timer = 0.0f;
             }
             break;
+        // Lost the hero: walks home and recovers half its health
         case EnemyState::Return:
             if (sees) {
                 notice();

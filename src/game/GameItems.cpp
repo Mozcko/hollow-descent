@@ -13,6 +13,7 @@ namespace hd {
 
     using namespace detail;
 
+    // Is the hero close enough to this floor's altar / Peddler to use it?
     bool Game::nearShop(Shop shop) const {
         const bool altar = shop == Shop::Altar;
         if (altar ? !m_dungeon.hasAltar() : !m_dungeon.hasMerchant()) return false;
@@ -20,8 +21,11 @@ namespace hd {
                rules.player.interactRadius + (altar ? 0.2f : 0.6f);
     }
 
+    // Fills the floor's shops when it starts. Seeded by run and depth, so a floor's shop is always the same.
+    // Prices grow with depth (Rules::shopPrice)
     void Game::stockShops() {
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, 0, 0x5409u));
+        // A relic of that rarity not yet in this list (nor a unique one the hero has); empty if none is left
         auto relic = [&](Rarity rarity, const std::vector<ShopItem>& already) {
             std::vector<Relic> pool;
             for (int i = 0; i < kRelicCount; ++i) {
@@ -40,6 +44,7 @@ namespace hd {
                 rarity == Rarity::Rare ? Rules::kRareRelicPrice : Rules::kCommonRelicPrice, m_depth);
             return s;
         };
+        // `count` of a random consumable
         auto consumable = [&](int count) {
             ShopItem s;
             s.offer.kind = OfferKind::Consumable;
@@ -48,6 +53,7 @@ namespace hd {
             s.price = Rules::shopPrice(consumableInfo(s.offer.item).price * count, m_depth);
             return s;
         };
+        // Skips the empty item `relic` returns when its pool ran out
         auto add = [](std::vector<ShopItem>& list, const ShopItem& s) {
             if (s.offer.kind != OfferKind::Souls) list.push_back(s);
         };
@@ -76,6 +82,7 @@ namespace hd {
         }
     }
 
+    // Buys item `index` of a shop with souls. False when it can't (far, sold, too poor, weapon at max level)
     bool Game::buy(Shop shop, std::size_t index) {
         std::vector<ShopItem>& list = m_stock[std::size_t(shop)];
         if (index >= list.size() || !nearShop(shop) || m_player.dead()) return false;
@@ -105,6 +112,7 @@ namespace hd {
         return true;
     }
 
+    // What an item costs right now
     int Game::price(Shop shop, std::size_t index) const {
         const std::vector<ShopItem>& list = m_stock[std::size_t(shop)];
         if (index >= list.size()) return 0;
@@ -113,10 +121,13 @@ namespace hd {
         return list[index].price;
     }
 
+    // Picks the consumable the Item button uses (Count = none)
     void Game::selectConsumable(Consumable c) {
         if (c == Consumable::Count || m_player.consumables(c) > 0) m_player.m_selected = c;
     }
 
+    // Puts consumables in the bag (each kind stacks up to kMaxConsumables); selects it if nothing was
+    // selected
     void Game::addConsumable(Consumable c, int count) {
         if (c == Consumable::Count || count <= 0) return;
         std::uint8_t& n = m_player.m_consumables[std::size_t(c)];
@@ -126,6 +137,9 @@ namespace hd {
         m_events.push_back({EventKind::ConsumableTaken, m_player.m_position, int(c)});
     }
 
+    // The consumable's effect, at the moment it lands in the use / throw action (Player::update).
+    // Buffs set a timer; thrown ones become bolts (Bolt, flown by updateBolts). Numbers in Rules.h
+    // (ConsumableRules); thrown damage grows with depth and the hero's damage multipliers
     void Game::applyConsumable(Consumable c) {
         const ConsumableRules& ir = rules.items;
         const float depthScale = 1.0f + ir.perDepth * float(m_depth - 1);
@@ -154,6 +168,7 @@ namespace hd {
         m_events.push_back({EventKind::ConsumableUsed, m_player.m_position, int(c)});
     }
 
+    // A firebomb lands: an explosion and a patch of fire that keeps burning the creatures
     void Game::burst(const Bolt& bomb) {
         const ConsumableRules& ir = rules.items;
         glm::vec3 at = bomb.position;
