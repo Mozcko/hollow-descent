@@ -1,0 +1,37 @@
+# src/game/core — vocabulary and numbers
+
+Header-only. Everything else in `game/` and `app/` includes these.
+
+| File | What's in it |
+|---|---|
+| `Types.h` | The enums that name things: `EnemyKind`, `Elite`, `PlayerClass`, `Race`, `WeaponId`, `ArmorId` / `ArmorSlot`, `Relic`, `Consumable`, `Stat`, `Rarity`, `Offer`... and the run's shape: 4 acts (strata) of 2, 2, 2 and 1 floors (`kFloorsInAct`, `actOf`, `kFinalDepth`). |
+| `Rules.h` | **Every tunable number**: weapons and their attacks, armour, shields, classes, races, the hero (`PlayerRules`), each creature (`EnemyStats`), consumables, relics, prices, scaling by depth. All reached through `kRules` (one constant instance). |
+| `Lore.h` | In-game text: the prologue, the races' peoples, strata names, each floor's epitaph, the Peddler's lines. |
+| `GameMath.h` | Small helpers for the rules: angles (`wrapAngle`, `approachAngle`, `yawOf`), flat distances and `inReach` (is a point inside an attack's reach and cone). |
+
+## How the numbers are organised
+
+```mermaid
+flowchart TD
+    R["kRules (Rules)"] --> PR["player: PlayerRules<br/>speeds, stamina, roll, parry, flasks"]
+    R --> ES["stats(kind): EnemyStats<br/>health, damage, speed, windup, poise"]
+    R --> IT["items: ConsumableRules<br/>oil, ward, bombs, knives"]
+    R --> MISC["bolts, spikes, fire, explosions"]
+    W["weaponDef(id)"] --> AD["AttackDef per light combo step and heavy<br/>damage, cost, hitStart..hitEnd, reach, cone"]
+    WS["weaponScaling(id)"] --> REQ["requirements and scaling per attribute"]
+    A["armorDef(id)"] --> AR["defence, poise, weight"]
+    C["classDef(class)"] --> CL["starting stats, weapon, armour, modifiers"]
+    RC["raceDef(race)"] --> RA["health, speed, damage multipliers"]
+    RI["relicInfo(relic)"] --> RL["rarity and kind: Softcap, Linear, Unique"]
+```
+
+## Tuning tips
+
+- Want the hero faster? `PlayerRules::runSpeed` (m/s). Rolls: `rollSpeed`, `rollTime`, the i-frame window
+  `rollIFrameStart..rollIFrameEnd`.
+- Fights too hard to read? Raise the creature's `windup` in its `EnemyStats` (the tell before each blow).
+- An attack's active frames are `hitStart..hitEnd` in its `AttackDef` (seconds into the swing); the
+  animation follows them.
+- Stacking relics: `relicScale` turns copies into an effect (Softcap: diminishing; Linear: one per copy;
+  Unique: only once).
+- Tests pin many of these numbers' consequences: run `./build/hd_tests` after changing them.

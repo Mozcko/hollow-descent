@@ -91,10 +91,13 @@ with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=of
 
 ## Layout
 
+The code is organised by system, and every folder under `src/` has a README with diagrams: start at
+[`src/README.md`](src/README.md).
+
 | Path | What |
 |---|---|
-| `src/game/` | The rules (`hd_logic`, no window or GPU): dungeon, combat, AI, run, progress |
-| `src/app/` | The game: `Kit` (models by name), `Actor` (animated characters), `App*.cpp` (view, HUD, menus, by area) |
+| `src/game/` | The rules (`hd_logic`, no window or GPU): `core` (types, numbers, lore), `run`, `player`, `enemies`, `world` (dungeon), `meta` (progress) |
+| `src/app/` | The view: `core` (app, loop, input, events, settings), `world` (models), `animation`, `render`, `ui` (HUD, menus), `audio` |
 | `tests/` | doctest unit tests for the rules |
 | `assets/game/` | Our own models (characters, creatures, weapons, props, dungeon pieces), built by `assets-src/custom/` |
 
