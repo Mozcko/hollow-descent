@@ -12,6 +12,7 @@ namespace hd {
         const std::vector<mge::AnimationClip> kNoClips;
     }
 
+    // Creates the entities of one model (body or outfit piece) under the actor's root
     Actor::Layer Actor::instantiate(mge::Registry& registry, const mge::GpuModel& model,
                                     const std::vector<std::string_view>& hidden) {
         Layer layer;
@@ -44,6 +45,7 @@ namespace hd {
         return layer;
     }
 
+    // Creates the character from its body model; its skeleton drives every layer added later
     void Actor::spawn(mge::Registry& registry, const mge::GpuModel& body,
                       const std::vector<mge::AnimationClip>* clips,
                       const std::vector<std::string_view>& hidden) {
@@ -55,6 +57,7 @@ namespace hd {
         m_clip = m_previousClip = -1;
     }
 
+    // Adds clothes or armour skinned to the same rig: its joints follow the body's skeleton
     void Actor::addLayer(mge::Registry& registry, const mge::GpuModel& model,
                          const std::vector<std::string_view>& hidden) {
         Layer layer = instantiate(registry, model, hidden);
@@ -65,6 +68,7 @@ namespace hd {
         m_layers.push_back(std::move(layer));
     }
 
+    // Tints the whole character (the white flash when hit)
     void Actor::setFlash(mge::Registry& registry, const glm::vec4& flash) {
         auto skinned = [&](const Layer& layer) {
             for (const mge::Entity e : layer.skinned)
@@ -78,6 +82,7 @@ namespace hd {
                 registry.get<mge::ModelMeshComponent>(e).material.flash = flash;
     }
 
+    // Fixes a rigid model (weapon, shield) to a joint, with an offset
     Attachment Actor::attach(mge::Registry& registry, const mge::GpuModel& model, std::string_view joint,
                              const mge::Transform& offset) {
         Attachment out;
@@ -100,6 +105,7 @@ namespace hd {
         attachment.clear();
     }
 
+    // Removes every entity of the character
     void Actor::destroy(mge::Registry& registry) {
         auto kill = [&](const std::vector<mge::Entity>& list) {
             for (const mge::Entity e : list)
@@ -115,6 +121,7 @@ namespace hd {
         m_clips = nullptr;
     }
 
+    // The entity of a joint by name, or none
     mge::Entity Actor::jointEntity(std::string_view joint) const {
         if (!m_body.skeleton) return {};
         const int index = m_body.skeleton->find(joint);
@@ -127,6 +134,7 @@ namespace hd {
         return kNoClips;
     }
 
+    // A clip's index by name (-1 if missing), and its length in seconds
     int Actor::clip(std::string_view name) const {
         const auto& all = clips();
         for (std::size_t i = 0; i < all.size(); ++i)
@@ -140,6 +148,8 @@ namespace hd {
         return std::max(all[std::size_t(clip)].duration, 1e-3f);
     }
 
+    // Shows `clip` at `time` seconds. Changing clip crossfades from the old one over `fade` seconds.
+    // The caller owns the time, so animation follows the rules' timers exactly
     void Actor::play(int clip, float time, bool loop, float fade) {
         if (clip != m_clip) {
             if (m_clip >= 0 && fade > 0.0f) {
@@ -157,6 +167,7 @@ namespace hd {
         m_loop = loop;
     }
 
+    // Poses the skeleton (blending during a crossfade) and places the character in the world
     void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                        const glm::vec3& scale) {
         if (!m_body.model) return;

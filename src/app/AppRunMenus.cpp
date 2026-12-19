@@ -3,6 +3,7 @@
 
 namespace hd::app {
 
+    // At a bonfire: rest, buy levels, inventory (gear changes happen only here)
     void HollowDescentApp::bonfireMenu() {
         hd::Game& g = *m_game;
         beginMenu("bonfire", mge::ui::Anchor::Center, {440, 0});
@@ -37,12 +38,14 @@ namespace hd::app {
         g.events().clear();
     }
 
+    // Opens the inventory; `from` is the screen to return to
     void HollowDescentApp::openInventory(Screen from) {
         m_inventoryFrom = from;
         m_screen = Screen::Inventory;
         m_platform->setCursorLocked(false);
     }
 
+    // The attributes a weapon is missing, as text for the inventory
     auto HollowDescentApp::weaponNeeds(const hd::Game& g, hd::WeaponId w) -> std::string {
         static const char* kNames[3] = {"Str", "Dex", "Int"};
         static const hd::Stat kStats[3] = {hd::Stat::Strength, hd::Stat::Dexterity, hd::Stat::Intelligence};
@@ -58,6 +61,8 @@ namespace hd::app {
         return out + factor;
     }
 
+    // Inventory: weapons in both hands and the bag, armour by slot, relics, consumables; equipping only
+    // works at a bonfire (Game::canChangeGear)
     void HollowDescentApp::inventoryMenu() {
         hd::Game& g = *m_game;
         const bool edit = g.canChangeGear();
@@ -176,6 +181,7 @@ namespace hd::app {
         g.events().clear();
     }
 
+    // The forge: temper the weapon in hand for souls
     void HollowDescentApp::forgeMenu() {
         hd::Game& g = *m_game;
         beginMenu("forge", mge::ui::Anchor::Center, {460, 0});
@@ -200,6 +206,7 @@ namespace hd::app {
         g.events().clear();
     }
 
+    // Name and description of an offer (relic, consumable, tempering) for menus
     auto HollowDescentApp::offerText(const hd::Offer& offer) const -> std::pair<std::string, std::string> {
         switch (offer.kind) {
         case hd::OfferKind::Relic: {
@@ -226,12 +233,14 @@ namespace hd::app {
         return {"", ""};
     }
 
+    // Opens the soul altar's or the Peddler's menu
     void HollowDescentApp::openShop(hd::Shop shop) {
         m_shop = shop;
         m_shopLine = shop == hd::Shop::Merchant ? std::string(hd::lore::peddlerGreeting(m_game->depth()))
                                                 : "Leave a part of yourself here. Take a part of another.";
     }
 
+    // A shop's wares with their prices; buying goes through Game::buy
     void HollowDescentApp::shopMenu() {
         hd::Game& g = *m_game;
         const bool altar = m_shop == hd::Shop::Altar;

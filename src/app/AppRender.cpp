@@ -3,6 +3,7 @@
 
 namespace hd::app {
 
+    // The scene's light: sun direction and colour, ambient and fog, per stratum (deeper is darker and colder)
     auto HollowDescentApp::lighting() const -> mge::Lighting {
         const int act = hd::actOf(m_game->depth());
         mge::Lighting l;
@@ -23,6 +24,7 @@ namespace hd::app {
         return l;
     }
 
+    // The hero preview on the class / inventory screens: which model to show and its idle animation
     void HollowDescentApp::updatePreview(float dt) {
         const bool show = m_screen == Screen::ClassSelect && !m_pickAct;
         const PreviewKey key{show ? int(m_previewClass) : -1, m_look.race, m_look.female};
@@ -49,6 +51,7 @@ namespace hd::app {
                          raceBuild(m_look.race));
     }
 
+    // Draws that preview (the hero alone, beside the menu) instead of the dungeon
     void HollowDescentApp::renderPreview(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                                          std::uint32_t height) {
         SDL_GPUTexture* scene = target;
@@ -93,6 +96,14 @@ namespace hd::app {
         drawUi(cmd, target, width, height, viewProj, false);
     }
 
+    // Draws one frame of the game, in order:
+    //   1. the camera (with its shake) and the lighting;
+    //   2. every model entity into a sorted draw queue;
+    //   3. the shadow map, from that queue;
+    //   4. culling: what is off screen or behind walls is dropped;
+    //   5. local lights (bonfire, nearest torches, lantern, bolts, fire, beacon);
+    //   6. the scene: models, bolts, pickups, particles;
+    //   7. post-processing (bloom, vignette) and then the 2D UI on top
     void HollowDescentApp::renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                                     std::uint32_t height) {
         if (m_previewKey.playerClass >= 0) {
@@ -126,6 +137,7 @@ namespace hd::app {
         const glm::vec3 eye = camTransform.position;
         const glm::vec3 forward = -glm::vec3(glm::inverse(view)[2]);
 
+        // Collect the models (static and skinned) to draw
         const mge::Lighting light = lighting();
         m_renderer->setLighting(light);
         const bool skinned = mge::prepareSkinnedModels(m_registry, *m_palette);
@@ -264,6 +276,7 @@ namespace hd::app {
         drawUi(cmd, target, width, height, viewProj, false);
     }
 
+    // The soul altar's relics, floating over it
     void HollowDescentApp::drawAltarWares() {
         const hd::Dungeon& d = m_game->dungeon();
         if (!d.hasAltar()) return;
@@ -283,10 +296,12 @@ namespace hd::app {
         }
     }
 
+    // Draws a model that is not an entity (bolts, pickups, relics)
     void HollowDescentApp::drawModel(const mge::GpuModel& model, const glm::mat4& transform) {
         for (const mge::GpuModelNode& node : model.nodes) drawNode(model, node, transform);
     }
 
+    // Removes from the queue what the camera can't see or what the occluders (walls) hide; returns how many
     auto HollowDescentApp::cullHidden(const glm::mat4& viewProj, const glm::vec3& eye) -> std::size_t {
         const Timed timed(m_perf.cullAcc);
         const mge::Frustum frustum = mge::Frustum::fromViewProjection(viewProj);
@@ -313,6 +328,7 @@ namespace hd::app {
         }
     }
 
+    // The three relics on offer, floating over the hero during a choice
     void HollowDescentApp::drawRelicChoice(const glm::mat4& view, glm::vec3 hero) {
         const glm::vec3 right = glm::normalize(glm::vec3(glm::inverse(view)[0]));
         const std::array<hd::Offer, 3> choice = m_game->relicChoice();
@@ -336,6 +352,7 @@ namespace hd::app {
         }
     }
 
+    // A floor pickup, bobbing and turning
     void HollowDescentApp::drawPickup(const mge::GpuModel& model, const glm::mat4& at) {
         auto side = [&](const mge::GpuModelNode& node) {
             const std::string& n = node.name;

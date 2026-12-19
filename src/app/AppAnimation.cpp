@@ -70,6 +70,7 @@ namespace hd::app {
                 lerpAngle(m_enemyPrev[i].yaw, now.yaw, t)};
     }
 
+    // The clip a creature attacks with, by its kind and ability
     auto HollowDescentApp::attackClip(const hd::Actor& actor, const hd::Enemy& e, bool zombie) const -> int {
         auto clipOr = [&](const char* name) {
             const int c = actor.clip(name);
@@ -93,6 +94,8 @@ namespace hd::app {
         }
     }
 
+    // Every frame: chooses each character's clip from the rules' state (action and time into it) and poses
+    // it. Attacks are played by time into the action, so the swing on screen matches the rules' hit window
     void HollowDescentApp::animate(float dt) {
         const Timed timed(m_perf.animateAcc);
         refreshPlayerGear();

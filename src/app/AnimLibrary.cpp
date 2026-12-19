@@ -9,6 +9,7 @@
 
 namespace hd {
 
+    // Loads the shared clips (the Universal Animation Library and our own HD_ clips)
     bool AnimLibrary::load() {
         // The UAL packs share one joint order; our own clips (hd_clips.glb, re-exported from Blender) may
         // not, so their channels are mapped by joint name onto the UAL skeleton and its rest pose
@@ -30,6 +31,7 @@ namespace hd {
         return valid();
     }
 
+    // Retargets a clip to another skeleton by joint name, relative to each rest pose
     mge::AnimationClip AnimLibrary::remap(const mge::AnimationClip& clip, const mge::Skeleton& from) const {
         mge::AnimationClip out;
         out.name = clip.name;
@@ -60,6 +62,7 @@ namespace hd {
         return -1;
     }
 
+    // Every clip retargeted to a skeleton (cached per skeleton)
     const std::vector<mge::AnimationClip>& AnimLibrary::clipsFor(const mge::Skeleton& target) {
         auto it = m_retargeted.find(&target);
         if (it != m_retargeted.end()) return it->second;

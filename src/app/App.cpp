@@ -9,6 +9,10 @@ namespace hd::app {
         addModule<mge::AudioModule>();
     }
 
+    // Start-up, once: reads the debug variables (HD_*, see CLAUDE.md), loads the settings and the meta save,
+    // creates the GPU renderers (meshes, particles, 2D UI, shadows, post-processing), loads the models and
+    // animations, the camera, particles and sounds. Debug runs (demo, capture, showcase) start a run at once;
+    // a normal start opens the title screen
     auto HollowDescentApp::onInit() -> bool {
 #ifndef NDEBUG
         MGE_LOG_WARN("Game", "Debug build: several times slower; play the release preset (./build-release)");
@@ -35,6 +39,7 @@ namespace hd::app {
         m_headless =
             m_showcase || m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
 
+        // The player's files (~/.local/share/hollow-descent/...): debug runs never read or write them
         m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
         if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
         m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
@@ -79,6 +84,7 @@ namespace hd::app {
         cameraConfig.pivotOffset = {0.0f, 2.0f, 0.0f};
         cameraConfig.sensitivity = m_settings.sensitivity;
         m_camera = mge::ThirdPersonCamera(cameraConfig, -90.0f, -18.0f);
+        // The camera pulls in when a wall would come between it and the hero
         m_camera.setCollisionProbe([this](const glm::vec3& origin, const glm::vec3& direction,
                                           float maxDistance) -> std::optional<float> {
             if (!m_game) return std::nullopt;
@@ -103,6 +109,8 @@ namespace hd::app {
         return true;
     }
 
+    // The engine calls this 60 times a second: gathers the player's input (stick relative to the camera,
+    // lock-on direction) and advances the rules one step (Game::step), then handles the events it produced
     void HollowDescentApp::onFixedUpdate(float) {
         const Timed timed(m_perf.logicAcc);
         if (!m_game) return;
@@ -151,6 +159,7 @@ namespace hd::app {
         }
     }
 
+    // Picks the music for the moment (title, exploring, boss) and crossfades to it
     void HollowDescentApp::updateMusic() {
         if (!m_audio) return;
         mge::SongId want = m_songExplore[0];
@@ -176,10 +185,14 @@ namespace hd::app {
             m_audio->playSong(want, 2.0f);
     }
 
+    // Once per frame (any rate): menus and pause, button presses kept for the next fixed step, the camera,
+    // health-bar animations, particles, and the characters' animation. `simDt` is 0 while paused, so the
+    // world freezes under the menus
     void HollowDescentApp::onUpdate(float dt) {
         const Timed timed(m_perf.updateAcc);
         m_clock += dt;
         updateMusic();
+        // Escape / Start: back out of the current screen
         if (m_platform->wasActionPressed("Pause")) {
             if (m_screen == Screen::Game)
                 m_screen = Screen::Pause;
@@ -231,6 +244,7 @@ namespace hd::app {
             m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
         m_camera.update(paused ? 0.0f : dt, heroPose().position, look);
 
+        // Effects that live in the world (particles, shakes, health-bar ghosts)
         const float simDt = paused ? 0.0f : dt;
         m_shake = std::max(0.0f, m_shake - dt * 3.0f);
         updateSlowMotion();
@@ -278,6 +292,8 @@ namespace hd::app {
         animate(simDt);
     }
 
+    // Draws the frame (renderTo, AppRender.cpp), measures it for the HD_BENCH log, and saves the HD_CAPTURE
+    // shot
     void HollowDescentApp::onRender() {
         const mge::GpuFrame* frame = m_gpu->frame();
         if (!frame) return;
@@ -298,6 +314,7 @@ namespace hd::app {
             capture(frame->width, frame->height);
     }
 
+    // Saves and releases the GPU resources before the engine closes
     void HollowDescentApp::onShutdown() {
         clearFloor();
         for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
@@ -317,6 +334,7 @@ namespace hd::app {
         m_post.reset();
     }
 
+    // Window title, size, vsync and fixed rate, from the settings and the HD_WINDOW variable
     auto HollowDescentApp::makeConfig() -> mge::ApplicationConfig {
         mge::ApplicationConfig config;
         config.title = "Hollow Descent";
@@ -333,6 +351,7 @@ namespace hd::app {
         return config;
     }
 
+    // Running from the build folder: read the assets straight from the source tree
     void HollowDescentApp::useSourceAssetsIfNeeded() {
         if (std::getenv("MGE_ASSET_DIR")) return;
         const std::filesystem::path exe = mge::executableDir();
@@ -343,6 +362,7 @@ namespace hd::app {
 #endif
     }
 
+    // Particle effects: their colours, sizes, speeds and lifetimes
     void HollowDescentApp::makeEmitters() {
         m_fire = mge::ParticleEmitter(mge::particles::fire());
         m_sparks = mge::ParticleEmitter(mge::particles::sparks());
@@ -391,6 +411,8 @@ namespace hd::app {
         m_beacon.stop();
     }
 
+    // Sounds: recorded takes (sfx_*.wav, written by assets-src/custom/sfx_kit.py) and synthesised presets.
+    // Change a sound here
     void HollowDescentApp::makeSounds() {
         if (!m_audio) return;
         for (int act = 0; act < hd::kActs; ++act) {
@@ -417,6 +439,7 @@ namespace hd::app {
         m_sndTell = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(3), 0.7f, 8));
     }
 
+    // Starts a run: a new Game with a fresh seed, the hero's model for its race and gear, the first floor
     void HollowDescentApp::newRun(hd::PlayerClass playerClass, int startAct) {
         m_playerGhost = {};
         m_slowTimer = 0.0f;
@@ -457,10 +480,12 @@ namespace hd::app {
         m_platform->setCursorLocked(!m_headless);
     }
 
+    // Writes the meta save (unlocks only: this is a roguelike, no power carries over)
     void HollowDescentApp::saveProgress() {
         if (!m_headless) m_progress.save(m_saveFile);
     }
 
+    // The story screens shown before the first run; `then` is where they lead
     void HollowDescentApp::startPrologue(Screen then) {
         m_prologueBlock = 0;
         m_prologueStart = m_clock;
@@ -473,6 +498,7 @@ namespace hd::app {
         if (m_screen == Screen::ClassSelect) m_pickAct = false;
     }
 
+    // Slows the game's time for a moment (boss kills, a death)
     void HollowDescentApp::slowMotion(float scale, float seconds) {
         if (m_slowTimer <= 0.0f || scale <= m_slowScale) m_slowScale = scale;
         m_slowTimer = std::max(m_slowTimer, seconds);
@@ -487,10 +513,12 @@ namespace hd::app {
         time().setTimeScale(paused || m_slowTimer <= 0.0f ? 1.0f : 1.0f + (m_slowScale - 1.0f) * ease);
     }
 
+    // How many acts can be chosen as a start (from the meta save)
     auto HollowDescentApp::actsUnlocked() const -> int {
         return m_unlockAll ? hd::kStartingActs : m_progress.actsUnlocked;
     }
 
+    // Jumps to a menu (HD_SCREEN), with whatever it needs set up, for testing the UI
     void HollowDescentApp::openScreen(int screen) {
         const auto s = Screen(std::clamp(screen, 0, int(Screen::Shop)));
         if (s == Screen::Shop) { // The floor's altar, or else its Peddler
@@ -514,6 +542,7 @@ namespace hd::app {
         m_screen = s;
     }
 
+    // The rules queued a relic choice: show it
     void HollowDescentApp::openRelicChoice() {
         if (m_demo) {
             m_game->chooseRelic(0);
@@ -523,11 +552,13 @@ namespace hd::app {
         m_platform->setCursorLocked(false);
     }
 
+    // Back to playing from a menu
     void HollowDescentApp::resume() {
         m_screen = Screen::Game;
         m_platform->setCursorLocked(!m_headless);
     }
 
+    // HD_CAPTURE: saves this frame as a PNG and quits
     void HollowDescentApp::capture(std::uint32_t width, std::uint32_t height) {
         mge::GpuDevice& device = m_gpu->device();
         const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();

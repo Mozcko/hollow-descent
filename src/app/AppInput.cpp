@@ -3,6 +3,7 @@
 
 namespace hd::app {
 
+    // Keyboard / mouse and gamepad bindings for every action and axis (names used across the app)
     void HollowDescentApp::bindInput() {
         auto& actions = m_platform->actions();
         actions.bindAxis("MoveX", mge::Key::D, mge::Key::A);
@@ -42,10 +43,12 @@ namespace hd::app {
         actions.bind("Pause", mge::GamepadButton::Start);
     }
 
+    // A creature the hero can see (lock-on never goes through walls)
     auto HollowDescentApp::visible(const hd::Enemy& e) const -> bool {
         return m_game->dungeon().lineOfSight(m_game->player().position(), e.position);
     }
 
+    // Locks on to the best target in front, or releases the lock
     void HollowDescentApp::toggleLockOn() {
         if (m_lockedEnemy >= 0) {
             m_lockedEnemy = -1;
@@ -69,6 +72,7 @@ namespace hd::app {
         if (target >= 0) play(m_sndClick, 0.4f);
     }
 
+    // While locked: a flick of the mouse or right stick moves the lock to the next creature on that side
     void HollowDescentApp::flickLockOn(float mouseX, float stickX, float dt) {
         m_flickCooldown = std::max(0.0f, m_flickCooldown - dt);
         m_flickMouse *= std::exp(-dt * 12.0f); // Only the last ~0.1 s of movement counts
@@ -106,6 +110,7 @@ namespace hd::app {
         }
     }
 
+    // Drops the lock when the target dies, goes out of sight or too far
     void HollowDescentApp::updateLockOn(float dt) {
         if (m_lockedEnemy < 0) return;
         if (std::size_t(m_lockedEnemy) >= m_game->enemies().size()) {
@@ -127,6 +132,8 @@ namespace hd::app {
         }
     }
 
+    // HD_DEMO: a simple bot that plays by itself (walks to creatures, fights, rolls, drinks) for tests and
+    // benchmarks
     auto HollowDescentApp::demoInput() -> hd::Input {
         hd::Input input;
         ++m_demoTick;

@@ -17,6 +17,7 @@ namespace hd {
         }
     }
 
+    // Unlocks earned by beating a boss (the next act, classes); returns what was new
     std::uint32_t Progress::onBossDefeated(int depth) {
         const std::uint32_t before = classes;
         if (isLastFloorOfAct(depth)) {
@@ -28,6 +29,7 @@ namespace hd {
         return classes & ~before;
     }
 
+    // Remembers the deepest floor reached
     void Progress::onDepthReached(int depth) {
         bestDepth = std::max(bestDepth, depth);
         if (depth >= 5) classes |= 1u << unsigned(PlayerClass::Rogue);
@@ -61,6 +63,7 @@ namespace hd {
         return mge::writeSaveFile(file, toJson(), kProgressVersion);
     }
 
+    // Reads the save, upgrading older versions (SaveMigration)
     bool Progress::load(const std::filesystem::path& file, Progress& out, std::string* error) {
         // Version 1 saves (with the old soul echo) still carry the records
         const mge::SaveMigration fromV1{1, [](mge::json::Value& v) {
@@ -81,6 +84,7 @@ namespace hd {
         return true;
     }
 
+    // A new seed for every run
     std::uint32_t Progress::nextRunSeed() const {
         return mge::hash2i(runs, bestDepth, 0x401107u);
     }
