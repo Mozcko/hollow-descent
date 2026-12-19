@@ -2,7 +2,7 @@
 
 Weapons: the grip (the right hand) at the origin, blade or head up (+Z), width along X, thickness along Y.
 Two-handed weapons go on below the origin, where the left hand holds them. Shields: the hand behind the shield at
-the origin, the face toward -Y. The game finds them by name (`ownWeapon()` in src/app/Main.cpp).
+the origin, the face toward -Y. The game finds them by name (`ownWeapon()` in src/app/AppWorld.cpp).
 
     blender -b --python assets-src/custom/weapons_kit.py -- OUT_DIR [NAME ...] [--lineup PNG]
 """

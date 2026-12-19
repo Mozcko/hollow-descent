@@ -1,0 +1,551 @@
+// The app: start-up, the frame loop, screens, sounds and effects set-up, captures
+#include "app/App.h"
+
+namespace hd::app {
+
+    HollowDescentApp::HollowDescentApp() : mge::Application(makeConfig()) {
+        addModule<mge::PlatformModule>();
+        addModule<mge::GpuModule>();
+        addModule<mge::AudioModule>();
+    }
+
+    auto HollowDescentApp::onInit() -> bool {
+#ifndef NDEBUG
+        MGE_LOG_WARN("Game", "Debug build: several times slower; play the release preset (./build-release)");
+#endif
+        m_platform = getModule<mge::PlatformModule>();
+        m_gpu = getModule<mge::GpuModule>();
+        m_audio = getModule<mge::AudioModule>();
+        if (!m_platform || !m_gpu) return false;
+        useSourceAssetsIfNeeded();
+        bindInput();
+        m_bench = std::getenv("HD_BENCH") != nullptr;
+        m_demo = std::getenv("HD_DEMO") != nullptr || m_bench;
+        if (const char* capture = std::getenv("HD_CAPTURE")) m_capturePath = capture;
+        if (const char* frame = std::getenv("HD_CAPTURE_FRAME")) m_captureFrame = std::atoi(frame);
+        if (const char* depth = std::getenv("HD_DEPTH"))
+            m_startDepth = std::clamp(std::atoi(depth), 1, hd::kFinalDepth);
+        if (const char* race = std::getenv("HD_RACE")) m_look.race = Race(std::clamp(std::atoi(race), 0, 2));
+        m_look.female = std::getenv("HD_FEMALE") != nullptr;
+        if (const char* cls = std::getenv("HD_CLASS"))
+            m_class = hd::PlayerClass(std::clamp(std::atoi(cls), 0, hd::kClassCount - 1));
+        m_previewClass = m_class;
+        m_showcase = std::getenv("HD_SHOWCASE") != nullptr;
+        m_unlockAll = std::getenv("HD_UNLOCK") != nullptr;
+        m_headless =
+            m_showcase || m_demo || !m_capturePath.empty() || std::getenv("MGE_MAX_FRAMES") != nullptr;
+
+        m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
+        if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
+        m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
+        if (!m_headless) m_settings.load(m_settingsFile);
+        if (std::getenv("HD_WINDOW")) m_settings.resolution = {0, 0}; // The debug size wins
+        if (m_audio) m_audio->setMasterVolume(m_settings.volume);
+
+        mge::GpuDevice& device = m_gpu->device();
+        const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
+        m_post = std::make_unique<mge::PostProcess>(device, format);
+        if (!m_post->valid()) m_post.reset();
+        const SDL_GPUTextureFormat sceneFormat = m_post ? mge::PostProcess::kSceneFormat : format;
+        m_renderer = std::make_unique<mge::MeshRenderer>(device, sceneFormat);
+        m_particles = std::make_unique<mge::ParticleRenderer>(device, sceneFormat);
+        m_ui2d = std::make_unique<mge::Renderer2D>(device, format);
+        m_palette = std::make_unique<mge::JointPalette>(device);
+        m_instances = std::make_unique<mge::InstanceBuffer>(device);
+        if (!m_renderer->valid() || !m_ui2d->valid() || !m_particles->valid() || !m_palette->valid() ||
+            !m_instances->valid())
+            return false;
+        mge::ShadowSettings shadows;
+        shadows.enabled = true;
+        shadows.maxDistance = 35.0f;
+        m_shadows = std::make_unique<mge::ShadowMap>(device, shadows);
+        if (!m_shadows->valid()) m_shadows.reset();
+        applyGraphics();
+
+        if (!m_anims.load()) return false;
+        if (!m_kit.load(device)) {
+            MGE_LOG_ERROR("HollowDescent", "Dungeon models missing (assets/game/env)");
+            return false;
+        }
+        m_bonfireMesh = device.uploadMesh(bonfireMesh());
+        m_boltMesh = device.uploadMesh(mge::primitives::uvSphere(0.22f, 12, 8, {0.6f, 0.4f, 1.0f, 1.0f}));
+        m_playerBoltMesh =
+            device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.6f, 0.2f, 1.0f}));
+        m_soulMesh = device.uploadMesh(mge::primitives::uvSphere(0.18f, 12, 8, {0.5f, 0.9f, 1.0f, 1.0f}));
+        m_healMesh = device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.25f, 0.25f, 1.0f}));
+
+        mge::ThirdPersonCameraConfig cameraConfig;
+        cameraConfig.distance = 5.5f;
+        cameraConfig.pivotOffset = {0.0f, 2.0f, 0.0f};
+        cameraConfig.sensitivity = m_settings.sensitivity;
+        m_camera = mge::ThirdPersonCamera(cameraConfig, -90.0f, -18.0f);
+        m_camera.setCollisionProbe([this](const glm::vec3& origin, const glm::vec3& direction,
+                                          float maxDistance) -> std::optional<float> {
+            if (!m_game) return std::nullopt;
+            if (auto hit = m_game->dungeon().collider().raycast(mge::Ray(origin, direction), maxDistance))
+                return hit->distance;
+            return std::nullopt;
+        });
+        makeEmitters();
+        makeSounds();
+
+        if (m_headless) {
+            newRun(m_class, std::max(0, hd::actOf(m_startDepth)));
+            if (m_startDepth > 1 && m_game->depth() != m_startDepth) {
+                m_game->startFloor(m_startDepth);
+                buildFloor();
+            }
+            if (const char* screen = std::getenv("HD_SCREEN")) openScreen(std::atoi(screen));
+        } else {
+            m_screen = Screen::Title;
+            m_platform->setCursorLocked(false);
+        }
+        return true;
+    }
+
+    void HollowDescentApp::onFixedUpdate(float) {
+        const Timed timed(m_perf.logicAcc);
+        if (!m_game) return;
+        if (m_showcase) {
+            if (!m_showcaseReady) setupShowcase();
+            return; // Nothing moves: the models play their idle clips
+        }
+        if (m_screen == Screen::Game && m_game->choosingRelic()) openRelicChoice();
+        if (m_screen != Screen::Game) return;
+        hd::Input input = m_demo ? demoInput() : m_pending;
+        if (!m_demo) {
+            const glm::vec2 stick(m_platform->axis("MoveX"), m_platform->axis("MoveZ"));
+            const glm::vec3 move = m_camera.right() * stick.x - m_camera.flatForward() * stick.y;
+            input.move = glm::vec2(move.x, move.z);
+            if (glm::length(input.move) > 1.0f) input.move = glm::normalize(input.move);
+            input.block = m_platform->isActionDown("Block");
+        }
+        if (m_lockedEnemy >= 0 && std::size_t(m_lockedEnemy) < m_game->enemies().size()) {
+            const glm::vec3 to =
+                m_game->enemies()[std::size_t(m_lockedEnemy)].position - m_game->player().position();
+            input.lockOn = true;
+            input.lockYaw = std::atan2(to.x, to.z);
+        }
+        m_pending = {};
+        const int depthBefore = m_game->depth();
+        m_game->step(input);
+        for (const hd::Event& e : m_game->events()) onEvent(e);
+        m_game->events().clear();
+        if (m_game->depth() != depthBefore) buildFloor();
+        if (m_game->player().dead()) {
+            m_deathTimer += hd::Game::kStep;
+            if (m_deathTimer > 3.0f && m_screen == Screen::Game) {
+                m_screen = Screen::Dead;
+                m_platform->setCursorLocked(false);
+                if (m_demo) newRun(m_class, 0);
+            }
+        }
+        if (m_game->outcome() == hd::RunOutcome::Victory) {
+            m_victoryTimer += hd::Game::kStep;
+            if (m_victoryTimer > 4.0f && m_screen == Screen::Game) {
+                m_screen = Screen::Victory;
+                m_platform->setCursorLocked(false);
+            }
+        }
+    }
+
+    void HollowDescentApp::updateMusic() {
+        if (!m_audio) return;
+        mge::SongId want = m_songExplore[0];
+        if (m_game && m_screen != Screen::Title && m_screen != Screen::ClassSelect &&
+            m_screen != Screen::Prologue) {
+            const hd::Game& g = *m_game;
+            const auto act = std::size_t(std::clamp(hd::actOf(g.depth()), 0, hd::kActs - 1));
+            want = m_songExplore[act];
+            if (g.bossIndex() >= 0) {
+                const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
+                if (!boss.alive())
+                    want = mge::kInvalidSong;
+                else if (g.bossFight())
+                    want = m_songBoss[act];
+            }
+            if (g.player().dead() || g.outcome() == hd::RunOutcome::Victory) want = mge::kInvalidSong;
+        }
+        if (want == m_song) return;
+        m_song = want;
+        if (want == mge::kInvalidSong)
+            m_audio->stopMusic(2.5f);
+        else
+            m_audio->playSong(want, 2.0f);
+    }
+
+    void HollowDescentApp::onUpdate(float dt) {
+        const Timed timed(m_perf.updateAcc);
+        m_clock += dt;
+        updateMusic();
+        if (m_platform->wasActionPressed("Pause")) {
+            if (m_screen == Screen::Game)
+                m_screen = Screen::Pause;
+            else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire || m_screen == Screen::Forge ||
+                     m_screen == Screen::Shop)
+                m_screen = Screen::Game;
+            else if (m_screen == Screen::Settings)
+                m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
+            else if (m_screen == Screen::ClassSelect)
+                m_screen = Screen::Title;
+            else if (m_screen == Screen::Prologue)
+                endPrologue();
+            else if (m_screen == Screen::Inventory)
+                m_screen = m_inventoryFrom;
+            m_platform->setCursorLocked(m_screen == Screen::Game && !m_headless);
+        }
+        if (m_screen == Screen::Game && m_game) {
+            // Edge-triggered actions are latched until the next fixed step consumes them
+            m_pending.light |= m_platform->wasActionPressed("Light");
+            const bool trigger = m_platform->axis("HeavyTrigger") > 0.5f; // RT has no button binding
+            m_pending.heavy |= m_platform->wasActionPressed("Heavy") || (trigger && !m_triggerHeld);
+            m_triggerHeld = trigger;
+            m_pending.roll |= m_platform->wasActionPressed("Roll");
+            m_pending.interact |= m_platform->wasActionPressed("Interact");
+            m_pending.flask |= m_platform->wasActionPressed("Flask");
+            m_pending.swap |= m_platform->wasActionPressed("Swap");
+            m_pending.item |= m_platform->wasActionPressed("Item");
+            if (m_platform->wasActionPressed("LockOn")) toggleLockOn();
+            if (m_platform->wasActionPressed("Map")) m_bigMap = !m_bigMap;
+            if (m_platform->wasActionPressed("Inventory")) openInventory(Screen::Game);
+        }
+        updatePreview(dt);
+        if (!m_game) {
+            mge::TransformSystem::update(m_registry);
+            return;
+        }
+        if (!m_showcase) updateLockOn(dt);
+
+        mge::ThirdPersonCameraInput look;
+        if (m_screen == Screen::Game) {
+            const mge::Vec2f mouse = m_platform->input().mouseDelta();
+            look.lookX = mouse.x + m_platform->axis("LookX") * 600.0f * dt;
+            look.lookY = mouse.y + m_platform->axis("LookY") * 600.0f * dt;
+            flickLockOn(mouse.x, m_platform->axis("LookX"), dt);
+        }
+        m_camera.config().sensitivity = m_settings.sensitivity;
+        m_camera.config().invertY = m_settings.invertY;
+        const bool paused =
+            m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
+        m_camera.update(paused ? 0.0f : dt, m_game->player().position(), look);
+
+        const float simDt = paused ? 0.0f : dt;
+        m_shake = std::max(0.0f, m_shake - dt * 3.0f);
+        updateSlowMotion();
+        m_playerGhost.update(m_game->player().health() / m_game->player().maxHealth(), dt);
+        m_enemyGhosts.resize(m_game->enemies().size());
+        for (std::size_t i = 0; i < m_enemyGhosts.size(); ++i) {
+            const hd::Enemy& e = m_game->enemies()[i];
+            m_enemyGhosts[i].update(e.alive() ? e.health / e.maxHealth : 0.0f, dt);
+        }
+        if (m_game->bossIndex() >= 0) {
+            const hd::Enemy& boss = m_game->enemies()[std::size_t(m_game->bossIndex())];
+            m_bossGhost.update(boss.health / boss.maxHealth, dt);
+        }
+        m_fade = std::max(0.0f, m_fade - dt * 1.2f);
+        m_messageTimer = std::max(0.0f, m_messageTimer - dt);
+        m_bannerTimer = std::max(0.0f, m_bannerTimer - dt);
+        m_fire.update(simDt, m_game->dungeon().bonfire() + glm::vec3(0.0f, 0.2f, 0.0f));
+        m_sparks.update(simDt);
+        m_glint.update(simDt);
+        m_dust.update(simDt);
+        m_ring.update(simDt);
+        for (const hd::Bolt& b : m_game->bolts()) {
+            if (b.kind == hd::BoltKind::Magic) m_boltTrail.burst(2, b.position);
+            if (b.kind == hd::BoltKind::Firebomb) m_embers.burst(1, b.position);
+        }
+        m_boltTrail.update(simDt);
+        m_emberTick += simDt;
+        if (m_emberTick > 0.05f) {
+            m_emberTick = 0.0f;
+            for (const hd::Hazard& h : m_game->hazards())
+                m_embers.burst(1, h.position + glm::vec3(0.0f, 0.1f, 0.0f));
+        }
+        m_embers.update(simDt);
+        const bool beacon = !m_game->bossAlive();
+        if (beacon != m_beacon.emitting()) {
+            if (beacon)
+                m_beacon.play();
+            else
+                m_beacon.stop();
+        }
+        m_beacon.update(simDt, m_game->dungeon().trapdoor() + glm::vec3(0.0f, 0.1f, 0.0f));
+        const glm::vec3 me = m_game->player().position();
+        for (Torch& t : m_torches)
+            if (glm::length(t.flame - me) < 26.0f) t.fire.update(simDt, t.flame);
+        animate(simDt);
+    }
+
+    void HollowDescentApp::onRender() {
+        const mge::GpuFrame* frame = m_gpu->frame();
+        if (!frame) return;
+        const auto start = std::chrono::steady_clock::now();
+        renderTo(*frame->cmd, frame->swapchain, frame->width, frame->height);
+        const auto end = std::chrono::steady_clock::now();
+        m_perf.frame(std::chrono::duration<float, std::milli>(end - m_perf.lastFrame).count(),
+                     std::chrono::duration<float, std::milli>(end - start).count(), frame->acquireMs);
+        m_perf.lastFrame = end;
+        if (m_bench && m_perf.frames % 120 == 0)
+            MGE_LOG_INFO("Bench", "fps ", int(1000.0f / std::max(m_perf.frameMs, 0.01f)), "  frame ",
+                         m_perf.frameMs, " ms (worst ", m_perf.worstMs, ")  render cpu ", m_perf.cpuMs,
+                         " ms  wait ", m_perf.waitMs, " ms  update ", m_perf.updateMs, " (logic ",
+                         m_perf.logicMs, ", animate ", m_perf.animateMs, ") ms  draws ", m_perf.draws,
+                         " + shadow ", m_perf.shadowDraws, "  cull ", m_perf.cullMs, " ms  tris ",
+                         m_perf.triangles, "  culled ", m_perf.culled, "/", m_perf.queued);
+        if (!m_capturePath.empty() && time().frameCount() == std::uint64_t(m_captureFrame))
+            capture(frame->width, frame->height);
+    }
+
+    void HollowDescentApp::onShutdown() {
+        clearFloor();
+        for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
+        m_player.destroy(m_registry);
+        m_kit.clear();
+        m_bonfireMesh = {};
+        m_boltMesh = {};
+        m_playerBoltMesh = {};
+        m_soulMesh = {};
+        m_healMesh = {};
+        m_shadows.reset();
+        m_instances.reset();
+        m_palette.reset();
+        m_particles.reset();
+        m_ui2d.reset();
+        m_renderer.reset();
+        m_post.reset();
+    }
+
+    auto HollowDescentApp::makeConfig() -> mge::ApplicationConfig {
+        mge::ApplicationConfig config;
+        config.title = "Hollow Descent";
+        config.width = 1280;
+        config.height = 720;
+        if (const char* size = std::getenv("HD_WINDOW")) { // "WxH", to try the UI at other sizes
+            int w = 0, h = 0;
+            if (std::sscanf(size, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 240) {
+                config.width = w;
+                config.height = h;
+            }
+        }
+        config.tickRate = 1.0 / hd::Game::kStep;
+        return config;
+    }
+
+    void HollowDescentApp::useSourceAssetsIfNeeded() {
+        if (std::getenv("MGE_ASSET_DIR")) return;
+        const std::filesystem::path exe = mge::executableDir();
+        if (std::filesystem::is_directory(exe / "assets") || std::filesystem::is_directory(exe / "../assets"))
+            return;
+#ifdef HD_SOURCE_ASSET_DIR
+        if (std::filesystem::is_directory(HD_SOURCE_ASSET_DIR)) mge::setAssetRoot(HD_SOURCE_ASSET_DIR);
+#endif
+    }
+
+    void HollowDescentApp::makeEmitters() {
+        m_fire = mge::ParticleEmitter(mge::particles::fire());
+        m_sparks = mge::ParticleEmitter(mge::particles::sparks());
+        mge::ParticleEmitterDesc glint = mge::particles::sparks();
+        glint.speedMin = 0.2f;
+        glint.speedMax = 0.8f;
+        glint.gravity = {0.0f, 0.0f, 0.0f};
+        glint.sizeMin = 0.25f;
+        glint.sizeMax = 0.4f;
+        glint.lifeMin = 0.15f;
+        glint.lifeMax = 0.25f;
+        glint.colorOverLife =
+            mge::ParticleGradient::fade({1.0f, 0.95f, 0.6f, 1.0f}, {1.0f, 0.4f, 0.1f, 0.0f});
+        m_glint = mge::ParticleEmitter(glint);
+        mge::ParticleEmitterDesc trail = mge::particles::sparks();
+        trail.rate = 0.0f;
+        trail.gravity = {0.0f, 0.5f, 0.0f};
+        trail.colorOverLife = mge::ParticleGradient::fade({0.7f, 0.5f, 1.0f, 1.0f}, {0.3f, 0.1f, 0.8f, 0.0f});
+        m_boltTrail = mge::ParticleEmitter(trail);
+        mge::ParticleEmitterDesc dust = mge::particles::smoke();
+        dust.rate = 0.0f;
+        dust.colorOverLife =
+            mge::ParticleGradient::fade({0.8f, 0.75f, 0.65f, 0.5f}, {0.5f, 0.45f, 0.4f, 0.0f});
+        m_dust = mge::ParticleEmitter(dust);
+        mge::ParticleEmitterDesc embers = mge::particles::fire();
+        embers.rate = 0.0f;
+        embers.radius = 0.5f;
+        embers.sizeMin = 0.2f;
+        embers.sizeMax = 0.35f;
+        embers.capacity = 512;
+        m_embers = mge::ParticleEmitter(embers);
+        mge::ParticleEmitterDesc ring = mge::particles::explosion();
+        ring.gravity = {0.0f, 0.0f, 0.0f};
+        ring.capacity = 512;
+        m_ring = mge::ParticleEmitter(ring);
+        mge::ParticleEmitterDesc beacon = mge::particles::fire();
+        beacon.rate = 40.0f;
+        beacon.radius = 1.2f;
+        beacon.speedMin = 2.0f;
+        beacon.speedMax = 4.0f;
+        beacon.lifeMin = 1.2f;
+        beacon.lifeMax = 2.0f;
+        beacon.colorOverLife =
+            mge::ParticleGradient::fade({0.5f, 0.9f, 1.0f, 0.9f}, {0.2f, 0.4f, 1.0f, 0.0f});
+        m_beacon = mge::ParticleEmitter(beacon);
+        m_beacon.stop();
+    }
+
+    void HollowDescentApp::makeSounds() {
+        if (!m_audio) return;
+        for (int act = 0; act < hd::kActs; ++act) {
+            m_songExplore[std::size_t(act)] = m_audio->addSong(hd::music::explore(act));
+            m_songBoss[std::size_t(act)] = m_audio->addSong(hd::music::boss(act));
+        }
+        m_audio->setBusVolume(mge::AudioBus::Music, 0.55f);
+        // Combat: our own takes (assets-src/custom/sfx_kit.py), else the synth presets
+        m_sndSwing = loadTakes("swing", mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
+        m_sndHit = loadTakes("hit", mge::sfx::hurt(3));
+        m_sndPlayerHit = loadTakes("player_hit", mge::sfx::explosion(5));
+        m_sndBlock = loadTakes("block", mge::sfx::mutate(mge::sfx::hurt(8), 0.5f, 2));
+        m_sndParry = loadTakes("parry", mge::sfx::mutate(mge::sfx::coin(21), 0.3f, 6));
+        m_sndCrit = loadTakes("crit", mge::sfx::mutate(mge::sfx::explosion(17), 0.3f, 2));
+        m_sndRest = m_audio->addSfx(mge::sfx::powerUp(2));
+        m_sndSouls = m_audio->addSfx(mge::sfx::coin(4));
+        m_sndRoll = m_audio->addSfx(mge::sfx::jump(6));
+        m_sndClick = m_audio->addSfx(mge::sfx::click(1));
+        m_sndCast = m_audio->addSfx(mge::sfx::mutate(mge::sfx::powerUp(9), 0.6f, 3));
+        m_sndChest = m_audio->addSfx(mge::sfx::powerUp(5));
+        m_sndDrink = m_audio->addSfx(mge::sfx::mutate(mge::sfx::coin(11), 0.5f, 4));
+        m_sndBoom = m_audio->addSfx(mge::sfx::explosion(9));
+        m_sndGate = m_audio->addSfx(mge::sfx::mutate(mge::sfx::explosion(31), 0.6f, 5));
+        m_sndTell = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(3), 0.7f, 8));
+    }
+
+    void HollowDescentApp::newRun(hd::PlayerClass playerClass, int startAct) {
+        m_playerGhost = {};
+        m_slowTimer = 0.0f;
+        m_playerFlash = 0.0f;
+        m_playerLastHealth = -1.0f; // No previous health yet: the first frame is not a blow
+        m_class = playerClass;
+        std::uint32_t seed = m_progress.nextRunSeed();
+        if (const char* forced = std::getenv("HD_SEED"))
+            seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
+        ++m_progress.runs;
+        saveProgress();
+        m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race});
+        if (const char* weapon = std::getenv("HD_WEAPON"))
+            m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
+        if (const char* set =
+                std::getenv("HD_ARMOR")) // Every slot from one set (0 leather .. 2 plate; -1 none)
+            for (int s = 0; s < hd::kArmorSlotCount; ++s)
+                m_game->setArmor(hd::ArmorSlot(s),
+                                 std::atoi(set) < 0
+                                     ? hd::ArmorId::Count
+                                     : hd::armorPiece(hd::ArmorSlot(s), std::min(std::atoi(set), 2)));
+        if (const char* souls = std::getenv("HD_SOULS")) m_game->setSouls(std::atoi(souls));
+        if (const char* items = std::getenv("HD_ITEMS")) // n of every consumable
+            for (int i = 0; i < hd::kConsumableCount; ++i)
+                m_game->giveConsumable(hd::Consumable(i), std::atoi(items));
+        if (const char* relics = std::getenv("HD_RELICS")) // n copies of every relic but the cursed ones
+            for (int i = 0; i < hd::kRelicCount; ++i)
+                for (int n = 0; n < std::atoi(relics); ++n)
+                    if (hd::relicInfo(hd::Relic(i)).rarity != hd::Rarity::Cursed)
+                        m_game->giveRelic(hd::Relic(i)); // Debug
+        m_deathTimer = 0.0f;
+        m_victoryTimer = 0.0f;
+        m_lockedEnemy = -1;
+        m_camera.clearLockOn();
+        respawnPlayer();
+        buildFloor();
+        m_screen = Screen::Game;
+        m_platform->setCursorLocked(!m_headless);
+    }
+
+    void HollowDescentApp::saveProgress() {
+        if (!m_headless) m_progress.save(m_saveFile);
+    }
+
+    void HollowDescentApp::startPrologue(Screen then) {
+        m_prologueBlock = 0;
+        m_prologueStart = m_clock;
+        m_prologueThen = then;
+        m_screen = Screen::Prologue;
+    }
+
+    void HollowDescentApp::endPrologue() {
+        m_screen = m_prologueThen;
+        if (m_screen == Screen::ClassSelect) m_pickAct = false;
+    }
+
+    void HollowDescentApp::slowMotion(float scale, float seconds) {
+        if (m_slowTimer <= 0.0f || scale <= m_slowScale) m_slowScale = scale;
+        m_slowTimer = std::max(m_slowTimer, seconds);
+    }
+
+    void HollowDescentApp::updateSlowMotion() {
+        m_slowTimer = std::max(0.0f, m_slowTimer - time().unscaledDelta());
+        // Ease back to full speed over the last 0.15 s
+        const float ease = std::clamp(m_slowTimer / 0.15f, 0.0f, 1.0f);
+        const bool paused =
+            m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
+        time().setTimeScale(paused || m_slowTimer <= 0.0f ? 1.0f : 1.0f + (m_slowScale - 1.0f) * ease);
+    }
+
+    auto HollowDescentApp::actsUnlocked() const -> int {
+        return m_unlockAll ? hd::kStartingActs : m_progress.actsUnlocked;
+    }
+
+    void HollowDescentApp::openScreen(int screen) {
+        const auto s = Screen(std::clamp(screen, 0, int(Screen::Shop)));
+        if (s == Screen::Shop) { // The floor's altar, or else its Peddler
+            const hd::Dungeon& d = m_game->dungeon();
+            if (!d.hasAltar() && !d.hasMerchant()) return;
+            openShop(d.hasAltar() ? hd::Shop::Altar : hd::Shop::Merchant);
+            m_game->setPlayer(d.hasAltar() ? d.altar() : d.merchant() + glm::vec3(0.0f, 0.0f, 1.4f),
+                              glm::pi<float>());
+            m_camera.snap(m_game->player().position());
+        }
+        if (s == Screen::Relic) {
+            if (m_game->chests().empty()) return;
+            m_game->setPlayer(m_game->chests()[0].position + glm::vec3(1.2f, 0.0f, 0.0f), 0.0f);
+            hd::Input open;
+            open.interact = true;
+            m_game->step(open);
+            m_game->events().clear();
+            if (!m_game->choosingRelic()) return;
+            m_camera.snap(m_game->player().position());
+        }
+        m_screen = s;
+    }
+
+    void HollowDescentApp::openRelicChoice() {
+        if (m_demo) {
+            m_game->chooseRelic(0);
+            return;
+        }
+        m_screen = Screen::Relic;
+        m_platform->setCursorLocked(false);
+    }
+
+    void HollowDescentApp::resume() {
+        m_screen = Screen::Game;
+        m_platform->setCursorLocked(!m_headless);
+    }
+
+    void HollowDescentApp::capture(std::uint32_t width, std::uint32_t height) {
+        mge::GpuDevice& device = m_gpu->device();
+        const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
+        mge::GpuTexture target = device.createRenderTarget(width, height, format);
+        mge::CommandBuffer cmd = device.acquireCommandBuffer();
+        renderTo(cmd, target.get(), width, height);
+        cmd.submitAndWait();
+        std::vector<std::uint8_t> pixels = device.downloadTexture(target, width, height);
+        mge::Image image(width, height);
+        const bool bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
+                          format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
+        for (std::uint32_t y = 0; y < height; ++y)
+            for (std::uint32_t x = 0; x < width; ++x) {
+                const std::uint8_t* p = &pixels[(std::size_t(y) * width + x) * 4];
+                image.set(int(x), int(y),
+                          {p[bgra ? 2 : 0] / 255.0f, p[1] / 255.0f, p[bgra ? 0 : 2] / 255.0f, 1.0f});
+            }
+        mge::writePng(image, m_capturePath);
+        MGE_LOG_INFO("HollowDescent", "Captured ", m_capturePath);
+        requestStop();
+    }
+
+} // namespace hd::app

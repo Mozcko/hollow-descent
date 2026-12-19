@@ -67,6 +67,16 @@ hd_warnings(hd_logic)
 mge_add_game(hollow_descent
     SOURCES
         src/app/Main.cpp
+        src/app/App.h
+        src/app/App.cpp
+        src/app/AppInput.cpp
+        src/app/AppWorld.cpp
+        src/app/AppEvents.cpp
+        src/app/AppAnimation.cpp
+        src/app/AppRender.cpp
+        src/app/AppHud.cpp
+        src/app/AppMenus.cpp
+        src/app/AppRunMenus.cpp
         src/app/Kit.h
         src/app/Kit.cpp
         src/app/Actor.h

@@ -26,7 +26,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   `Enemy` (the shared AI) with one subclass per creature in `enemies/` (what makes each kind different: its attack
   choice, follow-ups, summons), `Progress` (meta save: unlocks only). Keep files short: a new creature is a new
   file in `enemies/`, a new area of rules a new `Game*.cpp`.
-- `src/app/` – the view: `Main.cpp` (app, rendering, HUD, menus, effects), `Kit` (model loading), `Actor`
+- `src/app/` – the view: `App.h` (the app class) with its parts by area in `App*.cpp` (`App` start-up and frame loop, `AppInput`, `AppWorld` building models, `AppEvents` messages, sounds and effects, `AppAnimation`, `AppRender`, `AppHud`, `AppMenus`, `AppRunMenus` bonfire / inventory / forge / shops; `Main.cpp` only creates it), `Kit` (model loading), `Actor`
   (animated character: body + outfit layers + attachments, crossfades), `Settings` (the player's settings,
   saved to `settings.cfg`), `AnimLibrary` (shared clips retargeted
   by joint name, relative to the rest pose).
@@ -62,10 +62,10 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds
   `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,
   warden) on the universal rig; `lookFor()` in
-  `Main.cpp` picks them. Never name a mesh node like a bone (the game finds joints by name).
+  `App.h` picks them. Never name a mesh node like a bone (the game finds joints by name).
 - Heroes: `assets-src/custom/clothes_kit.py` builds `clothes_<outfit>_<zone>.glb` (zones body, legs, feet, hood;
   armour in a slot replaces the zone it covers, and clothes hide the body segments under them) and `hair_*.glb`;
-  armour pieces are `armor_<set>_<piece>.glb`. See `spawnHero` in `Main.cpp`.
+  armour pieces are `armor_<set>_<piece>.glb`. See `spawnHero` in `AppWorld.cpp`.
 - Combat sounds: `python3 assets-src/custom/sfx_kit.py assets/game/sfx` writes `sfx_<sound>_<take>.wav` (hit, crit,
-  player_hit, block, parry, swing; several takes each, the game picks one); other sounds are synth presets in `Main.cpp`.
+  player_hit, block, parry, swing; several takes each, the game picks one); other sounds are synth presets in `makeSounds` (`App.cpp`).
 - KayKit is gone (only `kaykit-src/` zips remain, as reference); don't add pack or placeholder content.
