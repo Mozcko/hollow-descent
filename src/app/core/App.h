@@ -124,7 +124,7 @@ namespace hd::app {
         int combo[3] = {-1, -1, -1};
     };
     struct HeroClips {
-        int run, walkBack, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing;
+        int run, backpedal, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing;
     };
 
     inline std::string actName(int depth) {

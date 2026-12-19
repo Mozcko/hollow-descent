@@ -115,8 +115,10 @@ namespace hd::app {
         switch (m_game->player().action()) {
         case PlayerAction::Move:
             if (speed > 0.6f && glm::length(velocity) > 0.1f) {
-                // Forward: walk, jog or sprint by speed, at the rate that keeps the feet on the ground;
-                // backwards: the same gait in reverse; sideways: the jog (no strafe clips yet)
+                // Forward: walk, jog or sprint by speed, at the rate that keeps the feet on the ground.
+                // Facing a target (lock-on, shield up) the hero also moves sideways and backwards: the strafe
+                // and backpedal clips (jog-paced: HD_ clips built from the jog), slow backing off plays the
+                // walk in reverse
                 const float yaw = pose.yaw;
                 const glm::vec2 fwd(std::sin(yaw), std::cos(yaw)), right(-std::cos(yaw), std::sin(yaw));
                 const glm::vec2 dir = glm::normalize(velocity);
@@ -129,8 +131,17 @@ namespace hd::app {
                     gait = {"Jog_Fwd_Loop", std::clamp(speed / (kJogClipSpeed * build), 0.55f, 1.3f)};
                     clip = p.clip(gait.clip);
                 }
-                if (sideways) clip = glm::dot(dir, right) > 0.0f ? c.strafeRight : c.strafeLeft;
-                m_runTime += (backwards ? -dt : dt) * gait.rate / std::max(p.duration(clip), 0.1f);
+                const float jogRate = std::clamp(speed / (kJogClipSpeed * build), 0.45f, 1.3f);
+                bool reverse = backwards;
+                if (sideways) {
+                    clip = glm::dot(dir, right) > 0.0f ? c.strafeRight : c.strafeLeft;
+                    gait.rate = jogRate;
+                } else if (backwards && speed >= 2.0f * build) {
+                    clip = c.backpedal;
+                    gait.rate = jogRate;
+                    reverse = false; // The clip already runs backwards
+                }
+                m_runTime += (reverse ? -dt : dt) * gait.rate / std::max(p.duration(clip), 0.1f);
                 playGait(p, clip, m_runTime, 0.15f);
             } else {
                 p.play(m_game->player().blocking() ? g.block : g.idle, m_clock, true, 0.2f);
