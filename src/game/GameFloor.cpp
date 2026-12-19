@@ -47,21 +47,21 @@ namespace hd {
         m_rested = false;
         m_bossFight = false;
         m_secondWindsUsed = 0;
-        m_soulLure = false;
+        m_player.m_soulLure = false;
         stockShops();
-        m_position = m_dungeon.playerStart();
-        m_yaw = kPi;
-        m_verticalSpeed = 0.0f;
-        m_grounded = true;
-        m_action = PlayerAction::Move;
-        m_actionTime = 0.0f;
-        m_comboStep = 0;
+        m_player.m_position = m_dungeon.playerStart();
+        m_player.m_yaw = kPi;
+        m_player.m_verticalSpeed = 0.0f;
+        m_player.m_grounded = true;
+        m_player.m_action = PlayerAction::Move;
+        m_player.m_actionTime = 0.0f;
+        m_player.m_comboStep = 0;
         markSeen();
     }
 
     void Game::clearEnemies() {
         m_enemies.clear();
-        m_hitThisSwing.clear();
+        m_player.m_hitThisSwing.clear();
         m_boss = -1;
     }
 
@@ -74,21 +74,21 @@ namespace hd {
         e.wanderTarget = position;
         e.yaw = yaw;
         e.maxHealth = rules.scaledHealth(kind, m_depth) * (elite != Elite::None ? 1.6f : 1.0f) *
-                      (hasRelic(Relic::HollowCrown) ? 1.3f : 1.0f);
+                      (m_player.hasRelic(Relic::HollowCrown) ? 1.3f : 1.0f);
         e.health = e.maxHealth;
-        e.damage = rules.scaledDamage(kind, m_depth) * (hasRelic(Relic::HollowCrown) ? 1.2f : 1.0f);
+        e.damage = rules.scaledDamage(kind, m_depth) * (m_player.hasRelic(Relic::HollowCrown) ? 1.2f : 1.0f);
         if (isBoss(kind)) m_boss = int(m_enemies.size()) - 1;
-        m_hitThisSwing.resize(m_enemies.size(), false);
+        m_player.m_hitThisSwing.resize(m_enemies.size(), false);
     }
 
     void Game::setPlayer(const glm::vec3& position, float yaw) {
-        m_position = position;
-        m_yaw = yaw;
+        m_player.m_position = position;
+        m_player.m_yaw = yaw;
         markSeen();
     }
 
     void Game::markSeen() {
-        const glm::ivec2 c = Dungeon::cellAt(m_position);
+        const glm::ivec2 c = Dungeon::cellAt(m_player.m_position);
         auto mark = [&](const glm::ivec2& cell) {
             if (m_dungeon.floor(cell)) m_seen[std::size_t(cell.y * m_dungeon.width() + cell.x)] = 1;
         };
@@ -110,10 +110,11 @@ namespace hd {
             auto inside = [&](const glm::vec3& p) {
                 return std::abs(p.x - c.x) < 1.9f && std::abs(p.z - c.z) < 1.9f;
             };
-            if (!dead() && m_trapCooldown[t] <= 0.0f && inside(m_position) && !invulnerable()) {
+            if (!m_player.dead() && m_trapCooldown[t] <= 0.0f && inside(m_player.m_position) &&
+                !m_player.invulnerable()) {
                 m_trapCooldown[t] = rules.spikePeriod - rules.spikeUp;
                 hitPlayer(rules.spikeDamage * (1.0f + 0.1f * float(m_depth - 1)), c, true);
-                m_events.push_back({EventKind::SpikeHit, m_position});
+                m_events.push_back({EventKind::SpikeHit, m_player.m_position});
             }
             for (std::size_t i = 0; i < m_enemies.size(); ++i) {
                 Enemy& e = m_enemies[i];
@@ -126,7 +127,8 @@ namespace hd {
 
     void Game::updatePickups() {
         for (FloorItem& it : m_items) {
-            if (it.taken || dead() || flatDistance(it.position, m_position) > 1.3f) continue;
+            if (it.taken || m_player.dead() || flatDistance(it.position, m_player.m_position) > 1.3f)
+                continue;
             it.taken = true;
             if (it.kind == ItemKind::Map) m_mapRevealed = true;
             if (it.kind == ItemKind::Compass) m_compass = true;
@@ -134,11 +136,11 @@ namespace hd {
             m_events.push_back({EventKind::ItemTaken, it.position, int(it.kind)});
         }
         for (Pickup& p : m_pickups) {
-            if (dead() || flatDistance(p.position, m_position) > 1.3f) continue;
+            if (m_player.dead() || flatDistance(p.position, m_player.m_position) > 1.3f) continue;
             if (p.kind == PickupKind::Souls)
-                m_souls += p.amount;
+                m_player.m_souls += p.amount;
             else
-                m_health = std::min(maxHealth(), m_health + float(p.amount));
+                m_player.m_health = std::min(m_player.maxHealth(), m_player.m_health + float(p.amount));
             m_events.push_back(
                 {EventKind::PickedUp, p.position, p.kind == PickupKind::Souls ? p.amount : -p.amount});
             p.amount = 0;
@@ -150,7 +152,8 @@ namespace hd {
 
     void Game::updateBossRoom() {
         const Room& room = m_dungeon.rooms()[std::size_t(m_dungeon.bossRoom())];
-        if (!m_bossFight && bossAlive() && !dead() && room.containsPoint(m_position, 1.3f)) {
+        if (!m_bossFight && bossAlive() && !m_player.dead() &&
+            room.containsPoint(m_player.m_position, 1.3f)) {
             m_bossFight = true;
             m_dungeon.setGatesClosed(true);
             Enemy& boss = m_enemies[std::size_t(m_boss)];

@@ -40,9 +40,11 @@ add_library(hd_logic STATIC
     src/game/GameFloor.cpp
     src/game/GameRelics.cpp
     src/game/GameItems.cpp
-    src/game/GamePlayer.cpp
+    src/game/GameInteraction.cpp
     src/game/GameCombat.cpp
     src/game/GameEnemies.cpp
+    src/game/Player.h
+    src/game/Player.cpp
     src/game/Enemy.h
     src/game/Enemy.cpp
     src/game/enemies/Enemies.h

@@ -1,9 +1,11 @@
-// The player: movement, interaction and the state machine
+// The hero's own rules: stats from levels, race, gear and relics, its attacks' numbers, and its state
+// machine (moving, rolling, attacking, blocking, drinking...), which reads the world through Game
+#include "game/Player.h"
+
 #include "game/Game.h"
 #include "game/GameMath.h"
 
 #include <mge/core/Random.h>
-#include <mge/core/ai/Perception.h>
 #include <mge/physics/CapsuleCharacterController.h>
 
 #include <algorithm>
@@ -13,97 +15,143 @@ namespace hd {
 
     using namespace detail;
 
-    bool Game::moveCapsule(glm::vec3& feet, const glm::vec3& delta, float radius, bool& grounded) const {
-        mge::Capsule capsule;
-        capsule.feet = feet;
-        capsule.radius = radius;
-        capsule.height = rules.player.height;
-        mge::CapsuleMoveOptions options;
-        options.wasGrounded = grounded;
-        options.stepHeight = 0.3f;
-        const mge::CapsuleMoveResult r = mge::moveCapsule(capsule, delta, m_dungeon.collider(), options);
-        feet = r.feet;
-        grounded = r.grounded;
-        return r.hitWall;
-    }
-
-    void Game::interact() {
-        const float r = rules.player.interactRadius;
-        switch (interaction()) {
-        case Interaction::Chest:
-            for (std::size_t i = 0; i < m_chests.size(); ++i) {
-                Chest& c = m_chests[i];
-                if (c.opened || flatDistance(m_position, c.position) >= r) continue;
-                c.opened = true;
-                const RelicSource source = c.kind == ChestKind::Golden   ? RelicSource::Treasure
-                                           : c.kind == ChestKind::Shrine ? RelicSource::Shrine
-                                                                         : RelicSource::Chest;
-                offerRelics(source, int(i));
-                m_events.push_back({EventKind::ChestOpened, c.position, int(c.kind)});
-                break;
-            }
-            break;
-        case Interaction::Weapon:
-            for (WeaponPickup& w : m_weaponPickups) {
-                if (w.taken || flatDistance(m_position, w.position) >= r * 0.8f) continue;
-                // An empty hand takes it; otherwise it goes to the bag (changed at a bonfire)
-                w.taken = true;
-                const int empty = m_weapons[0] == WeaponId::Count   ? 0
-                                  : m_weapons[1] == WeaponId::Count ? 1
-                                                                    : -1;
-                if (empty >= 0) {
-                    m_weapons[std::size_t(empty)] = w.weapon;
-                    m_weaponLevels[std::size_t(empty)] = w.level;
-                    m_slot = empty;
-                    m_comboStep = 0;
-                } else {
-                    m_storedWeapons.push_back({w.weapon, w.level});
-                }
-                m_events.push_back({EventKind::WeaponTaken, w.position, int(w.weapon)});
-                break;
-            }
-            break;
-        case Interaction::Armor:
-            for (ArmorPickup& a : m_armorPickups) {
-                if (a.taken || flatDistance(m_position, a.position) >= r * 0.8f) continue;
-                a.taken = true;
-                m_storedArmor.push_back(a.armor);
-                m_events.push_back({EventKind::ArmorTaken, a.position, int(a.armor)});
-                break;
-            }
-            break;
-        case Interaction::Forge: m_events.push_back({EventKind::ForgeOpened, m_dungeon.forge()}); break;
-        case Interaction::Altar:
-            m_events.push_back({EventKind::ShopOpened, m_dungeon.altar(), int(Shop::Altar)});
-            break;
-        case Interaction::Merchant:
-            m_events.push_back({EventKind::ShopOpened, m_dungeon.merchant(), int(Shop::Merchant)});
-            break;
-        case Interaction::Bonfire:
-            // One rest per floor heals and refills; the bonfire is also where levels are bought (the view)
-            if (!m_rested) {
-                m_rested = true;
-                m_health = maxHealth();
-                m_flasks = maxFlasks();
-            }
-            m_stamina = maxStamina();
-            m_events.push_back({EventKind::Rested, m_dungeon.bonfire(), m_rested ? 1 : 0});
-            break;
-        case Interaction::Descend:
-            if (bossAlive()) {
-                m_events.push_back({EventKind::NeedBoss, m_dungeon.trapdoor()});
-                break;
-            }
-            startFloor(m_depth + 1);
-            m_events.push_back({EventKind::Descended, m_position, m_depth});
-            break;
-        case Interaction::None: break;
-        }
-    }
-
-    void Game::updatePlayer(const Input& input) {
+    float Player::maxHealth() const {
         const PlayerRules& pr = rules.player;
-        const float dt = kStep;
+        return raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
+               30.0f * relicScale(Relic::EmberHeart);
+    }
+
+    float Player::maxStamina() const {
+        return rules.player.baseStamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance));
+    }
+
+    int Player::maxFlasks() const {
+        if (hasRelic(Relic::VampirePact)) return 0;
+        return rules.player.flasks + relicCopies(Relic::DeepFlask);
+    }
+
+    float Player::damageMultiplier(DamageType type) const {
+        const float race = type == DamageType::Magic ? raceDef().magicDamage : raceDef().physicalDamage;
+        float m = race;
+        m *= 1.0f + 0.15f * relicScale(Relic::Whetstone);
+        if (m_oilTimer > 0.0f) m *= rules.items.oilDamage;
+        if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
+        if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
+        if (hasRelic(Relic::BerserkerBrand))
+            m *= 1.0f + 0.5f * relicScale(Relic::BerserkerBrand) *
+                            (1.0f - std::clamp(m_health / maxHealth(), 0.0f, 1.0f));
+        return m;
+    }
+
+    float Player::moveSpeed() const {
+        const PlayerRules& pr = rules.player;
+        return pr.runSpeed * raceDef().speed * (pr.lightSpeed - pr.loadSpeedLoss * loadFactor()) *
+               (1.0f + 0.1f * relicScale(Relic::SwiftBoots));
+    }
+
+    int Player::levelsBought() const {
+        int n = 0;
+        for (const int l : m_levels) n += l;
+        return n;
+    }
+
+    float Player::attributeFactor(WeaponId w) const {
+        const PlayerRules& pr = rules.player;
+        const WeaponScaling& ws = weaponScaling(w);
+        float bonus = 0.0f;
+        int missing = 0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            const int have = level(Stat(int(Stat::Strength) + int(i)));
+            const int need = ws.requirement[i];
+            if (have < need)
+                missing += need - have;
+            else
+                bonus += ws.scaling[i] * float(have - need);
+        }
+        const float penalty = std::max(pr.minRequirementFactor, 1.0f - pr.penaltyPerMissing * float(missing));
+        return (1.0f + pr.damagePerPoint * bonus) * penalty;
+    }
+
+    bool Player::meetsRequirements(WeaponId w) const {
+        const WeaponScaling& ws = weaponScaling(w);
+        for (std::size_t i = 0; i < 3; ++i)
+            if (level(Stat(int(Stat::Strength) + int(i))) < ws.requirement[i]) return false;
+        return true;
+    }
+
+    DamageType Player::weaponDamageType() const {
+        return weaponDef().grip == Grip::Magic ? DamageType::Magic : DamageType::Physical;
+    }
+
+    float Player::defence() const {
+        float d = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) d += armorDef(a).defence;
+        return d;
+    }
+
+    float Player::poise() const {
+        float p = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) p += armorDef(a).poise;
+        return p * classDef().poise;
+    }
+
+    float Player::equipLoad() const {
+        float w = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) w += armorDef(a).weight;
+        return w;
+    }
+
+    float Player::loadFactor() const {
+        return std::clamp(equipLoad() / rules.player.heavyLoad, 0.0f, 1.0f);
+    }
+
+    float Player::rollSpeed() const {
+        const PlayerRules& pr = rules.player;
+        return pr.rollSpeed * (pr.lightRoll - pr.loadRollLoss * loadFactor());
+    }
+
+    float Player::attackDamage(const AttackDef& a) const {
+        return a.damage * damageMultiplier(weaponDamageType()) * attributeFactor(weapon()) *
+               Rules::forgeDamage(weaponLevel());
+    }
+
+    float Player::attackCost(const AttackDef& a) const {
+        return a.cost * (weaponDef().grip == Grip::Magic ? classDef().spellCost : 1.0f);
+    }
+
+    const AttackDef& Player::currentAttack() const {
+        const WeaponDef& w = weaponDef();
+        if (m_action == PlayerAction::LightAttack) return w.combo[std::size_t(std::clamp(m_comboStep, 0, 2))];
+        return w.heavy;
+    }
+
+    std::vector<Relic> Player::relics() const {
+        std::vector<Relic> out;
+        for (int i = 0; i < kRelicCount; ++i)
+            if (hasRelic(Relic(i))) out.push_back(Relic(i));
+        return out;
+    }
+
+    bool Player::invulnerable() const {
+        if (m_action == PlayerAction::Riposte) return true;
+        const float end = rules.player.rollIFrameEnd + 0.12f * relicScale(Relic::FeatherStep);
+        return m_action == PlayerAction::Roll && m_actionTime >= rules.player.rollIFrameStart &&
+               m_actionTime < end;
+    }
+
+    bool Player::parrying() const {
+        const PlayerRules& pr = rules.player;
+        const float window = pr.parryWindow + (canBlock() ? 0.0f : pr.bareParryBonus);
+        return m_action == PlayerAction::Parry && m_actionTime >= pr.parryStart &&
+               m_actionTime < pr.parryStart + window;
+    }
+
+    void Player::update(Game& game, const Input& input) {
+        const PlayerRules& pr = rules.player;
+        const float dt = Game::kStep;
         const bool attacking = m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack;
         m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
@@ -125,7 +173,7 @@ namespace hd {
             m_rollDirection =
                 glm::length(move) > 0.1f ? glm::normalize(move) : glm::vec2(std::sin(m_yaw), std::cos(m_yaw));
             m_yaw = std::atan2(m_rollDirection.x, m_rollDirection.y);
-            m_events.push_back({EventKind::Rolled, m_position});
+            game.m_events.push_back({EventKind::Rolled, m_position});
         };
         auto faceAttack = [&] {
             if (input.lockOn)
@@ -141,18 +189,19 @@ namespace hd {
             m_projectileFired = false;
             std::fill(m_hitThisSwing.begin(), m_hitThisSwing.end(), false);
             faceAttack();
-            m_events.push_back({EventKind::Attack, m_position, action == PlayerAction::HeavyAttack ? 1 : 0});
+            game.m_events.push_back(
+                {EventKind::Attack, m_position, action == PlayerAction::HeavyAttack ? 1 : 0});
         };
 
         // Start actions (only from free movement)
         if (m_action == PlayerAction::Move) {
-            if (input.roll && spend(rollCost)) {
+            if (input.roll && game.spend(rollCost)) {
                 startRoll();
             } else if (input.light) {
                 // A riposte on a parried enemy in front, else the first light of the combo
                 int target = -1;
-                for (std::size_t i = 0; i < m_enemies.size(); ++i) {
-                    const Enemy& e = m_enemies[i];
+                for (std::size_t i = 0; i < game.m_enemies.size(); ++i) {
+                    const Enemy& e = game.m_enemies[i];
                     if (e.state == EnemyState::Parried &&
                         inReach(m_position, input.lockOn ? input.lockYaw : m_yaw, e.position,
                                 2.4f + rules.stats(e.kind).radius, 120.0f))
@@ -162,20 +211,20 @@ namespace hd {
                     m_action = PlayerAction::Riposte;
                     m_actionTime = 0.0f;
                     m_riposteTarget = target;
-                    m_yaw = yawOf(m_enemies[std::size_t(target)].position - m_position);
-                    m_events.push_back({EventKind::Attack, m_position, 2});
+                    m_yaw = yawOf(game.m_enemies[std::size_t(target)].position - m_position);
+                    game.m_events.push_back({EventKind::Attack, m_position, 2});
                 } else if (input.block && canParry()) {
-                    if (spend(pr.parryCost)) {
+                    if (game.spend(pr.parryCost)) {
                         m_action = PlayerAction::Parry;
                         m_actionTime = 0.0f;
                         m_comboStep = 0;
                         faceAttack();
-                        m_events.push_back({EventKind::Attack, m_position, 3});
+                        game.m_events.push_back({EventKind::Attack, m_position, 3});
                     }
-                } else if (spend(attackCost(weaponDef().combo[0]))) {
+                } else if (game.spend(attackCost(weaponDef().combo[0]))) {
                     beginAttack(PlayerAction::LightAttack, 0);
                 }
-            } else if (input.heavy && spend(attackCost(weaponDef().heavy))) {
+            } else if (input.heavy && game.spend(attackCost(weaponDef().heavy))) {
                 beginAttack(PlayerAction::HeavyAttack, 0);
             } else if (input.flask) {
                 if (m_flasks > 0) {
@@ -183,13 +232,13 @@ namespace hd {
                     m_actionTime = 0.0f;
                     m_flaskHealed = false;
                     --m_flasks;
-                    m_events.push_back({EventKind::FlaskUsed, m_position, m_flasks});
+                    game.m_events.push_back({EventKind::FlaskUsed, m_position, m_flasks});
                 } else {
-                    m_events.push_back({EventKind::FlaskEmpty, m_position});
+                    game.m_events.push_back({EventKind::FlaskEmpty, m_position});
                 }
             } else if (input.item) {
                 if (m_selected == Consumable::Count || consumables(m_selected) == 0) {
-                    m_events.push_back({EventKind::NoConsumable, m_position});
+                    game.m_events.push_back({EventKind::NoConsumable, m_position});
                 } else {
                     const bool thrown = consumableInfo(m_selected).thrown;
                     m_action = thrown ? PlayerAction::Throw : PlayerAction::UseItem;
@@ -211,18 +260,18 @@ namespace hd {
             } else if (input.swap && otherWeapon() != WeaponId::Count) {
                 m_slot = 1 - m_slot;
                 m_comboStep = 0;
-                m_events.push_back({EventKind::WeaponSwapped, m_position, int(weapon())});
+                game.m_events.push_back({EventKind::WeaponSwapped, m_position, int(weapon())});
             } else if (input.interact) {
-                const int depthBefore = m_depth;
-                interact();
-                if (m_depth != depthBefore) return;
+                const int depthBefore = game.m_depth;
+                game.interact();
+                if (game.m_depth != depthBefore) return;
             }
         } else if (m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack) {
             const AttackDef& a = currentAttack();
             // Buffer the next light; cancel the recovery into a roll
             if (input.light && m_action == PlayerAction::LightAttack && m_actionTime >= a.hitStart)
                 m_comboQueued = true;
-            if (input.roll && m_actionTime > a.hitEnd + 0.05f && spend(rollCost)) startRoll();
+            if (input.roll && m_actionTime > a.hitEnd + 0.05f && game.spend(rollCost)) startRoll();
         }
         m_blocking = input.block && canBlock() && m_action == PlayerAction::Move;
 
@@ -249,7 +298,7 @@ namespace hd {
                 m_emberTimer -= dt;
                 if (m_emberTimer <= 0.0f) {
                     m_emberTimer = 0.1f;
-                    m_hazards.push_back({m_position, 1.0f, 2.5f, false});
+                    game.m_hazards.push_back({m_position, 1.0f, 2.5f, false});
                 }
             }
             if (m_actionTime >= pr.rollTime) m_action = PlayerAction::Move;
@@ -257,7 +306,7 @@ namespace hd {
         case PlayerAction::LightAttack:
         case PlayerAction::HeavyAttack:
         case PlayerAction::Riposte: {
-            updateAttack();
+            game.updateAttack();
             const bool riposte = m_action == PlayerAction::Riposte;
             if (m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack || riposte) {
                 const AttackDef& a = currentAttack();
@@ -283,7 +332,7 @@ namespace hd {
                 delta = glm::vec3(move.x, 0.0f, move.y) * pr.blockSpeed * 0.6f * dt;
             if (!m_itemDone && m_actionTime >= (thrown ? ir.throwAt : ir.useAt)) {
                 m_itemDone = true;
-                applyConsumable(m_using);
+                game.applyConsumable(m_using);
             }
             if (m_actionTime >= (thrown ? ir.throwTime : ir.useTime)) m_action = PlayerAction::Move;
             break;
@@ -301,8 +350,8 @@ namespace hd {
         }
         m_verticalSpeed = m_grounded ? -1.0f : std::max(m_verticalSpeed - 25.0f * dt, -30.0f);
         delta.y = m_verticalSpeed * dt;
-        moveCapsule(m_position, delta, pr.radius, m_grounded);
-        markSeen();
+        game.moveCapsule(m_position, delta, pr.radius, m_grounded);
+        game.markSeen();
     }
 
 } // namespace hd

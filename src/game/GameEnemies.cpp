@@ -20,7 +20,7 @@ namespace hd {
             o.state = EnemyState::Notice;
             o.timer = 0.0f;
             o.memory = 6.0f;
-            o.lastSeen = m_position;
+            o.lastSeen = m_player.m_position;
             m_events.push_back({EventKind::EnemyNoticed, o.position + glm::vec3(0, 2.4f, 0)});
         }
     }
@@ -51,8 +51,8 @@ namespace hd {
                 if (dist >= minDist) continue;
                 push += (dist > 1e-4f ? d / dist : glm::vec3(1, 0, 0)) * (minDist - dist) * 0.5f;
             }
-            if (!dead()) {
-                glm::vec3 d = a.position - m_position;
+            if (!m_player.dead()) {
+                glm::vec3 d = a.position - m_player.m_position;
                 d.y = 0.0f;
                 const float minDist = ra + rules.player.radius;
                 const float dist = glm::length(d);

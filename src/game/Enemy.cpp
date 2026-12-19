@@ -83,22 +83,23 @@ namespace hd {
         sight.range = stats.sightRange;
         sight.fovDegrees = boss ? 360.0f : 130.0f;
         sight.closeRange = 3.0f; // Heard
-        bool sees = !game.dead() &&
-                    mge::inSightCone(eye, e.forward(), game.m_position + glm::vec3(0, 1.0f, 0), sight);
+        bool sees =
+            !game.m_player.dead() &&
+            mge::inSightCone(eye, e.forward(), game.m_player.m_position + glm::vec3(0, 1.0f, 0), sight);
         if (sees) {
-            const glm::vec3 to = game.m_position + glm::vec3(0, 1.2f, 0) - eye;
+            const glm::vec3 to = game.m_player.m_position + glm::vec3(0, 1.2f, 0) - eye;
             const float len = glm::length(to);
             if (len > 0.1f && game.m_dungeon.collider().raycast(mge::Ray(eye, to / len), len - 0.3f))
                 sees = false;
         }
-        if (boss && !game.dead()) sees = true; // The arena is small and lit
+        if (boss && !game.m_player.dead()) sees = true; // The arena is small and lit
         if (sees) {
-            e.lastSeen = game.m_position;
+            e.lastSeen = game.m_player.m_position;
             e.memory = 5.0f;
         } else {
             e.memory = std::max(0.0f, e.memory - dt);
         }
-        const float distance = flatDistance(e.position, game.m_position);
+        const float distance = flatDistance(e.position, game.m_player.m_position);
         if (e.elite == Elite::Burning && e.aggressive()) {
             e.hazardTimer -= dt;
             if (e.hazardTimer <= 0.0f) {
@@ -144,7 +145,7 @@ namespace hd {
         auto fireBolt = [&](float spread) {
             const glm::vec3 from =
                 e.position + glm::vec3(0.0f, 1.4f * stats.scale, 0.0f) + e.forward() * 0.6f * stats.scale;
-            glm::vec3 dir = game.m_position + glm::vec3(0.0f, 1.1f, 0.0f) - from;
+            glm::vec3 dir = game.m_player.m_position + glm::vec3(0.0f, 1.1f, 0.0f) - from;
             dir = glm::length(dir) > 0.01f ? glm::normalize(dir) : e.forward();
             const glm::vec3 d(glm::cos(spread) * dir.x + glm::sin(spread) * dir.z, dir.y,
                               -glm::sin(spread) * dir.x + glm::cos(spread) * dir.z);
@@ -187,14 +188,14 @@ namespace hd {
             }
             break;
         case EnemyState::Notice:
-            e.yaw = approachAngle(e.yaw, yawOf(game.m_position - e.position), 6.0f * dt);
+            e.yaw = approachAngle(e.yaw, yawOf(game.m_player.m_position - e.position), 6.0f * dt);
             if (e.timer >= 0.5f) {
                 e.state = EnemyState::Chase;
                 e.timer = 0.0f;
             }
             break;
         case EnemyState::Chase:
-            if ((e.memory <= 0.0f || game.dead()) && !boss) {
+            if ((e.memory <= 0.0f || game.m_player.dead()) && !boss) {
                 e.state = EnemyState::Return;
                 e.path.clear();
                 break;
@@ -205,15 +206,15 @@ namespace hd {
                 break;
             }
             if ((sees || boss) && tryAttack()) break;
-            moveTowards(boss ? game.m_position : e.lastSeen, stats.speed * speedMul);
+            moveTowards(boss ? game.m_player.m_position : e.lastSeen, stats.speed * speedMul);
             break;
         case EnemyState::Retreat: {
-            const glm::vec3 away = flatDir(game.m_position, e.position);
+            const glm::vec3 away = flatDir(game.m_player.m_position, e.position);
             bool grounded = true;
             const glm::vec3 before = e.position;
             game.moveCapsule(e.position, away * stats.speed * speedMul * dt + glm::vec3(0, -0.02f, 0),
                              stats.radius, grounded);
-            e.yaw = approachAngle(e.yaw, yawOf(game.m_position - e.position), 6.0f * dt);
+            e.yaw = approachAngle(e.yaw, yawOf(game.m_player.m_position - e.position), 6.0f * dt);
             if (glm::length(e.position - before) < stats.speed * dt * 0.3f || distance > 6.5f ||
                 e.timer > 1.5f) {
                 e.state = EnemyState::Chase;
@@ -224,7 +225,7 @@ namespace hd {
         }
         case EnemyState::Windup:
             if (e.ability != Ability::Dash || e.timer < game.windupTime(e) - 0.15f)
-                e.yaw = approachAngle(e.yaw, yawOf(game.m_position - e.position),
+                e.yaw = approachAngle(e.yaw, yawOf(game.m_player.m_position - e.position),
                                       (stats.ranged ? 6.0f : 3.5f) * dt);
             if (e.timer >= game.windupTime(e)) {
                 e.state = EnemyState::Strike;
@@ -251,7 +252,7 @@ namespace hd {
                 case Ability::Slam: {
                     const glm::vec3 center = e.position + e.forward() * 1.2f;
                     game.m_events.push_back({EventKind::EnemySlam, center, 40});
-                    if (flatDistance(center, game.m_position) < 4.0f)
+                    if (flatDistance(center, game.m_player.m_position) < 4.0f)
                         game.hitPlayer(e.damage * 1.3f, center, true, int(index));
                     e.struck = true;
                     break;
@@ -268,14 +269,15 @@ namespace hd {
                 bool grounded = true;
                 game.moveCapsule(e.position, e.forward() * 12.0f * dt + glm::vec3(0, -0.02f, 0), stats.radius,
                                  grounded);
-                if (!e.struck &&
-                    flatDistance(e.position, game.m_position) < stats.radius + rules.player.radius + 0.6f) {
+                if (!e.struck && flatDistance(e.position, game.m_player.m_position) <
+                                     stats.radius + rules.player.radius + 0.6f) {
                     e.struck = true;
                     game.hitPlayer(e.damage, e.position, false, int(index));
                 }
             } else if (e.ability == Ability::Melee) {
                 const float reach = stats.attackRange + 0.4f + rules.player.radius;
-                if (!e.struck && inReach(e.position, e.yaw, game.m_position, reach, boss ? 150.0f : 100.0f)) {
+                if (!e.struck &&
+                    inReach(e.position, e.yaw, game.m_player.m_position, reach, boss ? 150.0f : 100.0f)) {
                     e.struck = true;
                     game.hitPlayer(e.damage, e.position, false, int(index));
                 }
