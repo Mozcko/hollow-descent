@@ -136,6 +136,10 @@ namespace hd::app {
         const glm::mat4 viewProj = proj * view;
         const glm::vec3 eye = camTransform.position;
         const glm::vec3 forward = -glm::vec3(glm::inverse(view)[2]);
+        // Sounds are heard from the camera, in the room of this stratum
+        m_listener = eye;
+        m_listenerRight = glm::vec3(glm::inverse(view)[0]);
+        setRoomReverb(hd::actOf(m_game->depth()));
 
         // Collect the models (static and skinned) to draw
         const mge::Lighting light = lighting();

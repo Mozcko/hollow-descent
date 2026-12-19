@@ -23,8 +23,9 @@ flowchart LR
 ```
 
 To give something new its feedback: push an `Event` from the rules (`game/run/`), then add its `case` in
-`onEvent`. Sounds: recorded takes `sfx_*.wav` (from `assets-src/custom/sfx_kit.py`) or synth presets in
-`makeSounds`.
+`onEvent`. Sounds: takes `sfx_*.wav` from `assets-src/custom/sfx_kit.py`, loaded in `makeSounds` as `Sound`s
+(takes + bus). `play(sound, gain)` picks a take and varies its pitch and level; `play(sound, gain, where)` also pans
+and attenuates it from the camera. `setRoomReverb` puts each stratum's stone reverb on the effects bus.
 
 ## Debug variables
 

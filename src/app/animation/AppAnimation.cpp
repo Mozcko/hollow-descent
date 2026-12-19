@@ -233,7 +233,7 @@ namespace hd::app {
                     v.glintedAttack = e.attacks;
                     m_glint.burst(14, e.position + glm::vec3(0.0f, 1.9f * stats.scale, 0.0f) +
                                           e.forward() * 0.3f);
-                    play(m_sndTell, 0.25f);
+                    play(m_sndTell, 0.35f, e.position);
                 }
                 break;
             }

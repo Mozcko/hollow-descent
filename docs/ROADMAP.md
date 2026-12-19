@@ -35,7 +35,8 @@
 - Animations: drawn between the 60 Hz steps, walk / jog / sprint at the speed that keeps the feet on the ground,
   our own strafe and backpedal clips (`HD_Strafe_L/R`, `HD_Backpedal`, built from the jog). Still missing:
   blending upper and lower body, hit reactions.
-- Sounds feel out of place (all of them): `sfx_kit.py` takes and the synth presets in `App.cpp` (`makeSounds`).
+- Sounds were all remade (2026-12-19: 26 layered sounds, one per kind of event, stone reverb, pitch variation,
+  panning); waiting for the owner's listen. Still none: footsteps, ambience, creature voices.
 - The camera crowds the character against walls in small rooms.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes. The engine's `build-ci` also trips GCC 16's `-Wdangling-reference` in
@@ -45,7 +46,7 @@
   unused; no texture sharing across models; morph targets for faces.
 
 ## Next steps (in order unless the owner says otherwise)
-1. Sounds: new takes and presets for every sound (the owner's play test).
+1. Sounds: tune from the owner's listen; footsteps per surface, room ambience per stratum.
 2. Animations: clip timing, upper/lower body blending, hit reactions, smoother crossfades.
 3. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
 4. Enemy rosters per stratum, the Custodian, codex notes (ask the owner first; see `docs/LORE.md`).

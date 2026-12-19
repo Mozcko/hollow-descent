@@ -356,11 +356,22 @@ namespace hd::app {
 
         void onEvent(const hd::Event& e);
 
-        void play(mge::SampleId id, float gain);
-        // One of a sound's takes, never the same one twice in a row
-        void play(const std::vector<mge::SampleId>& takes, float gain);
+        // A sound effect: its takes (one is picked at random) and the bus it plays on (effects get the room's
+        // reverb, the interface doesn't)
+        struct Sound {
+            std::vector<mge::SampleId> takes;
+            mge::AudioBus bus = mge::AudioBus::Effects;
+        };
+        // One of a sound's takes (never the same one twice in a row), its pitch and level varied a little
+        void play(const Sound& sound, float gain);
+        // The same, heard from `where`: panned to its side of the camera and quieter far away
+        void play(const Sound& sound, float gain, const glm::vec3& where);
+        void playVoice(const Sound& sound, float gain, float pan);
         // assets/game/sfx/sfx_<name>_<n>.wav (n = 1, 2, ...), or the synth preset when there are none
-        std::vector<mge::SampleId> loadTakes(const std::string& name, const mge::SfxParams& fallback);
+        Sound loadTakes(const std::string& name, const mge::SfxParams& fallback,
+                        mge::AudioBus bus = mge::AudioBus::Effects);
+        // The stone room every effect sounds in: a reverb on the effects bus, longer in the deeper strata
+        void setRoomReverb(int act);
 
         // An enemy the hero can see: no wall between them
         bool visible(const hd::Enemy& e) const;
@@ -617,10 +628,16 @@ namespace hd::app {
         std::array<mge::SongId, hd::kActs> m_songBoss{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong,
                                                       mge::kInvalidSong};
         mge::SongId m_song = mge::kInvalidSong; // Playing now (kInvalidSong = silence)
-        std::vector<mge::SampleId> m_sndSwing, m_sndHit, m_sndPlayerHit, m_sndBlock, m_sndParry, m_sndCrit;
+        // Sound effects (assets-src/custom/sfx_kit.py), one per kind of event
+        Sound m_sndSwing, m_sndSwingHeavy, m_sndHit, m_sndCrit, m_sndPlayerHit, m_sndBlock, m_sndParry,
+            m_sndGuardBreak, m_sndRoll, m_sndTell, m_sndKill, m_sndCast, m_sndBoom; // Combat
+        Sound m_sndSouls, m_sndPickup, m_sndDrink, m_sndRest, m_sndRelic, m_sndBuy, m_sndForge, m_sndChest,
+            m_sndGate, m_sndPropBreak, m_sndEquip, m_sndSecondWind; // World
+        Sound m_sndClick;                                           // Interface
         mge::SampleId m_lastTake{};
-        mge::SampleId m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{},
-            m_sndDrink{}, m_sndBoom{}, m_sndGate{}, m_sndTell{};
+        std::uint32_t m_sfxRandom = 0x9e3779b9u; // Picks takes and varies pitch (xorshift)
+        int m_reverbAct = -1;                    // The stratum the reverb is set for
+        glm::vec3 m_listener{0.0f}, m_listenerRight{1.0f, 0.0f, 0.0f}; // The camera, for positioned sounds
         std::string m_message, m_bannerTitle, m_bannerSubtitle, m_bannerEpitaph;
         int m_prologueBlock = 0;
         float m_prologueStart = 0.0f;

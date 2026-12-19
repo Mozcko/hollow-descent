@@ -1,10 +1,14 @@
-"""sfx_kit - the combat sounds (assets/game/sfx/*.wav), synthesised from layers instead of the engine's 8-bit presets.
+"""sfx_kit - every sound effect of the game (assets/game/sfx/sfx_<sound>_<take>.wav), synthesised in layers.
 
-Each sound is built like a foley hit: a short broadband transient (the contact), a low body (the weight) and, for
-metal, a few inharmonic partials ringing out (the clang). Several takes per sound, slightly different, so repeated
-hits don't sound identical; the game picks one at random.
+Each sound is built like foley: a short transient (the contact), a body (the weight), modal resonances (the
+material: steel, wood, stone, chitin) and filtered noise (air, fire, liquid). Several takes per sound, slightly
+different, so repeats don't sound identical; the game picks one at random and also shifts its pitch a little.
 
-    python3 assets-src/custom/sfx_kit.py assets/game/sfx [--seed N]
+Sounds are written dry: the game adds the room (a stone reverb on the effects bus, `makeSounds` in
+src/app/core/App.cpp). Every file is levelled to the same short-term loudness; the mix between sounds is the gain
+each event plays it at (src/app/core/AppEvents.cpp).
+
+    python3 assets-src/custom/sfx_kit.py assets/game/sfx [--seed N] [--only name,name]
 Writes 16-bit mono WAVs at 44.1 kHz.
 """
 import os
@@ -12,72 +16,424 @@ import sys
 import wave
 
 import numpy as np
+from scipy import signal
 
 RATE = 44100
 args = sys.argv[1:]
 OUT = args[0]
 SEED = int(args[args.index("--seed") + 1]) if "--seed" in args else 7
+ONLY = set(args[args.index("--only") + 1].split(",")) if "--only" in args else None
 
+
+# --- Building blocks ------------------------------------------------------------------------------------------
 
 def t_axis(seconds):
     return np.arange(int(seconds * RATE)) / RATE
 
 
-def env(t, attack, decay):
-    """A fast rise then an exponential fall (decay = time to fall to ~1/e)."""
-    rise = np.clip(t / max(attack, 1e-4), 0, 1)
-    return rise * np.exp(-np.maximum(t - attack, 0) / decay)
+def env(t, attack, decay, start=0.0):
+    """Silent before `start`, a linear rise over `attack`, then an exponential fall (decay: time to ~1/e)."""
+    u = t - start
+    rise = np.clip(u / max(attack, 1e-4), 0, 1)
+    return np.where(u < 0, 0.0, rise * np.exp(-np.maximum(u - attack, 0) / decay))
 
 
-def lowpass(x, cutoff):
-    """One-pole low-pass, run twice for a softer slope."""
-    a = np.exp(-2 * np.pi * cutoff / RATE)
-    for _ in range(2):
-        y = np.empty_like(x)
-        acc = 0.0
-        for i, v in enumerate(x):
-            acc = (1 - a) * v + a * acc
-            y[i] = acc
-        x = y
-    return x
+def swell(t, peak, length):
+    """A smooth bump: rises to 1 at `peak` seconds, back to 0 at `length`."""
+    up = np.clip(t / peak, 0, 1)
+    down = np.clip((length - t) / max(length - peak, 1e-4), 0, 1)
+    return np.where(t < peak, np.sin(up * np.pi / 2) ** 2, np.sin(down * np.pi / 2) ** 2)
 
 
-def highpass(x, cutoff):
-    return x - lowpass(x, cutoff)
+def filt(x, kind, freq, order=2):
+    """Butterworth filter: kind 'low', 'high' or 'band' (freq = (low, high))."""
+    sos = signal.butter(order, freq, btype=kind, fs=RATE, output="sos")
+    return signal.sosfilt(sos, x)
 
 
-def bandpass(x, low, high):
-    return lowpass(highpass(x, low), high)
+def noise(n, rng):
+    return rng.uniform(-1, 1, n)
 
 
-def thump(t, f0, f1, decay, rng):
-    """A body blow: a sine falling in pitch from f0 to f1, a little noise for skin."""
-    freq = f1 + (f0 - f1) * np.exp(-t / 0.03)
-    phase = 2 * np.pi * np.cumsum(freq) / RATE
-    body = np.sin(phase) * env(t, 0.002, decay)
-    return body
-
-
-def crunch(t, rng, low, high, decay, amount=1.0):
-    noise = rng.uniform(-1, 1, len(t))
-    return bandpass(noise, low, high) * env(t, 0.001, decay) * amount
-
-
-def ring(t, partials, decay, rng, detune=0.004):
-    """Metal: inharmonic partials, the higher ones dying faster."""
-    out = np.zeros_like(t)
-    for i, (f, a) in enumerate(partials):
-        f *= 1 + rng.uniform(-detune, detune)
-        out += a * np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * env(t, 0.001, decay / (1 + i * 0.6))
+def sweep_band(x, centres, q=4.0, block=256):
+    """Band-pass whose centre follows `centres` (one value per sample), in short blocks: whooshes, glugs."""
+    out = np.zeros_like(x)
+    zi = None
+    for i in range(0, len(x), block):
+        f = float(np.clip(centres[min(i, len(centres) - 1)], 40, RATE / 2.3))
+        b, a = signal.iirpeak(f, q, fs=RATE)
+        if zi is None:
+            zi = signal.lfilter_zi(b, a) * 0
+        out[i:i + block], zi = signal.lfilter(b, a, x[i:i + block], zi=zi)
     return out
 
 
-def finish(x, peak=0.9):
-    x = x / (np.max(np.abs(x)) + 1e-9)
-    x = np.tanh(x * 1.1) / np.tanh(1.1)  # Gentle: rounds the peaks without buzzing harmonics
-    fade = max(int(0.15 * len(x)), int(0.01 * RATE))  # The tail fades out instead of stopping
-    x[-fade:] *= np.linspace(1, 0, fade) ** 2
-    return x * peak
+def tone(t, f0, f1=None, glide=0.05, start=0.0):
+    """A sine from f0 sliding to f1 (exponentially, time constant `glide`), starting at `start`."""
+    f1 = f0 if f1 is None else f1
+    u = np.maximum(t - start, 0)
+    freq = f1 + (f0 - f1) * np.exp(-u / glide)
+    return np.where(t < start, 0.0, np.sin(2 * np.pi * np.cumsum(freq) / RATE))
+
+
+def thump(t, f0, f1, decay, start=0.0):
+    """A body blow: a sine falling in pitch, fast attack."""
+    return tone(t, f0, f1, 0.03, start) * env(t, 0.002, decay, start)
+
+
+def modes(t, partials, decay, rng, start=0.0, detune=0.006):
+    """Modal resonances of a struck object: (frequency, amplitude) pairs, the higher ones dying faster."""
+    out = np.zeros_like(t)
+    base = partials[0][0]
+    for f, a in partials:
+        f *= 1 + rng.uniform(-detune, detune)
+        d = decay * (base / f) ** 0.5
+        out += a * np.sin(2 * np.pi * f * np.maximum(t - start, 0) + rng.uniform(0, 6.28)) * env(t, 0.0008, d, start)
+    return out
+
+
+def burst(t, rng, band, decay, start=0.0, attack=0.001):
+    """Band-passed noise with a fast attack: contact, splinters, dust."""
+    return filt(noise(len(t), rng), "band", band) * env(t, attack, decay, start)
+
+
+def grains(t, rng, rate, band, grain=0.004, start=0.0, end=None, decay=None, sizes=(0.3, 1.0)):
+    """Scattered tiny clicks (crackle, pebbles, chain links): Poisson times, band-passed."""
+    end = t[-1] if end is None else end
+    x = np.zeros_like(t)
+    n = rng.poisson(rate * (end - start))
+    for when in rng.uniform(start, end, n):
+        i = int(when * RATE)
+        k = int(grain * RATE)
+        if i + k >= len(t):
+            continue
+        amp = rng.uniform(*sizes) * (np.exp(-(when - start) / decay) if decay else 1.0)
+        x[i:i + k] += amp * rng.uniform(-1, 1, k) * np.exp(-np.arange(k) / (k / 4))
+    return filt(x, "band", band)
+
+
+def metal(t, base, rng, decay, start=0.0, bright=1.0):
+    """A struck steel plate: inharmonic partials (ratios of a free plate)."""
+    ratios = [(1.0, 1.0), (1.59, 0.7), (2.14, 0.55), (2.65, 0.4 * bright), (3.6, 0.3 * bright),
+              (4.95, 0.2 * bright), (6.3, 0.12 * bright)]
+    return modes(t, [(base * r, a) for r, a in ratios], decay, rng, start)
+
+
+def wood(t, base, rng, decay, start=0.0):
+    """A knock on wood: few, low, heavily damped modes."""
+    return modes(t, [(base, 1.0), (base * 2.3, 0.5), (base * 3.9, 0.25)], decay, rng, start, 0.03)
+
+
+def delay(x, seconds):
+    k = int(seconds * RATE)
+    return np.concatenate([np.zeros(k), x[:len(x) - k]]) if k > 0 else x
+
+
+def finish(x, fade=0.12):
+    """Removes DC, fades the tail, levels the take to a common loudness (peak short-term RMS), limits peaks."""
+    x = filt(x, "high", 30)
+    n = max(int(fade * len(x)), int(0.01 * RATE))
+    x[-n:] *= np.linspace(1, 0, n) ** 2
+    x[: int(0.0015 * RATE)] *= np.linspace(0, 1, int(0.0015 * RATE))  # No click at the start
+    win = int(0.05 * RATE)
+    rms = np.sqrt(np.convolve(x * x, np.ones(win) / win, mode="same")).max() + 1e-9
+    x = x * (10 ** (-14 / 20) / rms)  # Loudest 50 ms at -14 dBFS RMS
+    return np.tanh(x * 1.2) / 1.2 * 0.97  # Soft limit: peaks stay under 0 dBFS without buzzing
+
+
+# --- The sounds -----------------------------------------------------------------------------------------------
+# Combat
+
+def swing(rng, heavy=False):
+    """A blade cutting the air: noise through a resonance that sweeps up then down (the blade passing)."""
+    length = 0.42 if heavy else 0.3
+    t = t_axis(length)
+    lo, hi = (180, 700) if heavy else (320, 1300)
+    hi *= rng.uniform(0.9, 1.1)
+    shape = swell(t, length * 0.45, length)
+    centre = lo + (hi - lo) * np.sin(np.pi * np.clip(t / length, 0, 1)) ** 1.5
+    x = sweep_band(noise(len(t), rng), centre, 2.2) * shape
+    x += 0.35 * filt(noise(len(t), rng), "low", 300) * shape  # Body of moving air
+    if heavy:
+        x += 0.25 * tone(t, 70, 55) * shape
+    return finish(x)
+
+
+def hit(rng):
+    """A blade biting into a creature: a chitin crack, a wet body thump, a short squelch."""
+    t = t_axis(0.38)
+    x = 1.0 * thump(t, rng.uniform(150, 180), 60, 0.07)
+    x += 0.7 * modes(t, [(rng.uniform(900, 1100), 1.0), (2300, 0.6), (3700, 0.35)], 0.025, rng)  # Shell
+    squelch = burst(t, rng, (350, 1800), 0.05, 0.004)
+    squelch *= 1 + 0.6 * np.sin(2 * np.pi * rng.uniform(35, 55) * t)  # Wet wobble
+    x += 0.8 * squelch
+    x += 0.5 * burst(t, rng, (3000, 9000), 0.006)  # The edge
+    return finish(x)
+
+
+def crit(rng):
+    """Riposte / backstab: a deep blow, a cracking snap just after, a low tail."""
+    t = t_axis(0.95)
+    x = 1.2 * thump(t, 130, 42, 0.2)
+    x += 0.9 * burst(t, rng, (250, 2200), 0.07)
+    x += 0.8 * modes(t, [(1250, 1.0), (2900, 0.7), (4400, 0.4)], 0.03, rng, 0.014)  # Crack
+    x += 0.6 * burst(t, rng, (2500, 9000), 0.01, 0.014)
+    x += 0.5 * thump(t, 65, 32, 0.4, 0.02)  # Sub tail
+    return finish(x, 0.3)
+
+
+def player_hit(rng):
+    """The hero is struck: a deep muffled blow on armour, mail rattling for a moment."""
+    t = t_axis(0.5)
+    x = 1.3 * thump(t, 115, 45, 0.11)
+    x += 0.8 * burst(t, rng, (120, 900), 0.06)
+    x += 0.45 * grains(t, rng, 260, (2500, 8000), 0.003, 0.0, 0.18, decay=0.07)  # Mail
+    x += 0.25 * metal(t, rng.uniform(330, 380), rng, 0.08, bright=0.5)
+    return finish(x)
+
+
+def block(rng):
+    """Steel on the shield: a clang over a wooden-backed knock."""
+    t = t_axis(0.6)
+    x = 0.8 * metal(t, rng.uniform(420, 470), rng, 0.22)
+    x += 0.9 * wood(t, rng.uniform(140, 160), rng, 0.05)
+    x += 0.6 * burst(t, rng, (1500, 8000), 0.008)
+    return finish(x, 0.3)
+
+
+def parry(rng):
+    """A clean parry: a short scrape, then steel singing (two detuned partials beating)."""
+    t = t_axis(1.5)
+    scrape = sweep_band(noise(len(t), rng), 2000 + 5000 * np.clip(t / 0.09, 0, 1), 3.0) * swell(t, 0.04, 0.1)
+    x = 0.9 * scrape
+    base = rng.uniform(1150, 1250)
+    x += 0.7 * metal(t, base, rng, 0.6, 0.06, bright=0.7)
+    x += 0.35 * (np.sin(2 * np.pi * base * 1.003 * t) * env(t, 0.002, 0.7, 0.06))  # The beating
+    x += 0.4 * thump(t, 200, 120, 0.04, 0.06)
+    return finish(x, 0.4)
+
+
+def guard_break(rng):
+    """The guard gives: a dull heavy clang, the shield buckling, a stagger thud."""
+    t = t_axis(0.8)
+    x = 0.8 * metal(t, rng.uniform(260, 300), rng, 0.25, bright=0.6)
+    x += 1.0 * thump(t, 100, 40, 0.15)
+    x += 0.6 * modes(t, [(700, 1.0), (1650, 0.6)], 0.05, rng, 0.05)  # The bend
+    x += 0.5 * burst(t, rng, (200, 1500), 0.08, 0.05)
+    return finish(x, 0.3)
+
+
+def roll(rng):
+    """A roll: cloth and leather swishing, a body landing on stone, a short scuff."""
+    t = t_axis(0.55)
+    x = 0.7 * sweep_band(noise(len(t), rng), 500 + 700 * np.clip(t / 0.3, 0, 1), 1.5) * swell(t, 0.15, 0.35)
+    x += 0.25 * grains(t, rng, 60, (3000, 7000), 0.003, 0.05, 0.3)  # Buckles
+    x += 1.0 * thump(t, 120, 55, 0.06, 0.3)
+    x += 0.6 * burst(t, rng, (800, 4000), 0.06, 0.31, 0.01)  # Scuff
+    return finish(x)
+
+
+def tell(rng):
+    """A creature winding up: a quick airy intake and a faint high glint (reads, but doesn't startle)."""
+    t = t_axis(0.35)
+    x = 0.8 * sweep_band(noise(len(t), rng), 600 + 2500 * np.clip(t / 0.25, 0, 1), 2.0) * swell(t, 0.2, 0.3)
+    x += 0.35 * modes(t, [(rng.uniform(3200, 3600), 1.0), (5200, 0.5)], 0.08, rng, 0.17)
+    return finish(x)
+
+
+def kill(rng):
+    """A creature dies: its body collapses, and its soul leaves in a breath that rises into a cold shimmer."""
+    t = t_axis(1.4)
+    x = 1.0 * thump(t, 90, 40, 0.12)
+    x += 0.5 * burst(t, rng, (150, 900), 0.1)
+    breath = sweep_band(noise(len(t), rng), 300 + 1800 * np.clip((t - 0.1) / 0.8, 0, 1), 3.0)
+    x += 0.7 * breath * swell(t, 0.45, 1.1)
+    for f in (523, 784, 1046 * rng.uniform(0.99, 1.01), 1568):  # A hollow open fifth, high
+        x += 0.12 * np.sin(2 * np.pi * f * t) * swell(t, 0.5, 1.4)
+    return finish(x, 0.3)
+
+
+def cast(rng):
+    """A creature casting: whispering noise and a few eerie partials rising with a slow vibrato."""
+    t = t_axis(0.8)
+    vib = 1 + 0.01 * np.sin(2 * np.pi * 6 * t)
+    x = np.zeros_like(t)
+    for f, a in ((310, 1.0), (465, 0.7), (697, 0.5), (1210, 0.3)):
+        freq = f * (1 + 0.5 * np.clip(t / 0.7, 0, 1)) * vib
+        x += a * np.sin(2 * np.pi * np.cumsum(freq) / RATE)
+    x *= 0.4 * swell(t, 0.5, 0.8)
+    x += 0.6 * sweep_band(noise(len(t), rng), 1500 + 2000 * np.clip(t / 0.7, 0, 1), 4.0) * swell(t, 0.4, 0.8)
+    return finish(x)
+
+
+def boom(rng):
+    """A slam or an explosion: a sub drop, a roar of noise, stone debris pattering after."""
+    t = t_axis(1.5)
+    x = 1.4 * thump(t, 75, 28, 0.35)
+    x += 1.0 * filt(noise(len(t), rng), "low", 600) * env(t, 0.004, 0.25)
+    x += 0.5 * burst(t, rng, (600, 4000), 0.05)
+    x += 0.35 * grains(t, rng, 70, (1500, 6000), 0.006, 0.12, 1.1, decay=0.4)
+    return finish(x, 0.3)
+
+
+# World
+
+def souls(rng):
+    """Souls taken in: a soft inward breath and a glassy shimmer that falls toward the hero."""
+    t = t_axis(0.8)
+    x = 0.6 * sweep_band(noise(len(t), rng), 2500 - 1500 * np.clip(t / 0.6, 0, 1), 3.0) * swell(t, 0.25, 0.7)
+    for i, f in enumerate((1318, 1046, 880, 659)):
+        x += 0.18 * np.sin(2 * np.pi * f * rng.uniform(0.997, 1.003) * t) * env(t, 0.01, 0.25, 0.05 + 0.06 * i)
+    return finish(x)
+
+
+def pickup(rng):
+    """An item picked up: leather and cloth, a small clink."""
+    t = t_axis(0.35)
+    x = 0.8 * sweep_band(noise(len(t), rng), 700 + 600 * np.clip(t / 0.2, 0, 1), 1.5) * swell(t, 0.08, 0.22)
+    x += 0.5 * modes(t, [(rng.uniform(2300, 2600), 1.0), (5900, 0.4)], 0.05, rng, 0.12)
+    x += 0.4 * wood(t, 260, rng, 0.03, 0.13)
+    return finish(x)
+
+
+def drink(rng):
+    """The flask: a cork, three swallows (bubbles rising in pitch), a warm low breath out."""
+    t = t_axis(1.1)
+    x = 0.6 * modes(t, [(900, 1.0), (1500, 0.4)], 0.02, rng)  # Cork
+    x += 0.4 * burst(t, rng, (1000, 5000), 0.01)
+    for k in range(3):
+        start = 0.15 + 0.2 * k + rng.uniform(-0.02, 0.02)
+        u = np.clip((t - start) / 0.12, 0, 1)
+        glug = sweep_band(noise(len(t), rng), 250 + 500 * u, 8.0) * env(t, 0.01, 0.06, start)
+        x += 1.6 * glug
+        x += 0.5 * thump(t, 110, 70, 0.04, start + 0.03)  # Swallow
+    x += 0.35 * filt(noise(len(t), rng), "band", (200, 900)) * swell(t, 0.85, 1.1) * (t > 0.7)
+    return finish(x, 0.2)
+
+
+def rest(rng):
+    """The bonfire takes: a whoosh of flame catching, then crackling embers and a low warm hum."""
+    t = t_axis(1.8)
+    x = 1.0 * filt(noise(len(t), rng), "band", (150, 1500)) * swell(t, 0.25, 0.9)
+    x += 0.5 * grains(t, rng, 45, (1500, 7000), 0.003, 0.15, 1.7, sizes=(0.2, 1.0))  # Crackle
+    x += 0.3 * (np.sin(2 * np.pi * 98 * t) + 0.5 * np.sin(2 * np.pi * 147 * t)) * swell(t, 0.6, 1.8)
+    return finish(x, 0.3)
+
+
+def relic(rng):
+    """A relic bonds: a deep drone in fifths swelling, slow beating, a high glassy overtone."""
+    t = t_axis(1.8)
+    x = np.zeros_like(t)
+    for f, a in ((65.4, 1.0), (98.0, 0.8), (130.8, 0.6), (196.0, 0.4), (1046.5, 0.12), (1568, 0.08)):
+        x += a * (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 1.004 * t))
+    x *= swell(t, 0.7, 1.8)
+    x += 0.4 * sweep_band(noise(len(t), rng), 800 + 1200 * np.clip(t / 0.7, 0, 1), 3.0) * swell(t, 0.6, 1.2)
+    return finish(x, 0.3)
+
+
+def buy(rng):
+    """Souls spent: a breath drawn out of the hero, a muted clink of the goods set down."""
+    t = t_axis(0.7)
+    x = 0.7 * sweep_band(noise(len(t), rng), 900 + 1600 * np.clip(t / 0.4, 0, 1), 3.0) * swell(t, 0.2, 0.45)
+    x += 0.5 * modes(t, [(1760, 1.0), (2637, 0.6), (3520, 0.3)], 0.12, rng, 0.3)
+    x += 0.5 * wood(t, 180, rng, 0.04, 0.32)
+    return finish(x)
+
+
+def forge(rng):
+    """The weapon is reinforced: two hammer blows on the anvil, then the steam of the quench."""
+    t = t_axis(1.6)
+    x = np.zeros_like(t)
+    for start, amp in ((0.0, 1.0), (0.32, 0.8)):
+        x += amp * metal(t, rng.uniform(780, 840), rng, 0.35, start)
+        x += amp * 0.7 * thump(t, 160, 80, 0.05, start)
+        x += amp * 0.5 * burst(t, rng, (2000, 9000), 0.006, start)
+    x += 0.5 * filt(noise(len(t), rng), "band", (2500, 9000)) * swell(t - 0.65, 0.08, 0.85) * (t > 0.65)
+    return finish(x, 0.25)
+
+
+def chest(rng):
+    """A chest opens: the latch clunks, the hinge creaks, the lid knocks back."""
+    t = t_axis(1.0)
+    x = 0.8 * metal(t, rng.uniform(600, 680), rng, 0.05, bright=0.4)
+    x += 0.6 * wood(t, 170, rng, 0.04)
+    # The creak: stick-slip pulses (a rate that wanders between ~120 and ~320 a second, with jitter) through
+    # wooden formants: a continuous groan, not separate clicks
+    drift = np.cumsum(rng.standard_normal(len(t))) / np.sqrt(RATE) * 6
+    rate = 200 + 90 * np.sin(2 * np.pi * 1.7 * t + rng.uniform(0, 6)) + 30 * drift
+    rate *= 1 + 0.15 * rng.standard_normal(len(t))
+    pulses = (np.diff(np.floor(np.cumsum(np.clip(rate, 60, 400)) / RATE), prepend=0) > 0).astype(float)
+    creak = filt(pulses, "band", (350, 750)) + 0.7 * filt(pulses, "band", (1100, 1900))
+    x += 1.6 * creak * swell(t - 0.1, 0.3, 0.6) * (t > 0.1)
+    x += 0.9 * wood(t, 120, rng, 0.07, 0.75)
+    x += 0.4 * burst(t, rng, (200, 1200), 0.05, 0.75)
+    return finish(x, 0.15)
+
+
+def gate(rng):
+    """A gate: chains ratcheting over a grinding rumble, then the bars slam into stone."""
+    t = t_axis(1.8)
+    grind = filt(noise(len(t), rng), "band", (60, 400)) * (1 + 0.5 * np.sin(2 * np.pi * 7 * t))
+    x = 1.6 * grind * swell(t, 0.4, 1.3)  # Grinding
+    clicks = np.zeros_like(t)
+    for when in np.arange(0.05, 1.2, 1 / 11) + rng.uniform(-0.01, 0.01, len(np.arange(0.05, 1.2, 1 / 11))):
+        clicks += metal(t, rng.uniform(900, 1100), rng, 0.02, when, bright=0.5)
+    x += 0.15 * clicks
+    x += 1.3 * thump(t, 80, 35, 0.25, 1.25)
+    x += 0.6 * metal(t, 210, rng, 0.3, 1.25, bright=0.5)
+    x += 0.5 * burst(t, rng, (300, 3000), 0.12, 1.25)
+    return finish(x, 0.2)
+
+
+def prop_break(rng):
+    """A barrel or crate bursting: splintering cracks, staves clattering down."""
+    t = t_axis(0.7)
+    x = np.zeros_like(t)
+    for k in range(5):
+        start = rng.uniform(0, 0.08) if k < 3 else rng.uniform(0.12, 0.35)
+        x += rng.uniform(0.5, 1.0) * wood(t, rng.uniform(220, 520), rng, 0.03, start)
+    x += 0.9 * burst(t, rng, (800, 5000), 0.03)
+    x += 0.8 * thump(t, 130, 60, 0.06)
+    x += 0.3 * grains(t, rng, 50, (1000, 5000), 0.005, 0.05, 0.6, decay=0.2)
+    return finish(x)
+
+
+def equip(rng):
+    """Gear put on: a leather strap pulled tight, a buckle, a little mail."""
+    t = t_axis(0.5)
+    x = 0.6 * sweep_band(noise(len(t), rng), 900 + 900 * np.clip(t / 0.2, 0, 1), 2.0) * swell(t, 0.1, 0.25)
+    x += 0.7 * modes(t, [(rng.uniform(1900, 2200), 1.0), (4700, 0.5)], 0.06, rng, 0.22)
+    x += 0.3 * grains(t, rng, 120, (3000, 8000), 0.003, 0.24, 0.4, decay=0.06)
+    return finish(x)
+
+
+def second_wind(rng):
+    """Death refused: two heavy heartbeats and a breath drawn in."""
+    t = t_axis(1.4)
+    x = np.zeros_like(t)
+    for start in (0.0, 0.55):
+        x += thump(t, 70, 40, 0.09, start) + 0.6 * thump(t, 60, 38, 0.08, start + 0.16)
+    x += 0.5 * sweep_band(noise(len(t), rng), 500 + 1500 * np.clip((t - 0.7) / 0.5, 0, 1), 2.0) * swell(t - 0.7, 0.4, 0.7) * (t > 0.7)
+    return finish(x, 0.15)
+
+
+# Interface: no room, quiet, short
+
+def click(rng):
+    """A menu move: a soft dull tap on stone."""
+    t = t_axis(0.12)
+    x = modes(t, [(rng.uniform(1700, 1900), 1.0), (3100, 0.4)], 0.018, rng) + 0.5 * burst(t, rng, (500, 3000), 0.006)
+    return finish(x, 0.3)
+
+
+SOUNDS = {
+    "swing": (lambda r: swing(r), 3), "swing_heavy": (lambda r: swing(r, True), 2), "hit": (hit, 4),
+    "crit": (crit, 2), "player_hit": (player_hit, 3), "block": (block, 3), "parry": (parry, 2),
+    "guard_break": (guard_break, 1), "roll": (roll, 3), "tell": (tell, 2), "kill": (kill, 2), "cast": (cast, 2),
+    "boom": (boom, 2), "souls": (souls, 2), "pickup": (pickup, 2), "drink": (drink, 2), "rest": (rest, 1),
+    "relic": (relic, 1), "buy": (buy, 2), "forge": (forge, 1), "chest": (chest, 2), "gate": (gate, 1),
+    "prop_break": (prop_break, 3), "equip": (equip, 2), "second_wind": (second_wind, 1), "click": (click, 2),
+}
 
 
 def write(name, x):
@@ -89,75 +445,14 @@ def write(name, x):
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(data.tobytes())
-    print("wrote", path, f"{len(x) / RATE:.2f}s")
+    print(f"wrote {path} {len(x) / RATE:.2f}s peak {np.abs(x).max():.2f}")
 
-
-def hit(rng):
-    """A blade biting into a creature: a dull body thump under a wet, short crunch."""
-    t = t_axis(0.4)
-    x = 0.9 * thump(t, rng.uniform(150, 180), rng.uniform(55, 70), 0.08, rng)
-    x += crunch(t, rng, 300, 2600, 0.035, 0.9)
-    x += crunch(t, rng, 2500, 7000, 0.008, 0.35)  # The edge
-    return finish(x)
-
-
-def crit(rng):
-    """A critical: a heavier thump, a cracking snap, a longer low tail."""
-    t = t_axis(0.9)
-    x = 1.1 * thump(t, 140, 45, 0.18, rng)
-    x += crunch(t, rng, 200, 1800, 0.06, 1.0)
-    snap = crunch(t, rng, 1800, 9000, 0.006, 0.8)
-    delay = int(0.012 * RATE)
-    x[delay:] += snap[:-delay]  # The crack just after contact
-    x += 0.4 * thump(t, 70, 38, 0.35, rng)
-    return finish(x, 0.95)
-
-
-def player_hit(rng):
-    """The hero takes a blow: a deep muffled impact, armour rattling briefly."""
-    t = t_axis(0.45)
-    x = 1.2 * thump(t, 120, 48, 0.12, rng)
-    x += crunch(t, rng, 120, 900, 0.07, 0.9)
-    x += 0.25 * ring(t, [(410, 1.0), (1130, 0.6), (1870, 0.4)], 0.07, rng)
-    return finish(x)
-
-
-def block(rng):
-    """Steel on a shield: a sharp clang with a short ring and a dull wooden-backed knock."""
-    t = t_axis(0.55)
-    base = rng.uniform(380, 430)
-    x = 0.7 * ring(t, [(base, 1.0), (base * 2.76, 0.7), (base * 5.4, 0.45), (base * 8.9, 0.25)], 0.16, rng)
-    x += crunch(t, rng, 1500, 8000, 0.01, 0.6)
-    x += 0.6 * thump(t, 180, 90, 0.05, rng)
-    return finish(x, 0.85)
-
-
-def parry(rng):
-    """A clean parry: a bright, long ring that sings, a scrape before it."""
-    t = t_axis(1.6)
-    base = rng.uniform(820, 880)
-    x = 0.8 * ring(t, [(base, 1.0), (base * 2.32, 0.6), (base * 4.25, 0.4), (base * 6.8, 0.2)], 0.45, rng, 0.002)
-    scrape = crunch(t, rng, 3000, 9000, 0.04, 0.5)
-    x += scrape
-    x += 0.4 * thump(t, 220, 120, 0.04, rng)
-    return finish(x, 0.85)
-
-
-def swing(rng):
-    """A weapon cutting the air: band-passed noise swelling and fading, its pitch rising."""
-    t = t_axis(0.28)
-    noise = rng.uniform(-1, 1, len(t))
-    shape = np.sin(np.pi * np.clip(t / 0.28, 0, 1)) ** 2
-    low = bandpass(noise, 250, 900)
-    high = bandpass(noise, 900, 3000)
-    mix = np.clip(t / 0.28, 0, 1)
-    x = (low * (1 - mix) + high * mix) * shape
-    return finish(x, 0.6)
-
-
-SOUNDS = {"hit": (hit, 3), "crit": (crit, 2), "player_hit": (player_hit, 3), "block": (block, 3),
-          "parry": (parry, 2), "swing": (swing, 3)}
 
 for name, (build, takes) in SOUNDS.items():
+    if ONLY and name not in ONLY:
+        continue
+    for old in [f for f in os.listdir(OUT) if f.startswith(f"sfx_{name}_")] if os.path.isdir(OUT) else []:
+        if old[len(f"sfx_{name}_"):-4].isdigit():  # Fewer takes than before: drop the extra files
+            os.remove(os.path.join(OUT, old))
     for k in range(takes):
-        write(f"sfx_{name}_{k + 1}", build(np.random.default_rng(SEED * 100 + k * 7 + len(name))))
+        write(f"sfx_{name}_{k + 1}", build(np.random.default_rng(SEED * 1000 + k * 37 + sum(map(ord, name)))))

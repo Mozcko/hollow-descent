@@ -22,22 +22,22 @@ namespace hd::app {
     void HollowDescentApp::onEvent(const hd::Event& e) {
         const glm::vec3 chest = e.position + glm::vec3(0.0f, 1.2f, 0.0f);
         switch (e.kind) {
-        case EventKind::Attack: play(m_sndSwing, 0.35f); break;
+        case EventKind::Attack: play(e.value == 1 ? m_sndSwingHeavy : m_sndSwing, 0.4f); break;
         case EventKind::Rolled:
-            play(m_sndRoll, 0.3f);
+            play(m_sndRoll, 0.4f);
             m_dust.burst(10, e.position + glm::vec3(0.0f, 0.2f, 0.0f));
             break;
         case EventKind::EnemyHit:
         case EventKind::EnemyStaggered:
             m_sparks.burst(e.kind == EventKind::EnemyStaggered ? 36 : 22, e.position);
             m_shake = std::max(m_shake, 0.25f);
-            play(m_sndHit, 0.5f);
+            play(m_sndHit, 0.55f, e.position);
             break;
         case EventKind::Critical:
             m_sparks.burst(80, e.position);
             m_glint.burst(20, e.position);
             m_shake = std::max(m_shake, 0.55f);
-            play(m_sndCrit, 0.7f);
+            play(m_sndCrit, 0.7f, e.position);
             showMessage(e.value == 1 ? "RIPOSTE" : "BACKSTAB", 1.0f);
             break;
         case EventKind::Parried:
@@ -45,37 +45,37 @@ namespace hd::app {
             m_glint.burst(30, e.position);
             m_sparks.burst(40, e.position);
             m_shake = std::max(m_shake, 0.4f);
-            play(m_sndParry, 0.8f);
+            play(m_sndParry, 0.7f);
             break;
         case EventKind::Blocked:
             m_sparks.burst(14, chest + glm::vec3(0.0f, 0.2f, 0.0f));
-            play(m_sndBlock, 0.5f);
+            play(m_sndBlock, 0.55f);
             m_shake = std::max(m_shake, 0.2f);
             break;
         case EventKind::GuardBroken:
             showMessage("Guard broken", 1.5f);
             m_shake = 0.6f;
-            play(m_sndPlayerHit, 0.5f);
+            play(m_sndGuardBreak, 0.6f);
             break;
         case EventKind::PlayerHit:
         case EventKind::BoltHit:
         case EventKind::SpikeHit:
             if (e.kind == EventKind::BoltHit && e.value == 1) {
                 m_sparks.burst(16, e.position);
-                play(m_sndHit, 0.4f);
+                play(m_sndHit, 0.4f, e.position); // A bolt shot down
                 break;
             }
             m_sparks.burst(16, chest);
             m_shake = 0.6f;
-            play(m_sndPlayerHit, 0.45f);
+            play(m_sndPlayerHit, 0.55f);
             break;
         case EventKind::SecondWind:
             showMessage("SECOND WIND", 2.0f);
             m_restFlash = 1.0f;
-            play(m_sndRest, 0.6f);
+            play(m_sndSecondWind, 0.7f);
             break;
-        case EventKind::EnemyKilled: play(m_sndSouls, 0.45f); break;
-        case EventKind::EnemyCast: play(m_sndCast, e.value == 1 ? 0.25f : 0.35f); break;
+        case EventKind::EnemyKilled: play(m_sndKill, 0.5f, e.position); break;
+        case EventKind::EnemyCast: play(m_sndCast, e.value == 1 ? 0.3f : 0.4f, e.position); break;
         case EventKind::BoltFizzled: m_sparks.burst(10, e.position); break;
         case EventKind::EnemySlam:
         case EventKind::Shockwave:
@@ -84,12 +84,12 @@ namespace hd::app {
             m_ring.burst(e.kind == EventKind::Nova ? 120 : 80, e.position + glm::vec3(0.0f, 0.3f, 0.0f));
             m_dust.burst(20, e.position);
             m_shake = std::max(m_shake, e.kind == EventKind::Shockwave ? 0.3f : 0.6f);
-            play(m_sndBoom, 0.5f);
+            play(m_sndBoom, e.kind == EventKind::Shockwave ? 0.4f : 0.6f, e.position);
             break;
         case EventKind::EnemyDash: m_dust.burst(16, e.position + glm::vec3(0, 0.2f, 0)); break;
         case EventKind::EnemySummoned:
             m_ring.burst(40, e.position);
-            play(m_sndCast, 0.5f);
+            play(m_sndCast, 0.5f, e.position);
             break;
         case EventKind::BossAwake: {
             const auto kind = EnemyKind(e.value);
@@ -101,7 +101,7 @@ namespace hd::app {
             break;
         case EventKind::GatesClosed:
         case EventKind::GatesOpened:
-            play(m_sndGate, 0.6f);
+            play(m_sndGate, 0.6f, e.position);
             m_shake = std::max(m_shake, 0.35f);
             break;
         case EventKind::BossDefeated: {
@@ -125,11 +125,11 @@ namespace hd::app {
             }
             m_dust.burst(18, e.position + glm::vec3(0.0f, 0.6f, 0.0f));
             m_sparks.burst(12, e.position + glm::vec3(0.0f, 0.8f, 0.0f));
-            play(m_sndBlock, 0.4f);
+            play(m_sndPropBreak, 0.5f, e.position);
             break;
-        case EventKind::PickedUp: play(e.value > 0 ? m_sndSouls : m_sndDrink, 0.5f); break;
+        case EventKind::PickedUp: play(e.value > 0 ? m_sndSouls : m_sndPickup, 0.45f); break;
         case EventKind::Rested:
-            play(m_sndRest, 0.5f);
+            play(m_sndRest, 0.55f);
             m_restFlash = 1.0f;
             m_screen = Screen::Bonfire;
             m_platform->setCursorLocked(false);
@@ -141,7 +141,7 @@ namespace hd::app {
             showMessage(std::string(hd::consumableInfo(c).name) + " (" +
                             std::to_string(m_game->player().consumables(c)) + ")  [C] to use",
                         1.8f);
-            play(m_sndRest, 0.3f);
+            play(m_sndPickup, 0.45f);
             break;
         }
         case EventKind::ConsumableUsed:
@@ -161,7 +161,7 @@ namespace hd::app {
             showMessage(relic == hd::Relic::Count ? "A pile of souls"
                                                   : std::string(hd::relicInfo(relic).name) + ": " +
                                                         std::string(hd::relicInfo(relic).description));
-            play(m_sndRest, 0.4f);
+            play(m_sndRelic, 0.6f);
             break;
         }
         case EventKind::WeaponTaken:
@@ -169,14 +169,14 @@ namespace hd::app {
             const auto w = hd::WeaponId(e.value);
             const bool inHand = m_game->player().weapon() == w || m_game->player().otherWeapon() == w;
             showMessage(std::string(hd::weaponDef(w).name) + (inHand ? "" : "  -  to the bag [I]"), 1.8f);
-            play(m_sndClick, 0.5f);
+            play(m_sndEquip, 0.5f);
             break;
         }
         case EventKind::ArmorTaken:
             showMessage(std::string(hd::armorDef(hd::ArmorId(e.value)).name) + "  -  to the bag [I]", 2.0f);
-            play(m_sndClick, 0.5f);
+            play(m_sndEquip, 0.5f);
             break;
-        case EventKind::GearChanged: play(m_sndClick, 0.4f); break;
+        case EventKind::GearChanged: play(m_sndEquip, 0.4f); break;
         case EventKind::PoiseHeld: m_sparks.burst(6, e.position + glm::vec3(0.0f, 1.3f, 0.0f)); break;
         case EventKind::NeedBoss: showMessage("Sealed while the boss lives", 2.0f); break;
         case EventKind::ShopOpened:
@@ -188,7 +188,7 @@ namespace hd::app {
             }
             break;
         case EventKind::Bought:
-            play(m_sndRest, 0.4f);
+            play(m_sndBuy, 0.5f);
             if (m_shop == hd::Shop::Merchant) {
                 m_shopLine = std::string(hd::lore::kPeddlerThanks);
                 m_merchantNod = 1.0f;
@@ -202,7 +202,7 @@ namespace hd::app {
             }
             break;
         case EventKind::WeaponUpgraded:
-            play(m_sndBoom, 0.4f);
+            play(m_sndForge, 0.6f);
             m_sparks.burst(40, e.position + glm::vec3(0.0f, 1.0f, 0.0f)); // The anvil, or the hero (a chest)
             showMessage(std::string(m_game->player().weaponDef().name) + " +" + std::to_string(e.value),
                         1.5f);
@@ -231,23 +231,63 @@ namespace hd::app {
         }
     }
 
-    // Plays a sound once
-    void HollowDescentApp::play(mge::SampleId id, float gain) {
-        if (m_audio) m_audio->play(id, gain);
+    // Plays one of a sound's takes at random (never the last one again), its pitch varied by up to +-4 %
+    // (+-1.5 % for the interface) and its level by +-1 dB, so a sound heard many times never repeats exactly
+    void HollowDescentApp::play(const Sound& sound, float gain) {
+        playVoice(sound, gain, 0.0f);
     }
 
-    // Plays one of several takes at random, so repeated sounds don't sound identical
-    void HollowDescentApp::play(const std::vector<mge::SampleId>& takes, float gain) {
-        if (takes.empty()) return;
-        std::size_t pick = std::size_t(m_clock * 977.0f) % takes.size();
-        if (takes.size() > 1 && takes[pick] == m_lastTake) pick = (pick + 1) % takes.size();
-        m_lastTake = takes[pick];
-        play(takes[pick], gain);
+    void HollowDescentApp::playVoice(const Sound& sound, float gain, float pan) {
+        if (!m_audio || sound.takes.empty()) return;
+        auto random = [this] { // xorshift32, 0..1
+            m_sfxRandom ^= m_sfxRandom << 13;
+            m_sfxRandom ^= m_sfxRandom >> 17;
+            m_sfxRandom ^= m_sfxRandom << 5;
+            return float(m_sfxRandom & 0xFFFFFFu) / float(0xFFFFFF);
+        };
+        std::size_t pick = std::size_t(random() * float(sound.takes.size())) % sound.takes.size();
+        if (sound.takes.size() > 1 && sound.takes[pick] == m_lastTake) pick = (pick + 1) % sound.takes.size();
+        m_lastTake = sound.takes[pick];
+        const float spread = sound.bus == mge::AudioBus::Ui ? 0.015f : 0.04f;
+        mge::SampleVoiceDesc voice;
+        voice.gain = gain * (0.89f + 0.22f * random());
+        voice.pitch = 1.0f + spread * (2.0f * random() - 1.0f);
+        voice.bus = sound.bus;
+        voice.pan = pan;
+        m_audio->mixer().playSampleVoice(m_lastTake, voice);
     }
 
-    auto HollowDescentApp::loadTakes(const std::string& name, const mge::SfxParams& fallback)
-        -> std::vector<mge::SampleId> {
-        std::vector<mge::SampleId> takes;
+    // Stone halls: a reverb on the effects bus, the room a little larger and darker in each stratum down. The
+    // sounds are written dry (sfx_kit.py) so that they all share this one room
+    void HollowDescentApp::setRoomReverb(int act) {
+        if (!m_audio || act == m_reverbAct) return;
+        m_reverbAct = act;
+        mge::BusEffect room;
+        room.type = mge::BusEffectType::Reverb;
+        room.reverb.roomSize = 0.55f + 0.08f * float(act);
+        room.reverb.damping = 0.45f + 0.05f * float(act);
+        room.reverb.wet = 0.22f + 0.02f * float(act);
+        room.reverb.dry = 1.0f;
+        room.reverb.width = 0.8f;
+        m_audio->mixer().setBusEffect(mge::AudioBus::Effects, room);
+    }
+
+    // A sound heard from a place: panned toward its side of the camera (never fully, it would sound like
+    // headphones), full level within 6 m, down to a third by 30 m
+    void HollowDescentApp::play(const Sound& sound, float gain, const glm::vec3& where) {
+        if (!m_audio || sound.takes.empty()) return;
+        const glm::vec3 offset = where - m_listener;
+        const float distance = glm::length(offset);
+        const float side = distance > 0.1f ? glm::dot(offset / distance, m_listenerRight) : 0.0f;
+        const float fall = std::clamp(1.0f - (distance - 6.0f) / 36.0f, 0.33f, 1.0f);
+        playVoice(sound, gain * fall, 0.6f * std::clamp(side, -1.0f, 1.0f));
+    }
+
+    auto HollowDescentApp::loadTakes(const std::string& name, const mge::SfxParams& fallback,
+                                     mge::AudioBus bus) -> Sound {
+        Sound sound;
+        sound.bus = bus;
+        std::vector<mge::SampleId>& takes = sound.takes;
         for (int n = 1;; ++n) {
             const std::filesystem::path file =
                 mge::assetPath("game/sfx/sfx_" + name + "_" + std::to_string(n) + ".wav");
@@ -257,7 +297,7 @@ namespace hd::app {
                 takes.push_back(id);
         }
         if (takes.empty()) takes.push_back(m_audio->addSfx(fallback));
-        return takes;
+        return sound;
     }
 
 } // namespace hd::app
