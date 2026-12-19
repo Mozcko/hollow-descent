@@ -265,7 +265,8 @@ namespace hd::app {
         playVoice(sound, gain, 0.0f);
     }
 
-    void HollowDescentApp::playVoice(const Sound& sound, float gain, float pan, float lowpassHz) {
+    void HollowDescentApp::playVoice(const Sound& sound, float gain, float pan, float lowpassHz,
+                                     float pitch) {
         if (!m_audio || sound.takes.empty()) return;
         auto random = [this] { // xorshift32, 0..1
             m_sfxRandom ^= m_sfxRandom << 13;
@@ -279,7 +280,7 @@ namespace hd::app {
         const float spread = sound.bus == mge::AudioBus::Ui ? 0.015f : 0.04f;
         mge::SampleVoiceDesc voice;
         voice.gain = gain * (0.89f + 0.22f * random());
-        voice.pitch = 1.0f + spread * (2.0f * random() - 1.0f);
+        voice.pitch = pitch * (1.0f + spread * (2.0f * random() - 1.0f));
         voice.bus = sound.bus;
         voice.pan = pan;
         voice.lowpassHz = lowpassHz;
@@ -303,13 +304,13 @@ namespace hd::app {
 
     // A sound heard from a place: panned toward its side of the camera (never fully, it would sound like
     // headphones), full level within 6 m, down to a third by 30 m
-    void HollowDescentApp::play(const Sound& sound, float gain, const glm::vec3& where) {
+    void HollowDescentApp::play(const Sound& sound, float gain, const glm::vec3& where, float pitch) {
         if (!m_audio || sound.takes.empty()) return;
         const glm::vec3 offset = where - m_listener;
         const float distance = glm::length(offset);
         const float side = distance > 0.1f ? glm::dot(offset / distance, m_listenerRight) : 0.0f;
         const float fall = std::clamp(1.0f - (distance - 6.0f) / 36.0f, 0.33f, 1.0f);
-        playVoice(sound, gain * fall, 0.6f * std::clamp(side, -1.0f, 1.0f));
+        playVoice(sound, gain * fall, 0.6f * std::clamp(side, -1.0f, 1.0f), 0.0f, pitch);
     }
 
     auto HollowDescentApp::loadTakes(const std::string& name, const mge::SfxParams& fallback,

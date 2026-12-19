@@ -100,6 +100,8 @@ namespace hd::app {
         float lastHealth = -1.0f; // To notice the blows (the rules keep no hit timer)
         bool zombie = false;
         bool aura = false;
+        hd::EnemyState heard = hd::EnemyState::Idle; // The state its voice last answered (alert, hurt)
+        float voiceTimer = 6.0f;                     // Seconds to its next idle sound
         mge::ParticleEmitter auraEmitter;
     };
 
@@ -359,8 +361,8 @@ namespace hd::app {
         // One of a sound's takes (never the same one twice in a row), its pitch and level varied a little
         void play(const Sound& sound, float gain);
         // The same, heard from `where`: panned to its side of the camera and quieter far away
-        void play(const Sound& sound, float gain, const glm::vec3& where);
-        void playVoice(const Sound& sound, float gain, float pan, float lowpassHz = 0.0f);
+        void play(const Sound& sound, float gain, const glm::vec3& where, float pitch = 1.0f);
+        void playVoice(const Sound& sound, float gain, float pan, float lowpassHz = 0.0f, float pitch = 1.0f);
         // assets/game/sfx/sfx_<name>_<n>.wav (n = 1, 2, ...), or the synth preset when there are none
         Sound loadTakes(const std::string& name, const mge::SfxParams& fallback,
                         mge::AudioBus bus = mge::AudioBus::Effects);
@@ -378,6 +380,10 @@ namespace hd::app {
         Surface surfaceAt(const glm::vec3& p) const;
         void footstep(float speed);
         void updateAmbience(float dt);
+        // A creature's voice (alert on noticing the hero, hurt when staggered, idle now and then) and its
+        // footfalls, given its locomotion phase before and after this frame
+        void creatureSounds(EnemyView& v, const hd::Enemy& e, float dt);
+        void creatureFootfall(const hd::Enemy& e, float phaseBefore, float phaseAfter, bool walking);
 
         // An enemy the hero can see: no wall between them
         bool visible(const hd::Enemy& e) const;
@@ -661,6 +667,12 @@ namespace hd::app {
         Sound m_sndStepMail;                                        // Heavy armour shifting, over a step
         std::array<Sound, hd::kActs> m_sndAmbBed;                   // Each stratum's looping bed
         Sound m_sndAmbDrip, m_sndAmbCreak, m_sndAmbClang, m_sndAmbHiss, m_sndAmbChime, m_sndAmbStones;
+        struct CreatureVoice {
+            Sound alert, hurt, idle;
+        };
+        std::array<CreatureVoice, 3> m_crtVoices; // Beast, spirit, construct
+        Sound m_sndCrtStepHeavy, m_sndCrtStepLight;
+        float m_lastAlert = -1.0f;     // When a creature last cried out (a pack noticing at once: one voice)
         mge::VoiceHandle m_ambVoice{}; // The bed playing now
         int m_ambAct = -1;             // Its stratum (-1: none)
         float m_ambGain = 0.0f;        // Its fade, 0..1

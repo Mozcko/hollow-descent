@@ -14,6 +14,30 @@ namespace hd::app {
             {4, 4, 5}, // The Hollow Heart: crystal ringing
         }};
         constexpr float kBedGain = 0.55f; // The bed under the music and the effects
+
+        // Which voice a creature has: beasts growl, spirits (echoes, shades) wail, constructs grind and groan
+        std::size_t voiceFamily(hd::EnemyKind kind) {
+            switch (kind) {
+            case hd::EnemyKind::Mage:
+            case hd::EnemyKind::Hexer:
+            case hd::EnemyKind::Shade:
+            case hd::EnemyKind::AbyssalWeaver: return 1;
+            case hd::EnemyKind::Husk:
+            case hd::EnemyKind::Golem:
+            case hd::EnemyKind::ForgeColossus:
+            case hd::EnemyKind::Warden: return 2;
+            default: return 0;
+            }
+        }
+        // How its feet sound: 0 none (spirits glide), 1 chitin taps, 2 heavy thuds
+        int footfallWeight(hd::EnemyKind kind, float scale) {
+            if (voiceFamily(kind) == 1) return 0;
+            return scale >= 1.1f || voiceFamily(kind) == 2 ? 2 : 1;
+        }
+        // Bigger creatures speak lower
+        float voicePitch(float scale) {
+            return std::clamp(1.0f / std::pow(scale, 0.8f), 0.6f, 1.25f);
+        }
     } // namespace
 
     // What the floor under `p` is made of: the dungeon piece of its cell (Dungeon::pieces), by stratum. The
@@ -95,6 +119,53 @@ namespace hd::app {
         const auto& set = kAmbientSets[std::size_t(act)];
         const Sound& sound = *sounds[std::size_t(set[std::size_t(random() * 3.0f) % 3])];
         playVoice(sound, 0.12f + 0.2f * random(), 1.4f * random() - 0.7f, 1800.0f + 4000.0f * random());
+    }
+
+    void HollowDescentApp::creatureSounds(EnemyView& v, const hd::Enemy& e, float dt) {
+        if (!m_game) return;
+        const hd::EnemyStats& stats = m_game->rules.stats(e.kind);
+        const CreatureVoice& voice = m_crtVoices[voiceFamily(e.kind)];
+        const float pitch = voicePitch(stats.scale);
+        const float distance = glm::length(e.position - m_game->player().position());
+        if (e.state != v.heard) {
+            if (e.state == hd::EnemyState::Notice && m_clock - m_lastAlert > 0.35f) {
+                m_lastAlert = m_clock;
+                play(voice.alert, 0.5f, e.position, pitch);
+            } else if (e.state == hd::EnemyState::Stagger) {
+                play(voice.hurt, 0.45f, e.position, pitch);
+            }
+            v.heard = e.state;
+        }
+        // Now and then, while it hasn't noticed the hero, a breath or a murmur if the hero is near enough
+        const bool unaware = e.state == hd::EnemyState::Idle || e.state == hd::EnemyState::Wander;
+        v.voiceTimer -= dt;
+        if (v.voiceTimer <= 0.0f) {
+            v.voiceTimer = 6.0f + float((m_sfxRandom >> 8) % 700) / 100.0f; // 6..13 s
+            m_sfxRandom = m_sfxRandom * 1664525u + 1013904223u;
+            if (unaware && distance < 14.0f) play(voice.idle, 0.2f, e.position, pitch);
+        }
+    }
+
+    // A creature's foot lands (same touchdowns as the hero's clips): heavy ones thud and carry, small ones
+    // tap and are heard only close by
+    void HollowDescentApp::creatureFootfall(const hd::Enemy& e, float phaseBefore, float phaseAfter,
+                                            bool walking) {
+        if (!m_game) return;
+        const float scale = m_game->rules.stats(e.kind).scale;
+        const int weight = footfallWeight(e.kind, scale);
+        if (weight == 0) return;
+        const float distance = glm::length(e.position - m_game->player().position());
+        if (distance > (weight == 2 ? 22.0f : 11.0f)) return;
+        const std::array<float, 2> feet =
+            walking ? std::array<float, 2>{0.47f, 0.97f} : std::array<float, 2>{0.0f, 0.5f};
+        const float lo = std::min(phaseBefore, phaseAfter), hi = std::max(phaseBefore, phaseAfter);
+        for (const float f : feet)
+            if (f + std::floor(hi - f) > lo) {
+                if (weight == 2)
+                    play(m_sndCrtStepHeavy, 0.25f * scale, e.position, voicePitch(scale));
+                else
+                    play(m_sndCrtStepLight, 0.12f, e.position);
+            }
     }
 
 } // namespace hd::app

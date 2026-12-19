@@ -236,8 +236,12 @@ namespace hd::app {
                 const Gait gait = gaitFor(v.speed, stats.scale, v.zombie);
                 const int clip = named(gait.clip);
                 const bool backwards = e.state == EnemyState::Retreat;
+                const float before = v.runTime;
                 v.runTime += (backwards ? -dt : dt) * gait.rate / std::max(a.duration(clip), 0.1f);
                 playGait(a, clip, v.runTime, 0.2f);
+                creatureFootfall(e, before, v.runTime,
+                                 gait.clip != std::string_view("Jog_Fwd_Loop") &&
+                                     gait.clip != std::string_view("Sprint_Loop"));
                 break;
             }
             case EnemyState::Windup: {
@@ -267,6 +271,7 @@ namespace hd::app {
                 break;
             case EnemyState::Dead: a.play(named("Death01"), e.timer, false, 0.1f); break;
             }
+            creatureSounds(v, e, dt);
             const Pose drawn = enemyPose(i);
             a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale);
             if (v.aura) {

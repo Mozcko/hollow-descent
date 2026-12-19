@@ -474,6 +474,15 @@ namespace hd::app {
         m_sndAmbHiss = loadTakes("amb_hiss", sfx::click(6));
         m_sndAmbChime = loadTakes("amb_chime", sfx::click(6));
         m_sndAmbStones = loadTakes("amb_stones", sfx::click(6));
+        static constexpr const char* kFamilies[] = {"beast", "spirit", "construct"};
+        for (std::size_t f = 0; f < m_crtVoices.size(); ++f) {
+            const std::string family = kFamilies[f];
+            m_crtVoices[f] = {loadTakes(family + "_alert", sfx::click(7)),
+                              loadTakes(family + "_hurt", sfx::click(8)),
+                              loadTakes(family + "_idle", sfx::click(9))};
+        }
+        m_sndCrtStepHeavy = loadTakes("crt_step_heavy", sfx::click(3));
+        m_sndCrtStepLight = loadTakes("crt_step_light", sfx::click(3));
         setRoomReverb(0);
     }
 

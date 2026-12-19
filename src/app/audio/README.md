@@ -14,6 +14,11 @@
   - **Ambience**: `updateAmbience` loops the stratum's bed (`sfx_amb_a1..a4`, 20 s seamless), fading it out and
     the next one in between strata (silent on the title and at death), and every 4–11 s plays a distant
     one-shot of that stratum (drips, timber, hammers, steam, crystal, rubble), panned and muffled.
+  - **Creatures**: `creatureSounds` gives each creature a voice of its family (beasts growl, spirits wail,
+    constructs grind and groan): an alert when it notices the hero (one per pack: 0.35 s apart at least), a hurt
+    when staggered, an idle breath or murmur every 6–13 s while unaware within 14 m; pitch lower for bigger
+    bodies. `creatureFootfall` (called from `animate` with the gait phase) thuds for heavy creatures (heard to
+    22 m) and taps for small ones (11 m); spirits glide in silence.
 
 ```mermaid
 flowchart LR

@@ -59,7 +59,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   `assets/game/characters/crt_*.glb` (10 ordinary: crawler, skitterer, carapace, stalker, lancer, echo, spitter, husk, golem, shade; 6 bosses: shellback, matron, gilded, weaver, colossus, warden) on the universal rig; `lookFor()` in `src/app/core/App.h` picks them. Never name a mesh node like a bone.
 - Heroes: `assets-src/custom/body_base.py` builds the 6 `body_*.glb`, `hair_kit.py` builds 4 `hair_*.glb`, and `armor_kit.py` builds all 9 modular 4-piece armor & robe sets (36 `armor_*.glb`s) derived from `tools/blender/body_metrics.py` so every combination works cross-class on every race/sex with zero clipping. See `spawnHero` in `AppWorld.cpp`.
 - Sounds: `python3 assets-src/custom/sfx_kit.py assets/game/sfx` writes every effect as `sfx_<sound>_<take>.wav`
-  (26 event sounds, footsteps per surface, ambience beds and distant one-shots per stratum; written dry and
+  (26 event sounds, footsteps per surface, ambience beds and distant one-shots per stratum, creature voices in
+  three families and their footfalls; written dry and
   levelled; footsteps and ambience are played by `src/app/audio/AppSoundscape.cpp`). `makeSounds` (`App.cpp`) loads them (engine synth presets
   only if a file is missing); the game picks a take, varies its pitch, pans it from where it happens and adds a stone
   reverb per stratum on the effects bus (`AppEvents.cpp`). The interface plays on the UI bus, dry. Animal Crossing-style

@@ -6,6 +6,8 @@ different, so repeats don't sound identical; the game picks one at random and al
 
 Footsteps come per surface (step_<surface>), plus a mail layer for heavy armour. Ambience: a 20 s seamless bed
 per stratum (amb_a1..a4, levelled quieter, no fade) and distant one-shots the game scatters around the hero.
+Creatures: footfalls (crt_step_heavy / crt_step_light) and voices in three families (beast, spirit, construct),
+each with an alert, a hurt and an idle sound; the game lowers their pitch for bigger creatures.
 
 Sounds are written dry: the game adds the room (a stone reverb on the effects bus, `makeSounds` in
 src/app/core/App.cpp). Every file is levelled to the same short-term loudness; the mix between sounds is the gain
@@ -580,6 +582,121 @@ def amb_stones(rng):
     return finish(filt(x, "low", 4000), 0.2)
 
 
+# Creatures: their footfalls, and voices in three families (the game lowers the pitch for bigger creatures)
+
+def voiced(t, f0, rng, formants, jitter=0.03, rough=0.0):
+    """A throat: a pulse train at f0 (an array, Hz per sample) with jitter, through formant resonances. `rough`
+    adds the rattle of a growl (amplitude flutter around 30 Hz)."""
+    f = f0 * (1.0 + jitter * filt(rng.standard_normal(len(t)), "low", 12) * 3)
+    phase = np.cumsum(f) / RATE
+    pulses = (np.mod(phase, 1.0) < 0.08).astype(float) + 0.3 * noise(len(t), rng) * 0.2
+    x = np.zeros_like(t)
+    for centre, width, gain in formants:
+        x += gain * filt(pulses, "band", (centre - width / 2, centre + width / 2))
+    if rough:
+        x *= 1.0 - rough * (0.5 + 0.5 * np.sin(2 * np.pi * rng.uniform(26, 34) * t))
+    return x
+
+
+def beast_alert(rng):
+    """It has seen you: a throaty growl that rises and breaks into a snarl."""
+    t = t_axis(0.8)
+    f0 = rng.uniform(70, 95) * (1 + 0.5 * swell(t, 0.3, 0.8))
+    x = voiced(t, f0, rng, [(450, 300, 1.0), (1100, 500, 0.6), (2600, 900, 0.25)], rough=0.8) * swell(t, 0.25, 0.78)
+    x += 0.25 * filt(noise(len(t), rng), "band", (1500, 4500)) * swell(t, 0.35, 0.7)
+    return finish(x, 0.2)
+
+
+def beast_hurt(rng):
+    """A blow that staggers it: a short pained snarl, pitch falling."""
+    t = t_axis(0.4)
+    f0 = rng.uniform(140, 190) * np.exp(-t / 0.25)
+    x = voiced(t, f0 + 60, rng, [(700, 400, 1.0), (1600, 700, 0.6)], rough=0.5) * env(t, 0.005, 0.12)
+    return finish(x, 0.25)
+
+
+def beast_idle(rng):
+    """Breathing and the click of chitin, nothing aware yet."""
+    t = t_axis(0.9)
+    x = 0.6 * filt(noise(len(t), rng), "band", (300, 1400)) * (swell(t, 0.25, 0.45) + 0.7 * swell(t - 0.45, 0.2, 0.4) * (t > 0.45))
+    x += 0.4 * grains(t, rng, 30, (2500, 6000), 0.003, 0.1, 0.8)
+    return finish(x, 0.2)
+
+
+def spirit_alert(rng):
+    """An echo turns to you: a whispered breath rising into a thin, wavering wail."""
+    t = t_axis(1.0)
+    f = rng.uniform(380, 480) * (1 + 0.35 * np.clip(t / 0.6, 0, 1)) * (1 + 0.02 * np.sin(2 * np.pi * 6 * t))
+    x = 0.4 * (np.sin(2 * np.pi * np.cumsum(f) / RATE) + 0.5 * np.sin(2 * np.pi * np.cumsum(f * 1.503) / RATE))
+    x *= swell(t, 0.6, 1.0)
+    x += 0.7 * sweep_band(noise(len(t), rng), 1200 + 1800 * np.clip(t / 0.7, 0, 1), 4.0) * swell(t, 0.4, 0.9)
+    return finish(x, 0.25)
+
+
+def spirit_hurt(rng):
+    """A memory torn: a glassy shriek, falling fast."""
+    t = t_axis(0.45)
+    f = rng.uniform(900, 1200) * np.exp(-t / 0.3)
+    x = np.sin(2 * np.pi * np.cumsum(f) / RATE) * env(t, 0.004, 0.13)
+    x += 0.4 * filt(noise(len(t), rng), "band", (2500, 7000)) * env(t, 0.002, 0.06)
+    return finish(x, 0.25)
+
+
+def spirit_idle(rng):
+    """A murmur at the edge of hearing: breath shaped like words, no voice."""
+    t = t_axis(1.2)
+    x = np.zeros_like(t)
+    when = 0.05
+    while when < 1.0:
+        length = rng.uniform(0.08, 0.2)
+        x += sweep_band(noise(len(t), rng), np.full(len(t), rng.uniform(900, 2600)), 6.0) * swell(t - when, length / 2, length) * (t > when)
+        when += length + rng.uniform(0.02, 0.1)
+    return finish(x, 0.2)
+
+
+def construct_alert(rng):
+    """A construct wakes: stone grinding, then an iron groan rising."""
+    t = t_axis(1.0)
+    x = 0.8 * grains(t, rng, 220, (200, 1500), 0.008, 0.0, 0.6, sizes=(0.4, 1.0)) * swell(t, 0.3, 0.6)
+    f0 = rng.uniform(55, 70) * (1 + 0.4 * np.clip((t - 0.3) / 0.6, 0, 1))
+    x += voiced(t, f0, rng, [(250, 200, 1.0), (800, 300, 0.5)], jitter=0.01) * swell(t - 0.3, 0.4, 0.7) * (t > 0.3)
+    x += 0.3 * metal(t, rng.uniform(180, 230), rng, 0.4, 0.3, bright=0.3)
+    return finish(x, 0.2)
+
+
+def construct_hurt(rng):
+    """A blow on a construct: a crack of stone and a ringing iron clank."""
+    t = t_axis(0.5)
+    x = 0.8 * burst(t, rng, (600, 4000), 0.02) + 0.6 * metal(t, rng.uniform(260, 330), rng, 0.15, 0.005, 0.6)
+    x += 0.5 * thump(t, 90, 50, 0.05)
+    return finish(x, 0.25)
+
+
+def construct_idle(rng):
+    """A construct at rest: a low hum and something settling inside it."""
+    t = t_axis(1.2)
+    x = 0.5 * (tone(t, 48) + 0.5 * tone(t, 96.5)) * swell(t, 0.6, 1.2)
+    x += 0.5 * grains(t, rng, 18, (400, 2000), 0.01, 0.2, 1.0, sizes=(0.4, 1.0))
+    return finish(x, 0.2)
+
+
+def crt_step_heavy(rng):
+    """A heavy creature's foot: a deep thud and a little stone dust."""
+    t = t_axis(0.4)
+    x = thump(t, rng.uniform(55, 70), 32, 0.07) + 0.3 * burst(t, rng, (300, 2500), 0.025, 0.004)
+    x += 0.15 * grains(t, rng, 120, (1500, 5000), 0.003, 0.02, 0.2, decay=0.08)
+    return finish(x, 0.25)
+
+
+def crt_step_light(rng):
+    """Chitin feet on stone: two quick taps."""
+    t = t_axis(0.18)
+    x = np.zeros_like(t)
+    for start in (0.0, rng.uniform(0.03, 0.06)):
+        x += modes(t, [(rng.uniform(2200, 3200), 1.0), (rng.uniform(4500, 6000), 0.5)], 0.008, rng, start)
+    return finish(x, 0.3)
+
+
 # Interface: no room, quiet, short
 
 def click(rng):
@@ -602,6 +719,10 @@ SOUNDS = {
     "amb_a3": (lambda r: amb_bed(r, 3), 1), "amb_a4": (lambda r: amb_bed(r, 4), 1),
     "amb_drip": (amb_drip, 3), "amb_creak": (amb_creak, 2), "amb_clang": (amb_clang, 2), "amb_hiss": (amb_hiss, 2),
     "amb_chime": (amb_chime, 3), "amb_stones": (amb_stones, 2),
+    "beast_alert": (beast_alert, 3), "beast_hurt": (beast_hurt, 3), "beast_idle": (beast_idle, 2),
+    "spirit_alert": (spirit_alert, 2), "spirit_hurt": (spirit_hurt, 3), "spirit_idle": (spirit_idle, 2),
+    "construct_alert": (construct_alert, 2), "construct_hurt": (construct_hurt, 3), "construct_idle": (construct_idle, 2),
+    "crt_step_heavy": (crt_step_heavy, 3), "crt_step_light": (crt_step_light, 3),
 }
 
 
