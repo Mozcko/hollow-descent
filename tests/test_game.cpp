@@ -689,7 +689,8 @@ namespace {
         Game g = quiet();
         g.startFloor(1);
         g.clearEnemies();
-        const glm::vec3 centre = g.dungeon().trapdoor();
+        // The room's centre: 8 m from every wall (the trapdoor sits off-centre)
+        const glm::vec3 centre = g.dungeon().rooms()[std::size_t(g.dungeon().bossRoom())].center();
         g.addEnemy(kind, centre);
         if (hurt) g.enemy(0).health = g.enemy(0).maxHealth * 0.4f;
         std::set<Ability> seen;
@@ -1409,4 +1410,29 @@ TEST_CASE("Frost Flask slows, Venom Dart poisons, Peddler stocks modular gear, a
         CHECK(sawKrag);
         CHECK(sawTablet);
     }
+}
+
+TEST_CASE("A creature is met at its own numbers on its first floor and grows only a little after it") {
+    const Rules& r = kRules;
+    for (int k = 0; k < kEnemyKindCount; ++k) {
+        const EnemyKind kind = EnemyKind(k);
+        const int debut = debutDepth(kind);
+        if (debut > kFinalDepth) continue; // Not fielded (an unused boss)
+        CHECK(r.scaledHealth(kind, debut) == doctest::Approx(r.stats(kind).health));
+        CHECK(r.scaledDamage(kind, debut) == doctest::Approx(r.stats(kind).damage));
+        // Even on the last floor, at most a quarter more health and a sixth more damage
+        CHECK(r.scaledHealth(kind, kFinalDepth) <= r.stats(kind).health * 1.25f);
+        CHECK(r.scaledDamage(kind, kFinalDepth) <= r.stats(kind).damage * 1.16f);
+        CHECK(r.scaledHealth(kind, kFinalDepth) >= r.stats(kind).health);
+    }
+    // Every ordinary creature lives somewhere; the shades only in the Hollow Heart
+    for (const EnemyKind kind :
+         {EnemyKind::Minion, EnemyKind::Skitterer, EnemyKind::Warrior, EnemyKind::Rogue, EnemyKind::Lancer,
+          EnemyKind::Mage, EnemyKind::Spitter, EnemyKind::Husk, EnemyKind::Golem, EnemyKind::Shade})
+        CHECK(debutDepth(kind) <= kFinalDepth);
+    CHECK(debutDepth(EnemyKind::Shade) == kFinalDepth);
+    CHECK(debutDepth(EnemyKind::Golem) > debutDepth(EnemyKind::Minion));
+    // The Warden closes every stratum: it starts from its first, on floor 2
+    CHECK(debutDepth(EnemyKind::Warden) == 2);
+    CHECK(r.scaledHealth(EnemyKind::Warden, 7) == doctest::Approx(r.stats(EnemyKind::Warden).health * 1.2f));
 }

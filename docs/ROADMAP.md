@@ -12,6 +12,9 @@
   Frost Flask, Iron Elixir, Arcane Tonic, Soul Shard, Venom Dart), 5 floor items (Map, Compass, Lantern, Wayfinder
   Bell, Pact Signet), 10 ordinary native abyss creatures + elites + 6 bosses (Shellback, Echo Matron, Gilded Stalker,
   Abyssal Weaver, Forge Colossus, Hollow Warden).
+- **Floors:** 12, 14, 16 and 18 rooms by stratum; treasure at the end of side branches. Each floor fields its own
+  roster (new creatures come in, the weakest leave), rooms hold a threat budget by size, and a creature grows only
+  +4 % health / +2.5 % damage per floor after the first it lives on.
 - **Lore & Audio:** Auto-played first-time Prologue (`Progress` v3), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
@@ -43,8 +46,7 @@
   panning); waiting for the owner's listen. Still none: footsteps, ambience, creature voices.
 - The camera crowds the character against walls in small rooms.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
-  presenting" in GPU init; CI passes. The engine's `build-ci` also trips GCC 16's `-Wdangling-reference` in
-  `tests/render/test_environment.cpp`.
+  presenting" in GPU init; CI passes.
 - Repository size: `assets-src/quaternius` adds ~690 MB of history; it can be pruned.
 - Engine gaps (fix in miniGameEngine, not here): per-draw tint for meshes; glTF upload decodes every image even if
   unused; no texture sharing across models; morph targets for faces.
@@ -53,4 +55,6 @@
 1. Sounds: tune from the owner's listen; footsteps per surface, room ambience per stratum.
 2. Animations: clip timing, upper/lower body blending, hit reactions, smoother crossfades.
 3. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
-4. Enemy rosters per stratum, the Custodian, codex notes (ask the owner first; see `docs/LORE.md`).
+4. Floors: play-test the 12–18 rooms (the owner may want 24) and the gentler creatures deep down; tune rosters,
+   threat costs and the per-floor growth from that.
+5. The Custodian, codex notes (ask the owner first; see `docs/LORE.md`).

@@ -43,6 +43,7 @@ namespace hd {
         glm::ivec2 min{0}; // Inclusive
         glm::ivec2 max{0}; // Exclusive
         RoomType type = RoomType::Normal;
+        int links = 0; // Corridors generation dug to it: 1 = a dead end, a side branch off the way through
         glm::ivec2 size() const { return max - min; }
         int area() const { return size().x * size().y; }
         glm::vec3 center() const;
@@ -155,11 +156,17 @@ namespace hd {
         int roomAttempts = 80;
         int maxRooms = 9;
         float extraLoops = 0.3f; // Chance per room of a second corridor (loops instead of a tree)
+
+        // Floors grow with the stratum: 12, 14, 16 and 18 rooms, on a grid that keeps them as spread out
+        static DungeonSettings forDepth(int depth);
     };
 
     class Dungeon {
     public:
-        static Dungeon generate(std::uint32_t seed, int depth, const DungeonSettings& settings = {});
+        static Dungeon generate(std::uint32_t seed, int depth) {
+            return generate(seed, depth, DungeonSettings::forDepth(depth));
+        }
+        static Dungeon generate(std::uint32_t seed, int depth, const DungeonSettings& settings);
 
         int width() const { return m_width; }
         int height() const { return m_height; }

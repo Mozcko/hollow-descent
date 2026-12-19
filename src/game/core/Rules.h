@@ -2,6 +2,7 @@
 
 #include "game/core/Types.h"
 
+#include <algorithm>
 #include <cmath>
 #include <array>
 #include <string_view>
@@ -465,7 +466,76 @@ namespace hd {
         float poiseRecovery = 2.0f;                    // Seconds without being hit restore full poise
     };
 
-    // One kind of enemy. Health and damage grow with the depth (see Rules::scaled*)
+    // The boss at the end of each floor (last floor of every act is always its Warden)
+    inline EnemyKind bossOfDepth(int depth) {
+        static constexpr EnemyKind kBosses[kFinalDepth] = {
+            EnemyKind::Brute,         EnemyKind::Warden, // The Barracks of the Pact
+            EnemyKind::AbyssalWeaver, EnemyKind::Warden, // The Containment Galleries
+            EnemyKind::ForgeColossus, EnemyKind::Warden, // The Aurelia Forges
+            EnemyKind::Warden};                          // The Hollow Heart
+        return kBosses[(depth - 1) % kFinalDepth];
+    }
+
+    // The common creatures of a floor and how often each turns up (weights; 0 = an unused slot). Every floor
+    // brings in a kind or two and retires the weakest, so the depth gets harder through what you meet rather
+    // than through bigger numbers on the same creatures
+    struct RosterEntry {
+        EnemyKind kind = EnemyKind::Minion;
+        int weight = 0;
+    };
+    using Roster = std::array<RosterEntry, 6>;
+    inline const Roster& rosterOfDepth(int depth) {
+        using K = EnemyKind;
+        static constexpr std::array<Roster, kFinalDepth> kRosters{{
+            // The Barracks of the Pact: the brood's small fry, then the first blades and spears
+            {{{K::Minion, 60}, {K::Skitterer, 40}}},
+            {{{K::Minion, 35}, {K::Skitterer, 25}, {K::Rogue, 25}, {K::Lancer, 15}}},
+            // The Containment Galleries: what kept its distance, bolts and acid
+            {{{K::Minion, 15}, {K::Skitterer, 15}, {K::Rogue, 25}, {K::Lancer, 20}, {K::Mage, 25}}},
+            {{{K::Skitterer, 10}, {K::Rogue, 20}, {K::Lancer, 20}, {K::Mage, 25}, {K::Spitter, 25}}},
+            // The Aurelia Forges: shells and hulks that take a beating
+            {{{K::Lancer, 15}, {K::Mage, 15}, {K::Spitter, 15}, {K::Warrior, 30}, {K::Husk, 25}}},
+            {{{K::Mage, 15}, {K::Spitter, 15}, {K::Warrior, 20}, {K::Husk, 25}, {K::Golem, 25}}},
+            // The Hollow Heart: the shades, among the worst of the forges
+            {{{K::Mage, 10},
+              {K::Spitter, 10},
+              {K::Warrior, 15},
+              {K::Husk, 15},
+              {K::Golem, 20},
+              {K::Shade, 30}}},
+        }};
+        return kRosters[std::size_t(std::clamp(depth, 1, kFinalDepth) - 1)];
+    }
+
+    // How much of a room's threat budget a creature takes (a crawler is 2): a room of tough creatures holds
+    // fewer of them
+    inline int threatOf(EnemyKind kind) {
+        switch (kind) {
+        case EnemyKind::Minion:
+        case EnemyKind::Skitterer: return 2;
+        case EnemyKind::Rogue:
+        case EnemyKind::Lancer:
+        case EnemyKind::Mage:
+        case EnemyKind::Spitter: return 3;
+        case EnemyKind::Warrior:
+        case EnemyKind::Husk:
+        case EnemyKind::Shade: return 4;
+        case EnemyKind::Golem: return 5;
+        default: return 8; // Bosses
+        }
+    }
+
+    // The first floor a kind lives on (in a roster or as a boss); kFinalDepth + 1 for one that never does
+    inline int debutDepth(EnemyKind kind) {
+        for (int depth = 1; depth <= kFinalDepth; ++depth) {
+            if (bossOfDepth(depth) == kind) return depth;
+            for (const RosterEntry& e : rosterOfDepth(depth))
+                if (e.kind == kind && e.weight > 0) return depth;
+        }
+        return kFinalDepth + 1;
+    }
+
+    // One kind of enemy. Health and damage grow a little on each floor after its first (see Rules::scaled*)
     struct EnemyStats {
         std::string_view name;
         float health = 60.0f;
@@ -553,10 +623,12 @@ namespace hd {
         }};
         float boltSpeed = 10.0f;
         float boltRadius = 0.35f;
-        // Per floor below the first (seven floors: the last one is as hard as the ninth of the old nine)
-        float healthPerDepth = 0.27f; // +27 % enemy health
-        float damagePerDepth = 0.133f;
-        float soulsPerDepth = 0.33f;
+        // A creature is met at its own numbers on its first floor (debutDepth) and gains only a little on
+        // each floor after it: the depth's difficulty comes from the rosters, not from inflating the same
+        // creature
+        float healthPerFloorSeen = 0.04f; // +4 % health per floor after its first
+        float damagePerFloorSeen = 0.025f;
+        float soulsPerDepth = 0.33f; // Souls grow with the depth itself: they pay for levels and shop prices
         // Traps and hazards
         float spikePeriod = 3.0f, spikeWarn = 1.6f, spikeUp = 2.1f, spikeDamage = 18.0f,
               spikeEnemyDamage = 30.0f;
@@ -564,11 +636,12 @@ namespace hd {
         float explosionRadius = 3.2f, explosionDamage = 35.0f, explosionFuse = 1.4f;
 
         const EnemyStats& stats(EnemyKind kind) const { return enemies[std::size_t(kind)]; }
+        static int floorsSeen(EnemyKind kind, int depth) { return std::max(0, depth - debutDepth(kind)); }
         float scaledHealth(EnemyKind kind, int depth) const {
-            return stats(kind).health * (1.0f + healthPerDepth * float(depth - 1));
+            return stats(kind).health * (1.0f + healthPerFloorSeen * float(floorsSeen(kind, depth)));
         }
         float scaledDamage(EnemyKind kind, int depth) const {
-            return stats(kind).damage * (1.0f + damagePerDepth * float(depth - 1));
+            return stats(kind).damage * (1.0f + damagePerFloorSeen * float(floorsSeen(kind, depth)));
         }
         int scaledSouls(EnemyKind kind, int depth) const {
             return int(float(stats(kind).souls) * (1.0f + soulsPerDepth * float(depth - 1)));
@@ -594,16 +667,6 @@ namespace hd {
     };
     // The game's numbers: one constant set, shared by the game, the player and the creatures
     inline const Rules kRules{};
-
-    // The boss at the end of each floor (last floor of every act is always its Warden)
-    inline EnemyKind bossOfDepth(int depth) {
-        static constexpr EnemyKind kBosses[kFinalDepth] = {
-            EnemyKind::Brute,         EnemyKind::Warden, // The Barracks of the Pact
-            EnemyKind::AbyssalWeaver, EnemyKind::Warden, // The Containment Galleries
-            EnemyKind::ForgeColossus, EnemyKind::Warden, // The Aurelia Forges
-            EnemyKind::Warden};                          // The Hollow Heart
-        return kBosses[(depth - 1) % kFinalDepth];
-    }
 
     // How copies of a relic add up within a run
     enum class RelicKind : std::uint8_t {

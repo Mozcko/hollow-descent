@@ -78,5 +78,7 @@ Bosses sleep until the hero enters their room, always see it, and at half health
 1. Add its `EnemyKind` in `core/Types.h` and its `EnemyStats` in `core/Rules.h`.
 2. Create `enemies/<Name>.cpp` with a subclass (copy `Echo.cpp` or `Crawler.cpp`) and its `make<Name>()`;
    declare it in `Enemies.h`; add a case in `Enemy::create`; add the file to `CMakeLists.txt`.
-3. Place it: `world/Dungeon.cpp` (`pickKind`, or the boss of a depth via `bossOfDepth` in `Rules.h`).
+3. Place it: give it a weight in the rosters of the floors it lives on (`rosterOfDepth` in `Rules.h`) and a cost
+   in `threatOf`, or make it the boss of a depth (`bossOfDepth`). Its first floor (`debutDepth`) meets it at its own
+   numbers; each floor after adds a little (`healthPerFloorSeen`, `damagePerFloorSeen`).
 4. Give it a look and animations in `app/`, and tests in `tests/test_game.cpp`.

@@ -27,51 +27,21 @@ namespace hd {
             return lo + (hi - lo) * rng.nextFloat01();
         }
 
-        // A common native abyss creature chosen from stratum-aware weighted pools
-        EnemyKind pickKind(mge::Pcg32& rng, int depth) {
-            struct Entry {
-                EnemyKind kind;
-                int weight;
-            };
-            static constexpr std::array<Entry, 5> kAct0{{{EnemyKind::Minion, 35},
-                                                         {EnemyKind::Skitterer, 25},
-                                                         {EnemyKind::Warrior, 15},
-                                                         {EnemyKind::Lancer, 15},
-                                                         {EnemyKind::Husk, 10}}};
-            static constexpr std::array<Entry, 6> kAct1{{{EnemyKind::Skitterer, 20},
-                                                         {EnemyKind::Spitter, 20},
-                                                         {EnemyKind::Rogue, 20},
-                                                         {EnemyKind::Mage, 15},
-                                                         {EnemyKind::Lancer, 15},
-                                                         {EnemyKind::Warrior, 10}}};
-            static constexpr std::array<Entry, 6> kAct2{{{EnemyKind::Golem, 20},
-                                                         {EnemyKind::Husk, 20},
-                                                         {EnemyKind::Rogue, 15},
-                                                         {EnemyKind::Spitter, 15},
-                                                         {EnemyKind::Lancer, 15},
-                                                         {EnemyKind::Mage, 15}}};
-            static constexpr std::array<Entry, 6> kAct3{{{EnemyKind::Shade, 25},
-                                                         {EnemyKind::Golem, 20},
-                                                         {EnemyKind::Mage, 20},
-                                                         {EnemyKind::Rogue, 15},
-                                                         {EnemyKind::Spitter, 10},
-                                                         {EnemyKind::Husk, 10}}};
-            auto choose = [&](const auto& table) {
-                int total = 0;
-                for (const Entry& e : table) total += e.weight;
-                int r = int(rng.nextBounded(std::uint32_t(total)));
-                for (const Entry& e : table) {
-                    if (r < e.weight) return e.kind;
-                    r -= e.weight;
-                }
-                return table[0].kind;
-            };
-            switch (std::clamp(actOf(depth), 0, kActs - 1)) {
-            case 0: return choose(kAct0);
-            case 1: return choose(kAct1);
-            case 2: return choose(kAct2);
-            default: return choose(kAct3);
+        // A common creature of the floor's roster (Rules.h rosterOfDepth), by weight; when `budget` is given,
+        // only among those that still fit in it (none fit: Count)
+        EnemyKind pickKind(mge::Pcg32& rng, int depth, int budget = 1 << 20) {
+            const Roster& roster = rosterOfDepth(depth);
+            int total = 0;
+            for (const RosterEntry& e : roster)
+                if (threatOf(e.kind) <= budget) total += e.weight;
+            if (total <= 0) return EnemyKind::Count;
+            int r = int(rng.nextBounded(std::uint32_t(total)));
+            for (const RosterEntry& e : roster) {
+                if (threatOf(e.kind) > budget) continue;
+                if (r < e.weight) return e.kind;
+                r -= e.weight;
             }
+            return EnemyKind::Count;
         }
     } // namespace
 
@@ -82,6 +52,17 @@ namespace hd {
     bool Room::containsPoint(const glm::vec3& p, float margin) const {
         return p.x >= float(min.x) * kCell + margin && p.x <= float(max.x) * kCell - margin &&
                p.z >= float(min.y) * kCell + margin && p.z <= float(max.y) * kCell - margin;
+    }
+
+    DungeonSettings DungeonSettings::forDepth(int depth) {
+        static constexpr std::array<int, kActs> kRooms{12, 14, 16, 18};
+        static constexpr std::array<int, kActs> kSide{17, 18, 20, 21};
+        const std::size_t act = std::size_t(std::clamp(actOf(depth), 0, kActs - 1));
+        DungeonSettings s;
+        s.width = s.height = kSide[act];
+        s.maxRooms = kRooms[act];
+        s.roomAttempts = 240;
+        return s;
     }
 
     // True for a walkable cell (rooms and corridors); outside the grid is solid
@@ -199,9 +180,10 @@ namespace hd {
             };
             if (!tryPlace({2, 2}, RoomType::Start) || !tryPlace({4, 4}, RoomType::Boss)) continue;
             for (int i = 0; i < settings.roomAttempts && int(d.m_rooms.size()) < settings.maxRooms; ++i)
-                tryPlace({randRange(rng, 2, 4), randRange(rng, 2, 3) + (rng.nextFloat01() < 0.3f ? 1 : 0)},
+                tryPlace({randRange(rng, 2, 4) + (rng.nextFloat01() < 0.15f ? 1 : 0),
+                          randRange(rng, 2, 3) + (rng.nextFloat01() < 0.3f ? 1 : 0)},
                          RoomType::Normal);
-            if (d.m_rooms.size() < 6) continue;
+            if (int(d.m_rooms.size()) < std::max(6, settings.maxRooms * 3 / 4)) continue;
 
             for (const Room& r : d.m_rooms) d.carveRoom(r);
             auto cellOf = [&](const Room& r) {
@@ -218,9 +200,14 @@ namespace hd {
                 std::sort(byDistance.begin(), byDistance.end());
                 d.carveCorridor(cellOf(d.m_rooms[i]), cellOf(d.m_rooms[byDistance[0].second]),
                                 rng.nextFloat01() < 0.5f);
-                if (byDistance.size() > 1 && rng.nextFloat01() < settings.extraLoops)
+                ++d.m_rooms[i].links;
+                ++d.m_rooms[byDistance[0].second].links;
+                if (byDistance.size() > 1 && rng.nextFloat01() < settings.extraLoops) {
                     d.carveCorridor(cellOf(d.m_rooms[i]), cellOf(d.m_rooms[byDistance[1].second]),
                                     rng.nextFloat01() < 0.5f);
+                    ++d.m_rooms[i].links;
+                    ++d.m_rooms[byDistance[1].second].links;
+                }
             }
             {
                 std::size_t nearest = 2;
@@ -229,15 +216,23 @@ namespace hd {
                         glm::length(d.m_rooms[nearest].center() - d.m_rooms[1].center()))
                         nearest = j;
                 d.carveCorridor(cellOf(d.m_rooms[1]), cellOf(d.m_rooms[nearest]), rng.nextFloat01() < 0.5f);
+                ++d.m_rooms[1].links;
+                ++d.m_rooms[nearest].links;
             }
             // The boss room must be a real walk from the bonfire
             const glm::ivec2 startCell = d.m_rooms[0].min;
             if (d.walkDistance(startCell, d.m_rooms[1].min) < 6) continue;
 
-            // A treasure room, and sometimes a shrine
-            std::vector<std::size_t> others;
-            for (std::size_t i = 2; i < d.m_rooms.size(); ++i) others.push_back(i);
-            const std::size_t treasure = rng.nextBounded(std::uint32_t(others.size()));
+            // A treasure room, at the end of a side branch when there is one (a reward for exploring), and
+            // sometimes a shrine
+            std::vector<std::size_t> others, deadEnds;
+            for (std::size_t i = 2; i < d.m_rooms.size(); ++i) {
+                if (d.m_rooms[i].links == 1) deadEnds.push_back(others.size());
+                others.push_back(i);
+            }
+            const std::size_t treasure = deadEnds.empty()
+                                             ? rng.nextBounded(std::uint32_t(others.size()))
+                                             : deadEnds[rng.nextBounded(std::uint32_t(deadEnds.size()))];
             d.m_rooms[others[treasure]].type = RoomType::Treasure;
             others.erase(others.begin() + std::ptrdiff_t(treasure));
             if (rng.nextFloat01() < 0.45f && others.size() > 2) {
@@ -555,23 +550,34 @@ namespace hd {
                     addDecor(kDecor[rng.nextBounded(4)], p, {1.7f, 1.5f, 1.7f});
                 }
             }
-            // Enemies (a few per room, more deeper; some elites)
-            const int count = std::clamp(r.area() / 3 + (m_depth - 1) / 2, 1, 5);
-            for (int n = 0; n < count; ++n) {
+            // Enemies: a threat budget by the room's size alone (a crawler costs 2, a golem 5; Rules.h
+            // threatOf), so deeper rooms hold fewer, harder creatures instead of more of them. The first
+            // always comes; then whatever still fits, up to five
+            int budget = 2 * std::clamp(r.area() / 3, 1, 5);
+            const int firstEnemy = int(m_enemies.size());
+            for (int n = 0; n < 5; ++n) {
+                const EnemyKind kind = pickKind(rng, m_depth, n == 0 ? 1 << 20 : budget);
                 glm::vec3 p;
-                if (!spotIn(r, 0.8f, p)) break;
-                EnemySpawn s{pickKind(rng, m_depth), p, randFloat(rng, -kPi, kPi), int(i)};
-                if (m_depth >= 2 && rng.nextFloat01() < 0.05f + 0.03f * float(m_depth))
-                    s.elite = Elite(1 + rng.nextBounded(std::uint32_t(Elite::Count) - 1));
-                m_enemies.push_back(s);
+                if (kind == EnemyKind::Count || !spotIn(r, 0.8f, p)) break;
+                budget -= threatOf(kind);
+                m_enemies.push_back({kind, p, randFloat(rng, -kPi, kPi), int(i)});
             }
-            // A wooden chest in some rooms, a weapon on the floor in fewer
+            // At most one elite per room, from the second stratum on
+            if (actOf(m_depth) >= 1 && int(m_enemies.size()) > firstEnemy &&
+                rng.nextFloat01() < 0.08f * float(actOf(m_depth) + 1)) {
+                const int pick =
+                    firstEnemy + int(rng.nextBounded(std::uint32_t(int(m_enemies.size()) - firstEnemy)));
+                m_enemies[std::size_t(pick)].elite =
+                    Elite(1 + rng.nextBounded(std::uint32_t(Elite::Count) - 1));
+            }
+            // A wooden chest in some rooms (more often at the end of a side branch: exploring pays), a weapon
+            // on the floor in fewer
             glm::vec3 p;
-            if (rng.nextFloat01() < 0.3f && spotIn(r, 1.7f, p)) {
+            if (rng.nextFloat01() < (r.links == 1 ? 0.45f : 0.16f) && spotIn(r, 1.7f, p)) {
                 m_chests.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, ChestKind::Wooden});
                 m_obstacles.push_back({p + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
             }
-            if (rng.nextFloat01() < 0.15f && spotIn(r, 0.8f, p))
+            if (rng.nextFloat01() < 0.1f && spotIn(r, 0.8f, p))
                 m_weapons.push_back({p, WeaponId(rng.nextBounded(kWeaponCount))});
         }
         // An Isaac-style item on some floors: a map, a compass, or the lantern
@@ -591,12 +597,12 @@ namespace hd {
                 m_items.push_back({p, kind});
             }
         }
-        // A lone minion in some corridors from the second floor on
+        // A lone crawler in a few corridors from the second floor on (rarer than a room: the floors are long)
         if (m_depth >= 2) {
             for (int z = 0; z < m_height; ++z)
                 for (int x = 0; x < m_width; ++x) {
                     const glm::ivec2 c{x, z};
-                    if (!floor(c) || roomAt(c) >= 0 || rng.nextFloat01() > 0.06f) continue;
+                    if (!floor(c) || roomAt(c) >= 0 || rng.nextFloat01() > 0.035f) continue;
                     if (freeSpot(cellCenter(c), 0.5f))
                         m_enemies.push_back(
                             {EnemyKind::Minion, cellCenter(c), randFloat(rng, -kPi, kPi), -1});

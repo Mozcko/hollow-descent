@@ -155,3 +155,67 @@ TEST_CASE("Stratum enemy variety, ASCII map with all room types, NPCs and lore t
     CHECK(sawKrag);
     CHECK(sawTablets);
 }
+
+TEST_CASE("Floors grow with the stratum, and the treasure room ends a side branch") {
+    double rooms[kActs] = {};
+    int floors[kActs] = {};
+    for (std::uint32_t seed = 1; seed <= 12; ++seed)
+        for (int depth = 1; depth <= kFinalDepth; ++depth) {
+            const DungeonSettings settings = DungeonSettings::forDepth(depth);
+            const Dungeon d = Dungeon::generate(seed, depth);
+            CHECK(d.width() == settings.width);
+            CHECK(int(d.rooms().size()) >= settings.maxRooms * 3 / 4);
+            CHECK(int(d.rooms().size()) <= settings.maxRooms);
+            rooms[actOf(depth)] += double(d.rooms().size());
+            ++floors[actOf(depth)];
+            const bool anyDeadEnd = std::any_of(d.rooms().begin() + 2, d.rooms().end(),
+                                                [](const Room& r) { return r.links == 1; });
+            for (const Room& r : d.rooms())
+                if (r.type == RoomType::Treasure && anyDeadEnd) CHECK(r.links == 1);
+        }
+    for (int act = 1; act < kActs; ++act) CHECK(rooms[act] / floors[act] > rooms[act - 1] / floors[act - 1]);
+    CHECK(rooms[kActs - 1] / floors[kActs - 1] >= 16.0);
+    CHECK(DungeonSettings::forDepth(kFinalDepth).maxRooms == 18);
+}
+
+TEST_CASE("Each floor fields its own roster: fewer, harder creatures deeper, at most one elite a room") {
+    double threat[kFinalDepth] = {}, count[kFinalDepth] = {};
+    for (std::uint32_t seed = 1; seed <= 15; ++seed)
+        for (int depth = 1; depth <= kFinalDepth; ++depth) {
+            const Dungeon d = Dungeon::generate(seed, depth);
+            std::vector<int> perRoom(d.rooms().size(), 0), elites(d.rooms().size(), 0),
+                budget(d.rooms().size(), 0);
+            for (const EnemySpawn& e : d.enemies()) {
+                if (isBoss(e.kind)) continue;
+                if (e.room < 0) { // A lone crawler in a corridor
+                    CHECK(e.kind == EnemyKind::Minion);
+                    continue;
+                }
+                const Roster& roster = rosterOfDepth(depth);
+                CHECK(std::any_of(roster.begin(), roster.end(),
+                                  [&](const RosterEntry& r) { return r.kind == e.kind && r.weight > 0; }));
+                const std::size_t room = std::size_t(e.room);
+                ++perRoom[room];
+                budget[room] += threatOf(e.kind);
+                if (e.elite != Elite::None) ++elites[room];
+                threat[depth - 1] += threatOf(e.kind);
+                count[depth - 1] += 1.0;
+            }
+            for (std::size_t i = 0; i < d.rooms().size(); ++i) {
+                CHECK(perRoom[i] <= 5);
+                CHECK(elites[i] <= (actOf(depth) >= 1 ? 1 : 0));
+                // Past the first creature, the room's budget (2 per 3 cells, at most 10) holds
+                if (perRoom[i] > 1) CHECK(budget[i] <= 2 * std::clamp(d.rooms()[i].area() / 3, 1, 5));
+            }
+        }
+    // The average creature gets tougher on every stratum
+    auto meanThreat = [&](int act) {
+        double t = 0.0, n = 0.0;
+        for (int depth = firstDepthOfAct(act); depth < firstDepthOfAct(act) + kFloorsInAct[act]; ++depth) {
+            t += threat[depth - 1];
+            n += count[depth - 1];
+        }
+        return t / n;
+    };
+    for (int act = 1; act < kActs; ++act) CHECK(meanThreat(act) > meanThreat(act - 1));
+}

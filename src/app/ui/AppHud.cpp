@@ -147,10 +147,12 @@ namespace hd::app {
     // The minimap (or the big map with M): the cells seen so far, rooms by role, the hero and known targets
     void HollowDescentApp::minimap(const glm::vec2& screen) {
         const hd::Dungeon& d = m_game->dungeon();
-        // The big map fills most of the screen; the corner one scales with the UI
+        // The big map fills most of the screen; the corner one scales with the UI and stays within 150 px
+        // (unscaled) however big the floor
         const float fitCell =
             std::min((screen.x * 0.9f) / float(d.width()), (screen.y * 0.8f) / float(d.height()));
-        const float cell = m_bigMap ? std::min(px(30.0f), fitCell) : px(9.0f);
+        const float cell = m_bigMap ? std::min(px(30.0f), fitCell)
+                                    : px(std::min(9.0f, 150.0f / float(std::max(d.width(), d.height()))));
         const glm::vec2 size(float(d.width()) * cell, float(d.height()) * cell);
         const glm::vec2 origin =
             m_bigMap ? (screen - size) * 0.5f : glm::vec2(screen.x - size.x - px(16.0f), px(16.0f));

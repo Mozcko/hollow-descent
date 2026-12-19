@@ -5,7 +5,7 @@ Header-only. Everything else in `game/` and `app/` includes these.
 | File | What's in it |
 |---|---|
 | `Types.h` | The enums that name things: `EnemyKind`, `Elite`, `PlayerClass`, `Race`, `WeaponId`, `ArmorId` / `ArmorSlot`, `Relic`, `Consumable`, `Stat`, `Rarity`, `Offer`... and the run's shape: 4 acts (strata) of 2, 2, 2 and 1 floors (`kFloorsInAct`, `actOf`, `kFinalDepth`). |
-| `Rules.h` | **Every tunable number**: weapons and their attacks, armour, shields, classes, races, the hero (`PlayerRules`), each creature (`EnemyStats`), consumables, relics, prices, scaling by depth. All reached through `kRules` (one constant instance). |
+| `Rules.h` | **Every tunable number**: weapons and their attacks, armour, shields, classes, races, the hero (`PlayerRules`), each creature (`EnemyStats`), consumables, relics, prices; the floors' rosters (`rosterOfDepth`), each creature's threat (`threatOf`) and first floor (`debutDepth`), from which its small growth per floor counts. All reached through `kRules` (one constant instance). |
 | `Lore.h` | In-game text: the prologue, the races' peoples, strata names, each floor's epitaph, 10 Codex entries, race- & depth-reactive multi-page dialogues for Lyra, Krag, and the Peddler, and Custodian boss-entry lines. |
 | `GameMath.h` | Small helpers for the rules: angles (`wrapAngle`, `approachAngle`, `yawOf`), flat distances and `inReach` (is a point inside an attack's reach and cone). |
 
