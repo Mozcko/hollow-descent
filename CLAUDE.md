@@ -19,17 +19,20 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   Look at captures yourself before claiming a visual fix works.
 
 ## Layout
-- `src/game/` – the rules, headless and deterministic at 60 Hz (no GPU, fully tested): `Types.h` (enums),
-  `Rules.h` (all numbers: weapons, classes, enemies, relics), `Dungeon` (Isaac-style floor generation, collision,
-  navmesh), `Game` (the run: coordinates the hero and the world; split by area in `Game*.cpp`: floors, relics,
-  items and shops, interaction, combat, enemies), `Player` (the hero: stats, gear, inventory, its state machine),
-  `Enemy` (the shared AI) with one subclass per creature in `enemies/` (what makes each kind different: its attack
-  choice, follow-ups, summons), `Progress` (meta save: unlocks only). Keep files short: a new creature is a new
-  file in `enemies/`, a new area of rules a new `Game*.cpp`.
-- `src/app/` – the view: `App.h` (the app class) with its parts by area in `App*.cpp` (`App` start-up and frame loop, `AppInput`, `AppWorld` building models, `AppEvents` messages, sounds and effects, `AppAnimation`, `AppRender`, `AppHud`, `AppMenus`, `AppRunMenus` bonfire / inventory / forge / shops; `Main.cpp` only creates it), `Kit` (model loading), `Actor`
-  (animated character: body + outfit layers + attachments, crossfades), `Settings` (the player's settings,
-  saved to `settings.cfg`), `AnimLibrary` (shared clips retargeted
-  by joint name, relative to the rest pose).
+- Every folder under `src/` has a `README.md` (what it holds, how its parts talk, Mermaid diagrams): read the
+  folder's README before changing it, and keep it true when the code changes.
+- `src/game/` – the rules, headless and deterministic at 60 Hz (no GPU, fully tested), by system:
+  `core/` (`Types.h` enums, `Rules.h` all the numbers, `Lore.h` in-game text, `GameMath.h`), `run/` (`Game`: the
+  run, coordinates the hero and the world; split by area in `Game*.cpp`: floors, relics, items and shops,
+  interaction, combat, enemies), `player/` (`Player`: stats, gear, inventory, its state machine), `enemies/`
+  (`Enemy`, the shared AI, and one subclass per creature: its attack choice, follow-ups, summons), `world/`
+  (`Dungeon`: Isaac-style floor generation, collision, navmesh), `meta/` (`Progress`: meta save, unlocks only).
+  Keep files short: a new creature is a new file in `enemies/`, a new area of rules a new `run/Game*.cpp`.
+- `src/app/` – the view, by system: `core/` (`App.h` the app class, `App.cpp` start-up and frame loop,
+  `AppInput`, `AppEvents` messages / sounds / effects, `Settings` saved to `settings.cfg`, `Main.cpp`), `world/`
+  (`AppWorld` building models, `Kit` model loading), `animation/` (`AppAnimation`, `Actor`: body + outfit layers +
+  attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`), `ui/`
+  (`AppHud`, `AppMenus`, `AppRunMenus` bonfire / inventory / forge / shops), `audio/` (`Music`).
 - `assets/` – `game/` (our own models: all the game draws), `anim/` (Universal Animation Library clips, kept),
   `placeholder/` (Quaternius, not loaded any more: the rig's source for the Blender scripts).
 - `assets-src/` – sources (Quaternius packs, our Blender work in `custom/`). `tools/` – Blender
@@ -62,7 +65,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds
   `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,
   warden) on the universal rig; `lookFor()` in
-  `App.h` picks them. Never name a mesh node like a bone (the game finds joints by name).
+  `src/app/core/App.h` picks them. Never name a mesh node like a bone (the game finds joints by name).
 - Heroes: `assets-src/custom/clothes_kit.py` builds `clothes_<outfit>_<zone>.glb` (zones body, legs, feet, hood;
   armour in a slot replaces the zone it covers, and clothes hide the body segments under them) and `hair_*.glb`;
   armour pieces are `armor_<set>_<piece>.glb`. See `spawnHero` in `AppWorld.cpp`.

@@ -1,4 +1,4 @@
-#include "game/Progress.h"
+#include "game/meta/Progress.h"
 
 #include <doctest/doctest.h>
 

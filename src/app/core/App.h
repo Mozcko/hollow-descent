@@ -1,0 +1,716 @@
+#pragma once
+
+// The app (the view): everything the player sees and hears. The class is declared here and its parts are
+// defined by area in App*.cpp; the rules live in src/game and the view never decides gameplay.
+
+#include "app/animation/Actor.h"
+#include "app/animation/AnimLibrary.h"
+#include "app/world/Kit.h"
+#include "app/audio/Music.h"
+#include "app/core/Settings.h"
+#include "game/run/Game.h"
+#include "game/core/Lore.h"
+#include "game/meta/Progress.h"
+#include <mge/core/math/OcclusionBuffer.h>
+#include <mge/mge.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <sstream>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace hd::app {
+
+    using hd::Ability;
+    using hd::EnemyKind;
+    using hd::EnemyState;
+    using hd::EventKind;
+    using hd::PlayerAction;
+
+    constexpr float kPi = 3.14159265f;
+
+    enum class Screen : std::uint8_t {
+        Title,
+        ClassSelect,
+        Game,
+        Pause,
+        Settings,
+        Bonfire,
+        Relic,
+        Forge,
+        Inventory,
+        Dead,
+        Victory,
+        Prologue, // The story's opening, block by block (before the first run, or from the title)
+        Shop      // A soul altar's or the Peddler's wares
+    };
+
+    // A health bar's "ghost": the recent damage, held for a moment and then drained toward the real value
+    struct GhostBar {
+        float ghost = 1.0f, last = 1.0f, hold = 0.0f;
+        inline void update(float target, float dt) {
+            if (target < last - 1e-4f) hold = 0.5f; // Fresh damage: show the chunk before draining it
+            last = target;
+            if (target >= ghost) {
+                ghost = target;
+                hold = 0.0f;
+            } else if (hold > 0.0f) {
+                hold -= dt;
+            } else {
+                ghost = std::max(target, ghost - dt * 0.7f);
+            }
+        }
+    };
+    inline const glm::vec4 kGhostColour{0.95f, 0.85f, 0.6f, 1.0f};
+    // Hit flash: enemies go white, the hero red, for about 0.15 s
+    constexpr float kFlashFade = 7.0f;      // Per second
+    constexpr float kFlashStrength = 0.85f; // At the moment of the blow
+    inline const glm::vec3 kPlayerFlash{1.0f, 0.3f, 0.25f};
+
+    // Where a body was at the last fixed step: drawn between that and now (time().alpha()), so motion is
+    // smooth at any frame rate although the rules run at 60 Hz
+    struct Pose {
+        glm::vec3 position{0.0f};
+        float yaw = 0.0f;
+    };
+
+    struct EnemyView {
+        hd::Actor actor;
+        float runTime = 0.0f; // Locomotion phase, in cycles
+        float speed = 0.0f;   // Ground speed over the last steps (smoothed), m/s
+        float idleOffset = 0.0f;
+        int glintedAttack = -1;
+        float flash = 0.0f;       // Hit flash, 1 → 0
+        float lastHealth = -1.0f; // To notice the blows (the rules keep no hit timer)
+        bool zombie = false;
+        bool aura = false;
+        mge::ParticleEmitter auraEmitter;
+    };
+
+    struct Torch {
+        glm::vec3 flame{0.0f};
+        mge::ParticleEmitter fire;
+    };
+
+    struct WeaponView {
+        hd::WeaponId shown = hd::WeaponId::Count;
+        std::vector<mge::Entity> entities;
+        mge::Entity holder{};
+    };
+
+    // Clips of the hero rig that depend on the weapon in hand
+    // A part of a clip played over an attack: its blow (impact) lands at the rules' hitStart
+    struct Swing {
+        int clip = -1;
+        float start = 0.0f, impact = -1.0f,
+              end = -1.0f; // Seconds in the clip (−1: the whole clip, stretched)
+    };
+    struct GripClips {
+        int idle = -1, block = -1, riposte = -1, parry = -1;
+        Swing heavy;
+        int combo[3] = {-1, -1, -1};
+    };
+    struct HeroClips {
+        int run, walkBack, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing;
+    };
+
+    inline std::string actName(int depth) {
+        return std::string(hd::lore::stratumName(hd::actOf(depth)));
+    }
+    inline const char* romanAct(int act) {
+        static const char* roman[hd::kActs] = {"I", "II", "III", "IV"};
+        return roman[std::clamp(act, 0, hd::kActs - 1)];
+    }
+    inline const char* rarityName(hd::Rarity r) {
+        switch (r) {
+        case hd::Rarity::Common: return "common";
+        case hd::Rarity::Rare: return "rare";
+        case hd::Rarity::Cursed: return "CURSED";
+        }
+        return "";
+    }
+    // --- Placeholder characters (Quaternius, temporary: our own models replace them) ---
+
+    using hd::Race;
+    // The race's build on the shared rig: width (x, z) and height (y)
+    inline glm::vec3 raceBuild(Race r) {
+        switch (r) {
+        case Race::Elf: return {0.94f, 1.04f, 0.94f};
+        case Race::Orc: return {1.1f, 1.05f, 1.1f};
+        default: return glm::vec3(1.0f);
+        }
+    }
+    struct Appearance {
+        Race race = Race::Human;
+        bool female = false;
+    };
+    using WornArmor = std::array<hd::ArmorId, hd::kArmorSlotCount>; // Per slot (Count = nothing)
+    inline std::string bodyModel(Race race, bool female) {
+        static const char* names[] = {"human", "elf", "orc"};
+        return std::string("body_") + names[std::size_t(race)] + (female ? "_female" : "_male");
+    }
+    // A class's clothes (assets/game/characters/clothes_<outfit>_<zone>.glb, made by
+    // assets-src/custom/clothes_kit.py): zones body (torso, hips, arms), legs, feet, and the rogue's hood
+    inline std::vector<std::string> outfitParts(hd::PlayerClass c) {
+        switch (c) {
+        case hd::PlayerClass::Knight: // The surcoat is worn over whatever armour
+            return {"clothes_tunic_body", "clothes_tunic_legs", "clothes_tunic_feet",
+                    "clothes_knight_surcoat"};
+        case hd::PlayerClass::Rogue:
+            return {"clothes_rogue_body", "clothes_rogue_legs", "clothes_rogue_feet", "clothes_rogue_hood"};
+        case hd::PlayerClass::Mage: return {"clothes_robe_body", "clothes_robe_legs", "clothes_robe_feet"};
+        case hd::PlayerClass::Barbarian: return {"clothes_barbarian_legs", "clothes_barbarian_feet"};
+        default: return {};
+        }
+    }
+    // The body segments under an armour piece: hidden, so wider bodies (female, orc) don't show through it
+    inline std::vector<std::string_view> hiddenUnder(hd::ArmorId a) {
+        switch (hd::armorDef(a).slot) {
+        case hd::ArmorSlot::Helm:
+            if (a == hd::ArmorId::PlateHelm) return {"seg_head"}; // Closed; caps and coifs show the face
+            return {};
+        case hd::ArmorSlot::Chest: return {"seg_torso"};
+        case hd::ArmorSlot::Gauntlets: return {"seg_hand_l", "seg_hand_r"};
+        case hd::ArmorSlot::Greaves:
+            if (a == hd::ArmorId::LeatherBoots) return {"seg_foot_l", "seg_foot_r"};
+            return {"seg_thigh_l", "seg_thigh_r", "seg_shin_l", "seg_shin_r", "seg_foot_l", "seg_foot_r"};
+        default: return {};
+        }
+    }
+    // The body segments a piece of clothing hides (assets-src/custom/body_base.py names them)
+    inline std::vector<std::string_view> hiddenBy(const std::string& part) {
+        auto ends = [&](std::string_view zone) {
+            return part.size() >= zone.size() &&
+                   part.compare(part.size() - zone.size(), zone.size(), zone) == 0;
+        };
+        if (ends("_body"))
+            return {"seg_torso",      "seg_hips",      "seg_upperarm_l",
+                    "seg_upperarm_r", "seg_forearm_l", "seg_forearm_r"};
+        if (ends("_legs")) return {"seg_thigh_l", "seg_thigh_r", "seg_shin_l", "seg_shin_r"};
+        if (ends("_feet")) return {"seg_foot_l", "seg_foot_r"};
+        if (ends("_hood")) return {"seg_head"};
+        return {};
+    }
+    // Grips on the universal rig's hands (T-pose: the hand's X is up, Y along the arm, Z forward). Weapons
+    // point along their +Y with the grip at the origin
+    inline mge::Transform rightGrip() {
+        mge::Transform t;
+        t.position = {-0.03f, 0.08f, 0.0f};
+        t.rotation = glm::angleAxis(kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
+        return t;
+    }
+    inline mge::Transform leftGrip() {
+        mge::Transform t;
+        t.position = {0.03f, 0.08f, 0.0f};
+        t.rotation = glm::angleAxis(kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
+        return t;
+    }
+    inline mge::Transform shieldGrip() {
+        // The shield's face (+Z) on the back of the hand, its top (+Y) along the thumb
+        mge::Transform t;
+        t.position = {-0.07f, 0.03f, 0.0f};
+        t.rotation = glm::quat_cast(glm::mat3(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f),
+                                              glm::vec3(-1.0f, 0.0f, 0.0f)));
+        return t;
+    }
+
+    // How an enemy looks (placeholder bodies, outfit pieces and weapons)
+    struct EnemyLook {
+        std::string body;
+        std::vector<std::string> parts;
+        std::string right, left; // Weapon models by name ("" = none)
+        bool shield = false;     // The left model is a shield
+        bool zombie = false;     // Shambles (zombie clips)
+    };
+    inline EnemyLook lookFor(EnemyKind kind, std::size_t /*variant*/) {
+        // The brood (assets/game/characters/crt_*.glb, made by assets-src/custom/creatures.py): natural
+        // weapons only. The bosses are their elders (the rules scale them up)
+        switch (kind) {
+        case EnemyKind::Minion: return {"crt_crawler", {}, "", "", false, true}; // Shambles and claws
+        case EnemyKind::Warrior: return {"crt_carapace", {}, "", "", false, false};
+        case EnemyKind::Rogue: return {"crt_stalker", {}, "", "", false, false};
+        case EnemyKind::Mage: return {"crt_echo", {}, "", "", false, false};
+        case EnemyKind::Brute: return {"crt_shellback", {}, "", "", false, false};
+        case EnemyKind::Hexer: return {"crt_matron", {}, "", "", false, false};
+        case EnemyKind::Stalker: return {"crt_gilded", {}, "", "", false, false};
+        case EnemyKind::Warden: return {"crt_warden", {}, "", "", false, false};
+        default: return {"crt_crawler", {}, "", "", false, true};
+        }
+    }
+
+    class HollowDescentApp : public mge::Application {
+    public:
+        HollowDescentApp();
+
+    protected:
+        bool onInit() override;
+
+        void onFixedUpdate(float) override;
+
+        // The act's exploring theme, the boss theme while a boss fights, silence after a boss or death
+        void updateMusic();
+
+        void onUpdate(float dt) override;
+
+        void onRender() override;
+
+        void onShutdown() override;
+
+    private:
+        static mge::ApplicationConfig makeConfig();
+
+        // Running from the build tree: the models are in the source tree's assets/
+        static void useSourceAssetsIfNeeded();
+
+        void bindInput();
+
+        void makeEmitters();
+
+        void makeSounds();
+
+        // --- Runs and floors ---
+
+        void newRun(hd::PlayerClass playerClass, int startAct);
+
+        // The hero of a class wearing `armor`: the chosen race and body, the worn pieces
+        // (assets/game/characters/armor_<piece>.glb) over what is left of the class's clothes, and the body
+        // segments under both hidden
+        void spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look,
+                       const WornArmor& armor);
+        // armor_<name>.glb: "Leather Cap" -> armor_leather_cap
+        static std::string armorModel(hd::ArmorId a);
+        WornArmor wornArmor() const;
+        // The hero as the rules have it now (again when the armour changes)
+        void respawnPlayer();
+
+        // A weapon in the right hand, and a second one or the shield in the left
+        void attachGear(hd::Actor& actor, hd::WeaponId weapon, hd::ArmorId shield,
+                        std::vector<hd::Attachment>& out);
+        static std::string pieceModel(hd::ArmorId a);
+        static const char* shieldModel(hd::ArmorId a);
+
+        // A body on the universal rig, its outfit pieces and hair as layers, the shared animations
+        void spawnHumanoid(hd::Actor& actor, const std::string& body, const std::vector<std::string>& parts,
+                           const std::string& hair = "", const std::vector<std::string_view>& hidden = {});
+
+        // Our own weapon models: assets/game/weapons/wpn_<name>.glb (e.g. wpn_sword, wpn_greataxe)
+        static std::string ownWeapon(hd::WeaponId w);
+        const mge::GpuModel& weaponModel(hd::WeaponId w) const;
+
+        // HD_SHOWCASE: every enemy kind twice (both looks) in a row in the boss room, facing the player
+        void setupShowcase();
+
+        void saveProgress();
+
+        // Weapons in the hero's hands follow the rules' weapon slot
+        void refreshPlayerGear();
+
+        void clearFloor();
+
+        // A static model at a place; its entities are the floor's (destroyed with it). Returns all of them,
+        // the holder first
+        std::vector<mge::Entity> place(const mge::GpuModel& model, const glm::vec3& position, float yaw,
+                                       float scale = 1.0f);
+        static mge::Entity nodeEntity(const mge::GpuModel& model, const std::vector<mge::Entity>& placed,
+                                      std::string_view name);
+
+        void buildFloor();
+
+        void addEnemyView();
+
+        int attackClip(const hd::Actor& actor, const hd::Enemy& e, bool zombie) const;
+
+        // --- Events ---
+
+        void showMessage(const std::string& text, float seconds = 3.5f);
+        void showBanner(const std::string& title, const std::string& subtitle,
+                        const std::string& epitaph = "");
+
+        void startPrologue(Screen then);
+        void endPrologue();
+
+        // Slows the world for `seconds` of real time (the strongest request wins while one is running)
+        void slowMotion(float scale, float seconds);
+
+        void updateSlowMotion();
+
+        // A progress bar with the recent damage shown in kGhostColour behind the fill
+        void ghostBar(float fraction, float ghost, const std::string& overlay, const glm::vec4& colour);
+
+        // An enemy's floating bar with its ghost
+        void ghostHealthBar(const glm::vec2& centre, float fraction, float ghost, const glm::vec2& size,
+                            const glm::vec4& colour);
+
+        void onEvent(const hd::Event& e);
+
+        void play(mge::SampleId id, float gain);
+        // One of a sound's takes, never the same one twice in a row
+        void play(const std::vector<mge::SampleId>& takes, float gain);
+        // assets/game/sfx/sfx_<name>_<n>.wav (n = 1, 2, ...), or the synth preset when there are none
+        std::vector<mge::SampleId> loadTakes(const std::string& name, const mge::SfxParams& fallback);
+
+        // An enemy the hero can see: no wall between them
+        bool visible(const hd::Enemy& e) const;
+
+        void toggleLockOn();
+
+        // While locked on, a flick of the mouse (or the right stick) to one side moves the lock to the
+        // nearest enemy on that side. Slow drift is forgotten; a short cooldown stops one flick from skipping
+        // several
+        void flickLockOn(float mouseX, float stickX, float dt);
+
+        void updateLockOn(float dt);
+
+        // HD_SCREEN: opens a menu over the run, for captures of the UI
+        // HD_UNLOCK: every class and starting act, for testing (the save keeps its real unlocks)
+        int actsUnlocked() const;
+
+        void openScreen(int screen);
+
+        void openRelicChoice();
+
+        // HD_DEMO: fight the nearest creature, open chests, head for the boss and the trapdoor
+        hd::Input demoInput();
+
+        // --- Animation ---
+
+        void animate(float dt);
+        void snapshotPoses();  // Before a fixed step
+        void measureSteps();   // After it: how fast everything moved
+        Pose heroPose() const; // Interpolated for drawing
+        Pose enemyPose(std::size_t i) const;
+
+        // --- Rendering ---
+
+        mge::Lighting lighting() const;
+
+        // --- Class select preview: the hero as the class, race and body chosen, turning on a stage far below
+        // the dungeon (nothing of a floor is in view) ---
+
+        static constexpr glm::vec3 kPreviewSpot{0.0f, -500.0f, 0.0f};
+
+        void updatePreview(float dt);
+
+        void renderPreview(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
+                           std::uint32_t height);
+
+        void renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
+                      std::uint32_t height);
+
+        // --- UI ---
+
+        void drawUi(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
+                    std::uint32_t height, const glm::mat4& viewProj, bool titleOnly);
+
+        // Text centred on the screen; `scale` is for 1280 x 720 (the UI scale applies, capped to the width)
+        void centeredText(const glm::vec2& screen, const std::string& text, float y, float scale,
+                          const glm::vec4& color);
+
+        // Splits text into lines that fit `width` pixels with the built-in font at `scale` (8 px glyphs)
+        static std::vector<std::string> wrapLines(const std::string& text, float width, float scale);
+
+        void bigText(const glm::vec2& screen, const std::string& text, const glm::vec3& color, float alpha);
+
+        // Isaac-style map: the rooms you have seen, the boss room always (so you know where to go)
+        void minimap(const glm::vec2& screen);
+
+        void hud(const glm::mat4& viewProj, const glm::vec2& screen);
+
+        // Logical pixels (laid out for 1280 x 720) to screen pixels
+        float px(float v) const;
+
+        // A panel sized for 1280 x 720, scaled with the window; when its content is taller than the screen it
+        // shrinks (measured the frame before) until it fits, so its last button never ends up off screen
+        void beginMenu(std::string_view id, mge::ui::Anchor anchor, glm::vec2 size,
+                       mge::ui::Axis axis = mge::ui::Axis::Column, glm::vec2 offset = glm::vec2(0.0f));
+        void endMenu();
+        // A setting picked from a list: its name, then < value >; returns true when it changed
+        bool stepper(const char* label, int& index, const std::vector<std::string>& names);
+
+        // Common window sizes that fit, title bar included, in the usable area of the window's monitor
+        std::vector<glm::ivec2> resolutions() const;
+
+        // A setting's row: its name, the slider's track and the value ("100%"), in fixed shares of the width
+        bool valueSlider(const char* label, float& value, float min, float max, float step,
+                         const std::string& shown);
+        // A heading inside a menu
+        void heading(const char* text);
+        static std::string percent(float v);
+
+        // Frame rate (and, detailed, where the time goes) at the top of the screen
+        void perfOverlay();
+
+        // A description under a button: muted, wrapped to the panel (buttons don't wrap, so they keep short
+        // names)
+        void note(const std::string& text, bool centered = false);
+        void wrapped(const std::string& text);
+
+        void titleMenu();
+
+        // The prologue's buttons (its text is drawn by drawUi): next block, or skip it all
+        void prologueMenu();
+
+        void classMenu();
+
+        void relicMenu();
+
+        void pauseMenu();
+
+        void settingsMenu();
+
+        // Window sizes that fit this monitor; the current size first when it is none of them
+        bool resolutionStepper();
+
+        // A soul count that stays short: 9,999 / 12.3k / 456k / 7.8M
+        static std::string amount(long long n);
+
+        static std::string decimal(float v, int places);
+
+        // The display and graphics settings onto the window, the swapchain, the shadows and the
+        // post-processing
+        void applyGraphics();
+
+        void bonfireMenu();
+
+        void openInventory(Screen from);
+
+        // Equipment and the bag: seen anywhere, changed only at a bonfire (click a piece to put it on or
+        // take it off)
+        // "Str 2  Dex 2  x1.04": what a weapon asks (short ones marked) and what it gets from the attributes
+        static std::string weaponNeeds(const hd::Game& g, hd::WeaponId w);
+
+        void inventoryMenu();
+
+        void forgeMenu();
+
+        // A shop item's name and what it does
+        std::pair<std::string, std::string> offerText(const hd::Offer& offer) const;
+
+        void openShop(hd::Shop shop);
+
+        void shopMenu();
+
+        // What the altar offers floats over its table, turning slowly
+        void drawAltarWares();
+
+        // Draws a static model's meshes at `transform` (for things that come and go every frame)
+        void drawModel(const mge::GpuModel& model, const glm::mat4& transform);
+        // One node's meshes (`transform` places the model)
+        // Frustum and occlusion culling of m_queue; the walls (their collision boxes, a little smaller, so
+        // always inside the stone) are the occluders. Returns how many items were removed
+        std::size_t cullHidden(const glm::mat4& viewProj, const glm::vec3& eye);
+
+        // The floor's occluders: its full-height walls, a little inside the stone, with the walls in a line
+        // merged into one long box (a few dozen boxes instead of hundreds)
+        void buildOccluders();
+
+        void drawNode(const mge::GpuModel& model, const mge::GpuModelNode& node, const glm::mat4& transform);
+
+        void deathMenu();
+
+        void victoryMenu();
+
+        void resume();
+
+        // The middle of a model's meshes (or of one mesh node), in model space
+        static glm::vec3 modelCentre(const mge::GpuModel& model, int only = -1);
+        // An armour piece lying on the floor, centred on `at`: as worn (rest pose), except pairs (gloves,
+        // boots...), whose halves are worn far apart and lie side by side
+        // prop_relic_<name>.glb: "Assassin's Mark" -> prop_relic_assassins_mark
+        static std::string relicModel(hd::Relic r);
+        // The relics on offer float over the hero while the choice is open, the hovered one larger
+        void drawRelicChoice(const glm::mat4& view, glm::vec3 hero);
+
+        void drawPickup(const mge::GpuModel& model, const glm::mat4& at);
+
+        // A ring of stones and ashes under the bonfire's spear
+        static mge::MeshData bonfireMesh();
+
+        void capture(std::uint32_t width, std::uint32_t height);
+
+        mge::PlatformModule* m_platform = nullptr;
+        mge::GpuModule* m_gpu = nullptr;
+        mge::AudioModule* m_audio = nullptr;
+        hd::Progress m_progress;
+        std::filesystem::path m_saveFile;
+        std::unique_ptr<hd::Game> m_game;
+        hd::PlayerClass m_class = hd::PlayerClass::Knight;
+        hd::Input m_pending;
+        hd::Kit m_kit;
+        hd::AnimLibrary m_anims;
+        Appearance m_look;
+        mge::Registry m_registry;
+        hd::Actor m_player;
+        std::vector<hd::Attachment> m_playerGear;
+        struct PreviewKey {
+            int playerClass = -1; // -1: no preview
+            Race race = Race::Human;
+            bool female = false;
+            bool operator==(const PreviewKey& o) const {
+                return playerClass == o.playerClass && race == o.race && female == o.female;
+            }
+        };
+        hd::Actor m_preview; // The class select's hero
+        PreviewKey m_previewKey;
+        hd::PlayerClass m_previewClass = hd::PlayerClass::Knight;
+        // UI scale: m_uiScale = the window's size against 1280 x 720 x the UI size; panels too tall for the
+        // screen shrink by their own fit factor (see beginMenu)
+        static constexpr float kUiMargin = 8.0f;
+        float m_uiScale = 1.0f;
+        glm::vec2 m_uiScreen{1280.0f, 720.0f};
+        std::unordered_map<std::string, float> m_panelFit;
+        std::string m_menuId;
+        float m_menuTop = 0.0f, m_menuFit = 1.0f, m_menuOffset = 0.0f;
+        int m_relicHover = -1; // The relic under the cursor in the choice (drawn larger)
+        hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
+        bool m_gearShield = false;
+        WornArmor m_gearArmor{}; // The armour the hero's actor was built with
+        HeroClips m_heroClips{};
+        GripClips m_gripClips{};
+        std::vector<EnemyView> m_enemyViews;
+        std::vector<mge::Entity> m_floorEntities;
+        std::vector<mge::Entity> m_chestCoins, m_spikes, m_gates;
+        std::vector<hd::Actor> m_chestActors; // Chests (animated)
+        hd::Actor m_merchant;                 // The Peddler (when the floor has him)
+        float m_merchantYaw = 0.0f, m_merchantNod = 0.0f;
+        hd::Shop m_shop = hd::Shop::Altar; // The one open on Screen::Shop
+        std::string m_shopLine;            // What it says to you
+        std::vector<float> m_chestOpenTime;
+        std::vector<std::vector<mge::Entity>> m_props;
+        std::vector<WeaponView> m_weaponViews;
+        std::vector<mge::Entity> m_itemViews; // Holders of the floor items (Map, Compass, Lantern)
+        mge::Entity m_grateOpen{}, m_grateClosed{};
+        std::vector<Torch> m_torches;
+        mge::ThirdPersonCamera m_camera;
+        int m_lockedEnemy = -1;
+        float m_lockHidden = 0.0f; // Seconds the locked enemy has been behind a wall
+        std::unique_ptr<mge::PostProcess> m_post;
+        std::unique_ptr<mge::MeshRenderer> m_renderer;
+        std::unique_ptr<mge::Renderer2D> m_ui2d;
+        std::unique_ptr<mge::ParticleRenderer> m_particles;
+        std::unique_ptr<mge::JointPalette> m_palette;
+        std::unique_ptr<mge::InstanceBuffer> m_instances;
+        std::unique_ptr<mge::ShadowMap> m_shadows;
+        mge::RenderQueue m_queue;
+        mge::GpuMesh m_bonfireMesh, m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
+        Screen m_inventoryFrom = Screen::Game;
+        mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
+        mge::ui::Context m_ui;
+        Screen m_screen = Screen::Title;
+        std::array<mge::SongId, hd::kActs> m_songExplore{mge::kInvalidSong, mge::kInvalidSong,
+                                                         mge::kInvalidSong, mge::kInvalidSong};
+        std::array<mge::SongId, hd::kActs> m_songBoss{mge::kInvalidSong, mge::kInvalidSong, mge::kInvalidSong,
+                                                      mge::kInvalidSong};
+        mge::SongId m_song = mge::kInvalidSong; // Playing now (kInvalidSong = silence)
+        std::vector<mge::SampleId> m_sndSwing, m_sndHit, m_sndPlayerHit, m_sndBlock, m_sndParry, m_sndCrit;
+        mge::SampleId m_lastTake{};
+        mge::SampleId m_sndRest{}, m_sndSouls{}, m_sndRoll{}, m_sndClick{}, m_sndCast{}, m_sndChest{},
+            m_sndDrink{}, m_sndBoom{}, m_sndGate{}, m_sndTell{};
+        std::string m_message, m_bannerTitle, m_bannerSubtitle, m_bannerEpitaph;
+        int m_prologueBlock = 0;
+        float m_prologueStart = 0.0f;
+        Screen m_prologueThen = Screen::Title;
+        float m_messageTimer = 0.0f, m_bannerTimer = 0.0f;
+        float m_runTime = 0.0f; // The hero's locomotion phase, in cycles
+        Pose m_heroPrev;        // At the step before the last one (see Pose)
+        std::vector<Pose> m_enemyPrev;
+        glm::vec2 m_heroVelocity{0.0f}; // Ground velocity over the last step, m/s
+        float m_heroSpeed = 0.0f;       // Smoothed
+        float m_clock = 0.0f;
+        float m_deathTimer = 0.0f;
+        float m_victoryTimer = 0.0f;
+        float m_shake = 0.0f;
+        float m_playerFlash = 0.0f, m_playerLastHealth = -1.0f;
+        float m_slowTimer = 0.0f; // Real seconds of slow motion left (parry, boss felled, death)
+        float m_slowScale = 1.0f;
+        GhostBar m_playerGhost, m_bossGhost;
+        std::vector<GhostBar> m_enemyGhosts;
+        float m_fade = 0.0f;
+        float m_restFlash = 0.0f;
+        float m_emberTick = 0.0f;
+        bool m_triggerHeld = false;
+        // UI sizes, times the automatic scale (which already follows the window)
+        struct UiSize {
+            const char* name;
+            float scale;
+        };
+        static constexpr UiSize kUiSizes[] = {
+            {"Small", 0.8f}, {"Normal", 1.0f}, {"Large", 1.2f}, {"Huge", 1.4f}};
+        // Frame timings (moving averages) and what the last frame drew, for the overlay and HD_BENCH
+        struct PerfStats {
+            std::chrono::steady_clock::time_point lastFrame = std::chrono::steady_clock::now();
+            float frameMs = 16.7f, worstMs = 0.0f, cpuMs = 0.0f, waitMs = 0.0f;
+            std::uint32_t draws = 0, shadowDraws = 0;
+            std::uint64_t triangles = 0, frames = 0;
+            std::size_t culled = 0, queued = 0;
+            float windowWorst = 0.0f;
+            float logicMs = 0.0f, updateMs = 0.0f, animateMs = 0.0f, cullMs = 0.0f;     // Averages
+            float logicAcc = 0.0f, updateAcc = 0.0f, animateAcc = 0.0f, cullAcc = 0.0f; // This frame so far
+            void frame(float ms, float cpu, float wait) {
+                const float a = 0.05f;
+                logicMs += (logicAcc - logicMs) * a;
+                updateMs += (updateAcc - updateMs) * a;
+                animateMs += (animateAcc - animateMs) * a;
+                cullMs += (cullAcc - cullMs) * a;
+                logicAcc = updateAcc = animateAcc = cullAcc = 0.0f;
+                frameMs += (ms - frameMs) * a;
+                cpuMs += (cpu - cpuMs) * a;
+                waitMs += (wait - waitMs) * a;
+                windowWorst = std::max(windowWorst, ms);
+                if (++frames % 120 == 0) { // The worst frame of the last two seconds or so
+                    worstMs = windowWorst;
+                    windowWorst = 0.0f;
+                }
+            }
+        } m_perf;
+        // Adds the time of a scope to a PerfStats accumulator
+        struct Timed {
+            explicit Timed(float& into) : total(into) {}
+            ~Timed() {
+                total += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start)
+                             .count();
+            }
+            Timed(const Timed&) = delete;
+            Timed& operator=(const Timed&) = delete;
+            float& total;
+            std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        };
+        mge::OcclusionBuffer m_occlusion{128, 64}; // Small: walls are big, and rasterizing costs per pixel
+        std::vector<mge::Aabb> m_occluders;        // buildOccluders
+        static constexpr float kOccluderRange = 40.0f; // Metres
+        bool m_bench = false;                 // HD_BENCH: demo run without vsync, logging the numbers
+        hd::Settings m_settings;              // Saved to settings.cfg next to the progress file
+        int m_settingsTab = 0;                // General, Graphics, Advanced
+        glm::ivec2 m_appliedResolution{0, 0}; // The last size set on the window
+        bool m_appliedFullscreen = false;     // The window opens in a window
+        std::filesystem::path m_settingsFile;
+        bool m_settingsFromTitle = false;
+        bool m_pickAct = false;
+        bool m_bigMap = false;
+        bool m_demo = false;
+        bool m_showcase = false;
+        bool m_unlockAll = false;
+        bool m_showcaseReady = false;
+        bool m_headless = false;
+        int m_startDepth = 1;
+        int m_demoTick = 0;
+        std::string m_capturePath;
+        int m_captureFrame = 90;
+        float m_flickMouse = 0.0f, m_flickCooldown = 0.0f; // Lock-on target switching
+        bool m_stickFlicked = false;
+    };
+
+} // namespace hd::app

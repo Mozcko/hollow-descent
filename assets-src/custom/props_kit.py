@@ -3,7 +3,7 @@ items, souls, consumables, and the forge and store-room pieces (anvil, grindston
 
 Each prop keeps the native size and origin of the placeholder / KayKit model it replaces, because the game places
 and scales them the same way (the world size is what counts: barrel x1.8, crate x1.4, candles x1.6, coins x1.4,
-chests x1.25 / x1.45, the bonfire x0.8 sunk 0.15 m... see buildFloor in src/app/AppWorld.cpp).
+chests x1.25 / x1.45, the bonfire x0.8 sunk 0.15 m... see buildFloor in src/app/world/AppWorld.cpp).
 - prop_torch_wall: the origin is where the bracket meets the wall; the wall is behind (+Y), the flame at
   about (0, -0.42, 0.75) where the game puts its fire particles.
 - prop_banner_a/b/c: hung from a wall piece's centre line; the cloth hangs at y ~ -0.55 (in front of the wall face).
