@@ -3,10 +3,12 @@
 
 namespace hd::app {
 
+    // Pixels scaled by the UI size setting (every UI measure goes through this)
     auto HollowDescentApp::px(float v) const -> float {
         return v * m_uiScale;
     }
 
+    // Opens a menu panel at the UI scale, shrunk if it did not fit last time (see endMenu)
     void HollowDescentApp::beginMenu(std::string_view id, mge::ui::Anchor anchor, glm::vec2 size,
                                      mge::ui::Axis axis, glm::vec2 offset) {
         m_menuId = std::string(id);
@@ -22,6 +24,7 @@ namespace hd::app {
         m_menuTop = m_ui.lastRect().pos.y;
     }
 
+    // Closes the panel; if its content did not fit the screen, the menu is drawn smaller from the next frame
     void HollowDescentApp::endMenu() {
         m_ui.spacer(0.0f);
         const float content = m_ui.lastRect().pos.y - m_menuTop;
@@ -54,6 +57,7 @@ namespace hd::app {
         return index != before;
     }
 
+    // Window sizes offered in the settings (those that fit the display)
     auto HollowDescentApp::resolutions() const -> std::vector<glm::ivec2> {
         glm::ivec2 usable{1920, 1040};
         if (m_platform) {
@@ -87,6 +91,7 @@ namespace hd::app {
         return changed;
     }
 
+    // Small text helpers for menus: a heading, a percentage, a note, a wrapped paragraph
     void HollowDescentApp::heading(const char* text) {
         mge::ui::TextOptions o;
         o.align = mge::ui::Align::Center;
@@ -114,6 +119,7 @@ namespace hd::app {
         m_ui.label(text, o);
     }
 
+    // Title screen: new run, settings, quit
     void HollowDescentApp::titleMenu() {
         mge::ui::TextOptions center;
         center.align = mge::ui::Align::Center;
@@ -139,6 +145,7 @@ namespace hd::app {
         endMenu();
     }
 
+    // The prologue's pages of story
     void HollowDescentApp::prologueMenu() {
         beginMenu("prologue", mge::ui::Anchor::Bottom, {420, 0}, mge::ui::Axis::Row, {0, -60});
         const bool last = m_prologueBlock + 1 >= int(hd::lore::kPrologue.size());
@@ -157,6 +164,7 @@ namespace hd::app {
         endMenu();
     }
 
+    // Choosing class, race, sex and starting act, with the hero previewed beside the menu
     void HollowDescentApp::classMenu() {
         mge::ui::TextOptions center;
         center.align = mge::ui::Align::Center;
@@ -216,6 +224,7 @@ namespace hd::app {
         endMenu();
     }
 
+    // The choice of three (relics, a tempering, consumables) after a chest or a boss
     void HollowDescentApp::relicMenu() {
         hd::Game& g = *m_game;
         if (!g.choosingRelic()) {
@@ -268,6 +277,7 @@ namespace hd::app {
         if (!g.choosingRelic()) resume();
     }
 
+    // Pause: resume, inventory, settings, abandon the run
     void HollowDescentApp::pauseMenu() {
         beginMenu("pause", mge::ui::Anchor::Center, {300, 0});
         mge::ui::TextOptions title;
@@ -292,6 +302,7 @@ namespace hd::app {
         endMenu();
     }
 
+    // Settings tabs: graphics, display, audio, controls, interface (saved to settings.cfg)
     void HollowDescentApp::settingsMenu() {
         hd::Settings& st = m_settings;
         beginMenu("settings", mge::ui::Anchor::Center, {900, 0});
@@ -397,6 +408,7 @@ namespace hd::app {
         endMenu();
     }
 
+    // The resolution picker; true when it changed
     auto HollowDescentApp::resolutionStepper() -> bool {
         if (m_settings.fullscreen) { // Always the monitor's own size
             int only = 0;
@@ -421,6 +433,7 @@ namespace hd::app {
         return true;
     }
 
+    // Big numbers kept short for the UI (12.3k, 4.5M)
     auto HollowDescentApp::amount(long long n) -> std::string {
         char text[32];
         const long long a = n < 0 ? -n : n;
@@ -442,12 +455,14 @@ namespace hd::app {
         return text;
     }
 
+    // A number with a fixed count of decimals
     auto HollowDescentApp::decimal(float v, int places) -> std::string {
         char text[32];
         std::snprintf(text, sizeof(text), "%.*f", places, double(v));
         return text;
     }
 
+    // Applies the graphics settings to the renderers (shadows, post-processing, window, vsync)
     void HollowDescentApp::applyGraphics() {
         const hd::Settings& st = m_settings;
         if (m_post) {
@@ -507,6 +522,7 @@ namespace hd::app {
         }
     }
 
+    // "You died": the run's summary, back to the title
     void HollowDescentApp::deathMenu() {
         beginMenu("dead", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
         mge::ui::TextOptions center;
@@ -521,6 +537,7 @@ namespace hd::app {
         endMenu();
     }
 
+    // The end of the descent
     void HollowDescentApp::victoryMenu() {
         beginMenu("victory", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
         mge::ui::TextOptions center;

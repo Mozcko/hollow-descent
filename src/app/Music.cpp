@@ -14,6 +14,7 @@ namespace hd::music {
         };
 
         // A pattern of `steps` steps from notes given by name, moved by `transpose` semitones
+        // A melody: notes on a step grid (the engine's tracker synth plays them)
         mge::Pattern pattern(int steps, std::initializer_list<Note> notes, int transpose) {
             mge::Pattern p;
             p.steps = steps;
@@ -24,6 +25,7 @@ namespace hd::music {
         }
 
         // The same note on many steps (drums)
+        // A drum-like part: the same note on the listed steps
         mge::Pattern hits(int steps, std::initializer_list<int> at, float note, int length, float velocity) {
             mge::Pattern p;
             p.steps = steps;
@@ -31,6 +33,7 @@ namespace hd::music {
             return p;
         }
 
+        // Each stratum plays a little lower
         int transposeFor(int act) {
             constexpr int kShift[] = {0, -2, -4, -7}; // D minor, C minor, A# minor, G minor
             return kShift[act < 0 ? 0 : act > 3 ? 3 : act];
@@ -38,6 +41,7 @@ namespace hd::music {
 
     } // namespace
 
+    // The music while exploring a stratum
     mge::Song explore(int act) {
         const int t = transposeFor(act);
         mge::Song song(66.0f, 4); // 16 steps a bar; every pattern is 4 bars (64 steps)
@@ -111,6 +115,7 @@ namespace hd::music {
         return song;
     }
 
+    // The music of a boss fight
     mge::Song boss(int act) {
         const int t = transposeFor(act);
         mge::Song song(126.0f, 4); // Patterns of 4 bars (64 steps)

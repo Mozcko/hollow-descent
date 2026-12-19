@@ -3,6 +3,8 @@
 
 namespace hd::app {
 
+    // A bar with a "ghost": the lost part lingers in a pale colour before it drains (shows how much a hit
+    // took)
     void HollowDescentApp::ghostBar(float fraction, float ghost, const std::string& overlay,
                                     const glm::vec4& colour) {
         m_ui.progressBar(ghost, {}, kGhostColour);
@@ -13,12 +15,15 @@ namespace hd::app {
         m_ui.drawText(glm::round(r.center() - size * 0.5f), overlay, glm::vec4(1.0f));
     }
 
+    // The same, as a small bar over a creature's head
     void HollowDescentApp::ghostHealthBar(const glm::vec2& centre, float fraction, float ghost,
                                           const glm::vec2& size, const glm::vec4& colour) {
         m_ui.healthBar(centre, ghost, size, kGhostColour);
         m_ui.healthBar(centre, fraction, size, colour);
     }
 
+    // All the 2D on top of the scene: the HUD while playing, or the menu of the current screen, banners,
+    // the prologue, fades and the performance overlay
     void HollowDescentApp::drawUi(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                                   std::uint32_t height, const glm::mat4& viewProj, bool titleOnly) {
         const glm::vec2 screen{float(width), float(height)};
@@ -91,6 +96,7 @@ namespace hd::app {
         m_ui2d->flush(cmd, target);
     }
 
+    // Text helpers: centred, wrapped to a width, big titles
     void HollowDescentApp::centeredText(const glm::vec2& screen, const std::string& text, float y,
                                         float scale, const glm::vec4& color) {
         scale = std::min(scale * m_uiScale, screen.x * 0.95f / std::max(1.0f, float(text.size()) * 8.0f));
@@ -121,6 +127,7 @@ namespace hd::app {
         centeredText(screen, text, screen.y * 0.5f - px(24.0f), 6.0f, glm::vec4(color, a));
     }
 
+    // The minimap (or the big map with M): the cells seen so far, rooms by role, the hero and known targets
     void HollowDescentApp::minimap(const glm::vec2& screen) {
         const hd::Dungeon& d = m_game->dungeon();
         // The big map fills most of the screen; the corner one scales with the UI
@@ -178,6 +185,8 @@ namespace hd::app {
                          origin.y + size.y + px(12.0f), 1.5f, {0.8f, 0.8f, 0.8f, 1.0f});
     }
 
+    // The play HUD: creatures' health bars (only those in sight), the lock-on mark, the hero's bars and
+    // status, the consumable, souls, the boss bar and the interaction prompt
     void HollowDescentApp::hud(const glm::mat4& viewProj, const glm::vec2& screen) {
         const hd::Game& g = *m_game;
         for (std::size_t i = 0; i < g.enemies().size(); ++i) {
@@ -309,6 +318,7 @@ namespace hd::app {
         }
     }
 
+    // The FPS / timing overlay (toggled in the settings)
     void HollowDescentApp::perfOverlay() {
         const float fps = 1000.0f / std::max(m_perf.frameMs, 0.01f);
         beginMenu("perf", mge::ui::Anchor::Top, {m_settings.performance > 1 ? 440.0f : 160.0f, 0},

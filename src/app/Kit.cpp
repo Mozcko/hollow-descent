@@ -9,6 +9,7 @@
 
 namespace hd {
 
+    // Loads every model under assets/game (characters, weapons, props, dungeon pieces) by file name
     bool Kit::load(mge::GpuDevice& device) {
         // Our own models; the Quaternius placeholders (assets/placeholder) are only the rig's source now
         std::error_code error;
@@ -28,6 +29,7 @@ namespace hd {
         return hasPlaceholder("env_floor_a1") && hasPlaceholder("env_wall_a1");
     }
 
+    // A model by name (without .glb); a missing one logs an error and returns an empty model
     const mge::GpuModel& Kit::model(const std::string& name) const {
         static const mge::GpuModel kEmpty;
         const auto it = m_models.find(name);
@@ -42,15 +44,18 @@ namespace hd {
         *this = Kit();
     }
 
+    // A dungeon piece in the stratum's version (env_<piece>_a<act>)
     const mge::GpuModel& Kit::actPiece(const char* piece, int act) const {
         return model(std::string("env_") + piece + "_a" + std::to_string(std::clamp(act, 0, kActs - 1) + 1));
     }
 
+    // A stratum's decoration, falling back to the common prop
     const mge::GpuModel& Kit::decor(const std::string& base, int act) const {
         const std::string own = base + "_a" + std::to_string(std::clamp(act, 0, kActs - 1) + 1);
         return m_models.count(own) ? model(own) : model(base);
     }
 
+    // The model for a Dungeon piece kind
     const mge::GpuModel* Kit::piece(PieceKind kind, int act) const {
         switch (kind) {
         case PieceKind::Floor: return &actPiece("floor", act);

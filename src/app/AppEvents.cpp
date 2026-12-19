@@ -3,6 +3,7 @@
 
 namespace hd::app {
 
+    // A short line of text in the middle of the screen
     void HollowDescentApp::showMessage(const std::string& text, float seconds) {
         m_message = text;
         m_messageTimer = seconds;
@@ -16,6 +17,8 @@ namespace hd::app {
         m_bannerTimer = epitaph.empty() ? 3.0f : 5.0f;
     }
 
+    // The rules report what happened (hits, deaths, chests, floors...) as Events; here each one becomes its
+    // sound, particles, screen shake, message or menu. The rules never touch any of these
     void HollowDescentApp::onEvent(const hd::Event& e) {
         const glm::vec3 chest = e.position + glm::vec3(0.0f, 1.2f, 0.0f);
         switch (e.kind) {
@@ -228,10 +231,12 @@ namespace hd::app {
         }
     }
 
+    // Plays a sound once
     void HollowDescentApp::play(mge::SampleId id, float gain) {
         if (m_audio) m_audio->play(id, gain);
     }
 
+    // Plays one of several takes at random, so repeated sounds don't sound identical
     void HollowDescentApp::play(const std::vector<mge::SampleId>& takes, float gain) {
         if (takes.empty()) return;
         std::size_t pick = std::size_t(m_clock * 977.0f) % takes.size();

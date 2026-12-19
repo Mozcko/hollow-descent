@@ -10,6 +10,7 @@ namespace hd {
 
     namespace {
         // Every saved value with its key, for loading and saving alike
+        // Every saved setting with its name in settings.cfg; loading and saving both walk this list
         template <class S, class F> void fields(S& s, F&& f) {
             f("fullscreen", s.fullscreen);
             f("vsync", s.vsync);
@@ -65,6 +66,7 @@ namespace hd {
         return "Custom";
     }
 
+    // Reads settings.cfg (missing or broken values keep their defaults)
     void Settings::load(const std::filesystem::path& file) {
         std::ifstream in(file);
         std::string key;
@@ -76,12 +78,14 @@ namespace hd {
         clamp();
     }
 
+    // Writes settings.cfg
     bool Settings::save(const std::filesystem::path& file) const {
         std::ofstream out(file);
         fields(*this, [&](const char* name, const auto& field) { out << name << ' ' << field << '\n'; });
         return bool(out);
     }
 
+    // Keeps every value inside its valid range
     void Settings::clamp() {
         resolution = {std::max(resolution.x, 0), std::max(resolution.y, 0)};
         uiSize = std::clamp(uiSize, 0, 3);
@@ -103,6 +107,7 @@ namespace hd {
         fieldOfView = std::clamp(fieldOfView, 45.0f, 80.0f);
     }
 
+    // A graphics preset sets the advanced options at once
     void Settings::applyQuality(Quality quality) {
         if (quality == Quality::Custom) return;
         const Preset& p = kPresets[int(quality)];
@@ -115,6 +120,7 @@ namespace hd {
         antiAliasing = p.antiAliasing;
     }
 
+    // The preset the advanced options match, or Custom
     Quality Settings::quality() const {
         for (int i = 0; i < kQualityPresets; ++i) {
             const Preset& p = kPresets[i];
@@ -130,6 +136,7 @@ namespace hd {
         return Quality::Custom;
     }
 
+    // Advanced options back to their defaults
     void Settings::resetAdvanced() {
         const Settings defaults;
         shadowResolution = defaults.shadowResolution;

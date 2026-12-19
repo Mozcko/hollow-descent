@@ -4,6 +4,8 @@
 
 namespace hd::app {
 
+    // Builds the hero's model: the race's body, the class's clothes, the worn armour (each piece replaces the
+    // clothes of its zone), hair, then the weapons and shield in its hands
     void HollowDescentApp::spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look,
                                      const WornArmor& armor) {
         auto worn = [&](hd::ArmorSlot s) { return armor[std::size_t(s)] != hd::ArmorId::Count; };
@@ -40,6 +42,7 @@ namespace hd::app {
         spawnHumanoid(actor, bodyModel(look.race, look.female), parts, hair, hidden);
     }
 
+    // Model file names for gear (assets/game/...): armour pieces, shields, weapons
     auto HollowDescentApp::armorModel(hd::ArmorId a) -> std::string {
         std::string name = "armor_" + std::string(hd::armorDef(a).name);
         std::transform(name.begin(), name.end(), name.begin(),
@@ -54,6 +57,7 @@ namespace hd::app {
         return out;
     }
 
+    // Rebuilds the hero's model (after a gear change)
     void HollowDescentApp::respawnPlayer() {
         for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
         m_playerGear.clear();
@@ -68,6 +72,7 @@ namespace hd::app {
         m_gearWeapon = hd::WeaponId::Count;
     }
 
+    // The weapon in the right hand, the shield on the left forearm
     void HollowDescentApp::attachGear(hd::Actor& actor, hd::WeaponId weapon, hd::ArmorId shield,
                                       std::vector<hd::Attachment>& out) {
         out.push_back(actor.attach(m_registry, weaponModel(weapon), "hand_r", rightGrip()));
@@ -90,6 +95,7 @@ namespace hd::app {
         }
     }
 
+    // An animated character: a body on the universal rig plus outfit layers, sharing one skeleton
     void HollowDescentApp::spawnHumanoid(hd::Actor& actor, const std::string& body,
                                          const std::vector<std::string>& parts, const std::string& hair,
                                          const std::vector<std::string_view>& hidden) {
@@ -113,6 +119,7 @@ namespace hd::app {
         return m_kit.placeholder(ownWeapon(w));
     }
 
+    // HD_SHOWCASE: every creature lined up in the boss room, for looking at the models
     void HollowDescentApp::setupShowcase() {
         m_showcaseReady = true;
         const glm::vec3 centre = m_game->dungeon().trapdoor();
@@ -132,6 +139,7 @@ namespace hd::app {
         m_camera.setLockOnTarget(centre + glm::vec3(0.0f, 1.2f, 2.5f));
     }
 
+    // Swaps the models of what the hero holds and wears to match the rules' state
     void HollowDescentApp::refreshPlayerGear() {
         if (wornArmor() != m_gearArmor) respawnPlayer();
         if (m_gearWeapon == m_game->player().weapon() && m_gearShield == m_game->player().canBlock()) return;
@@ -176,6 +184,7 @@ namespace hd::app {
         m_gripClips = g;
     }
 
+    // Removes every entity of the last floor
     void HollowDescentApp::clearFloor() {
         for (const mge::Entity e : m_floorEntities)
             if (m_registry.valid(e)) m_registry.destroy(e);
@@ -196,6 +205,7 @@ namespace hd::app {
         m_itemViews.clear();
     }
 
+    // Places a static model in the world as entities (one per mesh node)
     auto HollowDescentApp::place(const mge::GpuModel& model, const glm::vec3& position, float yaw,
                                  float scale) -> std::vector<mge::Entity> {
         const mge::Entity holder = m_registry.create();
@@ -219,6 +229,8 @@ namespace hd::app {
         return {};
     }
 
+    // Builds the floor's models from the Dungeon's pieces: floors, walls, gates, props, torches (with their
+    // fire), chests, the bonfire, the creatures' models; then the occluders used for culling
     void HollowDescentApp::buildFloor() {
         clearFloor();
         buildOccluders();
@@ -302,6 +314,7 @@ namespace hd::app {
         MGE_LOG_INFO("HollowDescent", "Depth ", d.depth(), " (seed ", m_game->runSeed(), ")\n", d.toString());
     }
 
+    // The model and animation state for the newest creature (its look from lookFor(), App.h)
     void HollowDescentApp::addEnemyView() {
         const hd::Enemy& e = m_game->enemies()[m_enemyViews.size()];
         EnemyView v;
@@ -337,6 +350,7 @@ namespace hd::app {
         m_enemyViews.push_back(std::move(v));
     }
 
+    // Boxes for the walls, used to cull what stands behind them
     void HollowDescentApp::buildOccluders() {
         m_occluders.clear();
         struct Wall {
@@ -393,6 +407,7 @@ namespace hd::app {
         return lo.x <= hi.x ? (lo + hi) * 0.5f : glm::vec3(0.0f);
     }
 
+    // The model file of each relic
     auto HollowDescentApp::relicModel(hd::Relic r) -> std::string {
         std::string name = "prop_relic_";
         for (const char c : hd::relicInfo(r).name)
@@ -403,6 +418,7 @@ namespace hd::app {
         return name;
     }
 
+    // The bonfire's coiled sword and ashes, built in code
     auto HollowDescentApp::bonfireMesh() -> mge::MeshData {
         mge::MeshData mesh;
         for (int i = 0; i < 9; ++i) {
