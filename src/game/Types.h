@@ -165,6 +165,19 @@ namespace hd {
     };
     inline constexpr int kRelicCount = int(Relic::Count);
 
+    // One of the three things a chest, shrine or boss offers
+    enum class OfferKind : std::uint8_t {
+        Relic,
+        WeaponUpgrade, // +1 on the weapon in hand, free (chests only, while it can still grow)
+        Souls          // A pile of souls: only if every pool ran dry
+    };
+    struct Offer {
+        OfferKind kind = OfferKind::Souls;
+        Relic relic = Relic::Count; // kind == Relic
+        bool operator==(const Offer& o) const { return kind == o.kind && relic == o.relic; }
+        bool operator!=(const Offer& o) const { return !(*this == o); }
+    };
+
     // Isaac-style floor items (RPG Tools kit)
     enum class ItemKind : std::uint8_t {
         Map,     // Reveals the floor's layout

@@ -1321,7 +1321,8 @@ namespace {
                 break;
             case EventKind::WeaponUpgraded:
                 play(m_sndBoom, 0.4f);
-                m_sparks.burst(40, m_game->dungeon().forge() + glm::vec3(0.0f, 1.0f, 0.0f));
+                m_sparks.burst(40,
+                               e.position + glm::vec3(0.0f, 1.0f, 0.0f)); // The anvil, or the hero (a chest)
                 showMessage(std::string(m_game->weaponDef().name) + " +" + std::to_string(e.value), 1.5f);
                 break;
             case EventKind::ItemTaken: {
@@ -2545,13 +2546,19 @@ namespace {
             center.align = mge::ui::Align::Center;
             // Low on the screen: the relics on offer float above it, over the hero
             beginMenu("relic", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -40});
-            m_ui.label("CHOOSE A RELIC", center);
-            const std::array<hd::Relic, 3> choice = g.relicChoice();
+            m_ui.label("CHOOSE ONE", center);
+            const std::array<hd::Offer, 3> choice = g.relicChoice();
             int hovered = -1;
             for (int i = 0; i < 3; ++i) {
-                const hd::Relic r = choice[std::size_t(i)];
+                const hd::Offer offer = choice[std::size_t(i)];
+                const hd::Relic r = offer.relic;
                 std::string label = "A pile of souls", description = amount(80 * g.depth()) + " souls";
-                if (r != hd::Relic::Count) {
+                if (offer.kind == hd::OfferKind::WeaponUpgrade) {
+                    const std::string weapon(g.weaponDef().name);
+                    label = "Temper the " + weapon;
+                    description =
+                        "Your " + weapon + " becomes +" + std::to_string(g.weaponLevel() + 1) + ", free";
+                } else if (offer.kind == hd::OfferKind::Relic) {
                     const hd::RelicInfo info = hd::relicInfo(r);
                     label = std::string(info.name) + " (" + rarityName(info.rarity) + ")";
                     description = info.description;
@@ -3144,19 +3151,22 @@ namespace {
         // The relics on offer float over the hero while the choice is open, the hovered one larger
         void drawRelicChoice(const glm::mat4& view, glm::vec3 hero) {
             const glm::vec3 right = glm::normalize(glm::vec3(glm::inverse(view)[0]));
-            const std::array<hd::Relic, 3> choice = m_game->relicChoice();
+            const std::array<hd::Offer, 3> choice = m_game->relicChoice();
             for (int i = 0; i < 3; ++i) {
-                const hd::Relic r = choice[std::size_t(i)];
+                const hd::Offer offer = choice[std::size_t(i)];
                 const float bob = 0.06f * std::sin(m_clock * 2.0f + float(i) * 2.1f);
                 const float size = i == m_relicHover ? 3.4f : 2.5f;
                 const glm::vec3 at = hero + right * (float(i - 1) * 1.25f) + glm::vec3(0, 2.1f + bob, 0);
                 const glm::mat4 m = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), at),
                                                            m_clock * 0.9f + float(i), glm::vec3(0, 1, 0)),
                                                glm::vec3(size));
-                if (r == hd::Relic::Count)
+                if (offer.kind == hd::OfferKind::Souls)
                     drawModel(m_kit.souls(), glm::scale(m, glm::vec3(0.35f)));
-                else if (m_kit.hasPlaceholder(relicModel(r)))
-                    drawModel(m_kit.placeholder(relicModel(r)), m);
+                else if (offer.kind == hd::OfferKind::WeaponUpgrade) { // The weapon itself, around its middle
+                    const mge::GpuModel& w = weaponModel(m_game->weapon());
+                    drawModel(w, glm::translate(glm::scale(m, glm::vec3(0.42f)), -modelCentre(w)));
+                } else if (m_kit.hasPlaceholder(relicModel(offer.relic)))
+                    drawModel(m_kit.placeholder(relicModel(offer.relic)), m);
             }
         }
 

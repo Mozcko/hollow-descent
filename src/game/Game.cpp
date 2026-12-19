@@ -382,11 +382,11 @@ namespace hd {
 
     void Game::offerRelics(RelicSource source, int salt) {
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, salt + 7919 * m_choiceSalt++, 0x2e11cu));
-        std::array<Relic, 3> choice{Relic::Count, Relic::Count, Relic::Count};
+        std::array<Offer, 3> choice{};
         // Unique relics are offered until taken; the others never run out. A relic is offered once per choice
         auto taken = [&](Relic r) {
             return (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) ||
-                   std::find(choice.begin(), choice.end(), r) != choice.end();
+                   std::find(choice.begin(), choice.end(), Offer{OfferKind::Relic, r}) != choice.end();
         };
         for (std::size_t slot = 0; slot < 3; ++slot) {
             // Rarity odds by source (common, rare, cursed)
@@ -406,24 +406,35 @@ namespace hd {
                 for (int i = 0; i < kRelicCount; ++i)
                     if (relicInfo(Relic(i)).rarity != Rarity::Cursed && !taken(Relic(i)))
                         pool.push_back(Relic(i));
-            if (!pool.empty()) choice[slot] = pool[rng.nextBounded(std::uint32_t(pool.size()))];
+            if (!pool.empty())
+                choice[slot] = {OfferKind::Relic, pool[rng.nextBounded(std::uint32_t(pool.size()))]};
         }
-        m_choices.push_back(choice); // Relic::Count (a pile of souls) only if a pool ran dry
+        // Chests sometimes offer to temper the weapon in hand instead of the last relic
+        const float temper = source == RelicSource::Chest      ? Rules::kChestUpgradeChance
+                             : source == RelicSource::Treasure ? Rules::kTreasureUpgradeChance
+                                                               : 0.0f;
+        if (weaponLevel() < kMaxWeaponLevel && rng.nextFloat01() < temper)
+            choice[2] = {OfferKind::WeaponUpgrade};
+        m_choices.push_back(choice);
     }
 
     void Game::chooseRelic(int index) {
         if (m_choices.empty()) return;
-        const std::array<Relic, 3> choice = m_choices.front();
+        const std::array<Offer, 3> choice = m_choices.front();
         m_choices.erase(m_choices.begin());
         if (index < 0 || index > 2) return;
-        const Relic r = choice[std::size_t(index)];
-        if (r == Relic::Count) {
-            m_souls += 80 * m_depth;
-            m_events.push_back({EventKind::RelicChosen, m_position, int(r)});
+        const Offer offer = choice[std::size_t(index)];
+        switch (offer.kind) {
+        case OfferKind::Souls: m_souls += 80 * m_depth; break;
+        case OfferKind::Relic: addRelic(offer.relic); break;
+        case OfferKind::WeaponUpgrade: {
+            int& level = m_weaponLevels[std::size_t(m_slot)];
+            if (level < kMaxWeaponLevel) ++level;
+            m_events.push_back({EventKind::WeaponUpgraded, m_position, level});
             return;
         }
-        addRelic(r);
-        m_events.push_back({EventKind::RelicChosen, m_position, int(r)});
+        }
+        m_events.push_back({EventKind::RelicChosen, m_position, int(offer.relic)});
     }
 
     void Game::addRelic(Relic r) {

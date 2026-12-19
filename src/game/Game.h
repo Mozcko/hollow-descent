@@ -268,7 +268,7 @@ namespace hd {
 
         // Relic choices: three to pick one from (from a chest, a shrine, a boss or a late start)
         bool choosingRelic() const { return !m_choices.empty(); }
-        const std::array<Relic, 3>& relicChoice() const { return m_choices.front(); }
+        const std::array<Offer, 3>& relicChoice() const { return m_choices.front(); }
         int relicChoiceCount() const { return int(m_choices.size()); }
         void chooseRelic(int index); // 0..2; -1 = skip
 
@@ -431,7 +431,7 @@ namespace hd {
         int m_kills = 0;
         std::array<int, kStatCount> m_levels{};
         std::array<std::uint8_t, kRelicCount> m_relicCopies{};
-        std::vector<std::array<Relic, 3>> m_choices;
+        std::vector<std::array<Offer, 3>> m_choices;
         int m_choiceSalt = 0;
         std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
         int m_slot = 0;

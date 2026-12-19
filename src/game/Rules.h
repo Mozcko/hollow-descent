@@ -392,6 +392,9 @@ namespace hd {
         static int levelCost(int level) { return 120 + 70 * level + 12 * level * level; }
         // Souls to take a weapon from +level to +level+1 at a forge; each level adds 12 % damage
         static int forgeCost(int level) { return 150 + 130 * level; }
+        // How often a chest's third offer is a free +1 on the weapon in hand (while below the max)
+        static constexpr float kChestUpgradeChance = 0.3f;
+        static constexpr float kTreasureUpgradeChance = 0.5f;
         static float forgeDamage(int level) { return 1.0f + 0.12f * float(level); }
     };
 
