@@ -424,23 +424,35 @@ namespace hd::app {
             m_songBoss[std::size_t(act)] = m_audio->addSong(hd::music::boss(act));
         }
         m_audio->setBusVolume(mge::AudioBus::Music, 0.55f);
-        // Combat: our own takes (assets-src/custom/sfx_kit.py), else the synth presets
-        m_sndSwing = loadTakes("swing", mge::sfx::mutate(mge::sfx::click(), 0.4f, 7));
-        m_sndHit = loadTakes("hit", mge::sfx::hurt(3));
-        m_sndPlayerHit = loadTakes("player_hit", mge::sfx::explosion(5));
-        m_sndBlock = loadTakes("block", mge::sfx::mutate(mge::sfx::hurt(8), 0.5f, 2));
-        m_sndParry = loadTakes("parry", mge::sfx::mutate(mge::sfx::coin(21), 0.3f, 6));
-        m_sndCrit = loadTakes("crit", mge::sfx::mutate(mge::sfx::explosion(17), 0.3f, 2));
-        m_sndRest = m_audio->addSfx(mge::sfx::powerUp(2));
-        m_sndSouls = m_audio->addSfx(mge::sfx::coin(4));
-        m_sndRoll = m_audio->addSfx(mge::sfx::jump(6));
-        m_sndClick = m_audio->addSfx(mge::sfx::click(1));
-        m_sndCast = m_audio->addSfx(mge::sfx::mutate(mge::sfx::powerUp(9), 0.6f, 3));
-        m_sndChest = m_audio->addSfx(mge::sfx::powerUp(5));
-        m_sndDrink = m_audio->addSfx(mge::sfx::mutate(mge::sfx::coin(11), 0.5f, 4));
-        m_sndBoom = m_audio->addSfx(mge::sfx::explosion(9));
-        m_sndGate = m_audio->addSfx(mge::sfx::mutate(mge::sfx::explosion(31), 0.6f, 5));
-        m_sndTell = m_audio->addSfx(mge::sfx::mutate(mge::sfx::click(3), 0.7f, 8));
+        // Our own takes (assets-src/custom/sfx_kit.py); the engine's synth presets only if a file is missing
+        namespace sfx = mge::sfx;
+        m_sndSwing = loadTakes("swing", sfx::mutate(sfx::click(), 0.4f, 7));
+        m_sndSwingHeavy = loadTakes("swing_heavy", sfx::mutate(sfx::click(), 0.4f, 9));
+        m_sndHit = loadTakes("hit", sfx::hurt(3));
+        m_sndCrit = loadTakes("crit", sfx::mutate(sfx::explosion(17), 0.3f, 2));
+        m_sndPlayerHit = loadTakes("player_hit", sfx::explosion(5));
+        m_sndBlock = loadTakes("block", sfx::mutate(sfx::hurt(8), 0.5f, 2));
+        m_sndParry = loadTakes("parry", sfx::mutate(sfx::coin(21), 0.3f, 6));
+        m_sndGuardBreak = loadTakes("guard_break", sfx::explosion(5));
+        m_sndRoll = loadTakes("roll", sfx::jump(6));
+        m_sndTell = loadTakes("tell", sfx::mutate(sfx::click(3), 0.7f, 8));
+        m_sndKill = loadTakes("kill", sfx::coin(4));
+        m_sndCast = loadTakes("cast", sfx::mutate(sfx::powerUp(9), 0.6f, 3));
+        m_sndBoom = loadTakes("boom", sfx::explosion(9));
+        m_sndSouls = loadTakes("souls", sfx::coin(4));
+        m_sndPickup = loadTakes("pickup", sfx::coin(11));
+        m_sndDrink = loadTakes("drink", sfx::mutate(sfx::coin(11), 0.5f, 4));
+        m_sndRest = loadTakes("rest", sfx::powerUp(2));
+        m_sndRelic = loadTakes("relic", sfx::powerUp(2));
+        m_sndBuy = loadTakes("buy", sfx::coin(4));
+        m_sndForge = loadTakes("forge", sfx::explosion(9));
+        m_sndChest = loadTakes("chest", sfx::powerUp(5));
+        m_sndGate = loadTakes("gate", sfx::mutate(sfx::explosion(31), 0.6f, 5));
+        m_sndPropBreak = loadTakes("prop_break", sfx::hurt(8));
+        m_sndEquip = loadTakes("equip", sfx::click(1));
+        m_sndSecondWind = loadTakes("second_wind", sfx::powerUp(2));
+        m_sndClick = loadTakes("click", sfx::click(1), mge::AudioBus::Ui);
+        setRoomReverb(0);
     }
 
     // Starts a run: a new Game with a fresh seed, the hero's model for its race and gear, the first floor

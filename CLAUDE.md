@@ -69,6 +69,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Heroes: `assets-src/custom/clothes_kit.py` builds `clothes_<outfit>_<zone>.glb` (zones body, legs, feet, hood;
   armour in a slot replaces the zone it covers, and clothes hide the body segments under them) and `hair_*.glb`;
   armour pieces are `armor_<set>_<piece>.glb`. See `spawnHero` in `AppWorld.cpp`.
-- Combat sounds: `python3 assets-src/custom/sfx_kit.py assets/game/sfx` writes `sfx_<sound>_<take>.wav` (hit, crit,
-  player_hit, block, parry, swing; several takes each, the game picks one); other sounds are synth presets in `makeSounds` (`App.cpp`).
+- Sounds: `python3 assets-src/custom/sfx_kit.py assets/game/sfx` writes every effect as `sfx_<sound>_<take>.wav`
+  (26 sounds, several takes each; written dry and levelled). `makeSounds` (`App.cpp`) loads them (engine synth presets
+  only if a file is missing); the game picks a take, varies its pitch, pans it from where it happens and adds a stone
+  reverb per stratum on the effects bus (`AppEvents.cpp`). The interface plays on the UI bus, dry.
 - KayKit is gone (only `kaykit-src/` zips remain, as reference); don't add pack or placeholder content.
