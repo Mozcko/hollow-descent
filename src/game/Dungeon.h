@@ -151,6 +151,8 @@ namespace hd {
         int width() const { return m_width; }
         int height() const { return m_height; }
         bool floor(const glm::ivec2& c) const;
+        // True when the straight line a → b (ground plane) crosses only floor cells: no wall between them
+        bool lineOfSight(const glm::vec3& a, const glm::vec3& b) const;
         const std::vector<Room>& rooms() const { return m_rooms; }
         int bossRoom() const { return m_bossRoom; }
         int roomAt(const glm::ivec2& cell) const; // -1 in corridors

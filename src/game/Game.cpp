@@ -1603,7 +1603,7 @@ namespace hd {
             const Enemy& e = m_enemies[i];
             if (!e.alive()) continue;
             const float d = flatDistance(e.position, m_position);
-            if (d > range) continue;
+            if (d > range || !m_dungeon.lineOfSight(m_position, e.position)) continue; // Never through walls
             const float angle = std::abs(wrapAngle(yawOf(e.position - m_position) - m_yaw));
             const float score = d + angle * 3.0f;
             if (score < bestScore) {

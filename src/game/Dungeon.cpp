@@ -8,6 +8,7 @@
 #include <mge/procgen/Primitives.h>
 
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <cmath>
 #include <queue>
@@ -290,6 +291,36 @@ namespace hd {
                 m_obstacles.push_back(
                     {p + glm::vec3(0.0f, kWallHeight * 0.5f, 0.0f), {1.5f, kWallHeight, 1.5f}});
             }
+    }
+
+    bool Dungeon::lineOfSight(const glm::vec3& a, const glm::vec3& b) const {
+        // Grid traversal (Amanatides & Woo): visit every cell the segment touches, in order
+        glm::ivec2 cell = cellAt(a);
+        const glm::ivec2 last = cellAt(b);
+        if (!floor(cell)) return false;
+        const glm::vec2 from{a.x / kCell, a.z / kCell};
+        const glm::vec2 delta{(b.x - a.x) / kCell, (b.z - a.z) / kCell};
+        const glm::ivec2 step{delta.x > 0.0f ? 1 : -1, delta.y > 0.0f ? 1 : -1};
+        auto boundary = [&](int axis) { // Segment fraction to the next cell border on that axis (inf if none)
+            if (delta[axis] == 0.0f) return std::numeric_limits<float>::infinity();
+            const float next = float(cell[axis] + (step[axis] > 0 ? 1 : 0));
+            return (next - from[axis]) / delta[axis];
+        };
+        const glm::vec2 stride{
+            delta.x != 0.0f ? std::abs(1.0f / delta.x) : std::numeric_limits<float>::infinity(),
+            delta.y != 0.0f ? std::abs(1.0f / delta.y) : std::numeric_limits<float>::infinity()};
+        glm::vec2 t{boundary(0), boundary(1)};
+        for (int guard = 0; cell != last && guard < 4 * (m_width + m_height); ++guard) {
+            if (t.x < t.y) {
+                cell.x += step.x;
+                t.x += stride.x;
+            } else {
+                cell.y += step.y;
+                t.y += stride.y;
+            }
+            if (!floor(cell)) return false;
+        }
+        return true;
     }
 
     bool Dungeon::blocked(const glm::vec2& p, float margin) const {

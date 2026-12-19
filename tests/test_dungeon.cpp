@@ -99,3 +99,31 @@ TEST_CASE("Four strata of 2, 2, 2 and 1 floors; each ends with its Warden") {
             CHECK(bossOfDepth(depth) != EnemyKind::Warden);
     }
 }
+
+TEST_CASE("Line of sight: clear inside a room, cut by the walls between rooms") {
+    for (std::uint32_t seed = 1; seed <= 10; ++seed) {
+        const Dungeon d = Dungeon::generate(seed, 1);
+        const Room& start = d.rooms()[0];
+        // Opposite corners of the same room see each other
+        const glm::vec3 a = Dungeon::cellCenter(start.min);
+        const glm::vec3 b = Dungeon::cellCenter(start.max - glm::ivec2(1));
+        CHECK(d.lineOfSight(a, b));
+        CHECK(d.lineOfSight(b, a));
+        // Nothing is seen from inside a wall, nor through one
+        glm::ivec2 wall{-1};
+        for (int y = start.min.y; y < start.max.y && wall.x < 0; ++y)
+            if (!d.floor({start.min.x - 1, y})) wall = {start.min.x - 1, y};
+        for (int x = start.min.x; x < start.max.x && wall.x < 0; ++x)
+            if (!d.floor({x, start.min.y - 1})) wall = {x, start.min.y - 1};
+        REQUIRE(wall.x >= 0);
+        CHECK_FALSE(d.lineOfSight(Dungeon::cellCenter(wall), a));
+        CHECK_FALSE(d.lineOfSight(a, Dungeon::cellCenter(wall)));
+        // A straight line between two floor cells is clear exactly when every cell on it is floor
+        int blocked = 0;
+        for (const Room& r : d.rooms()) {
+            const glm::vec3 c = r.center();
+            if (!d.lineOfSight(start.center(), c)) ++blocked;
+        }
+        CHECK(blocked > 0); // Some rooms are always hidden behind walls
+    }
+}

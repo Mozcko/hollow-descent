@@ -800,3 +800,25 @@ TEST_CASE("Shields are gear: any class can block with one; better shields cost w
     }
     CHECK(found);
 }
+
+TEST_CASE("Lock-on only picks enemies the player can see, never through walls") {
+    Game g = quiet();
+    const Dungeon& d = g.dungeon();
+    const glm::vec3 me = g.playerPosition();
+    // A floor cell close by but hidden behind a wall
+    glm::vec3 hidden{0.0f};
+    bool found = false;
+    for (int z = 0; z < d.height() && !found; ++z)
+        for (int x = 0; x < d.width() && !found; ++x) {
+            const glm::vec3 c = Dungeon::cellCenter({x, z});
+            if (d.floor({x, z}) && glm::distance(c, me) < 12.0f && !d.lineOfSight(me, c)) {
+                hidden = c;
+                found = true;
+            }
+        }
+    REQUIRE(found);
+    g.addEnemy(EnemyKind::Minion, hidden);
+    CHECK(g.lockOnCandidate() == -1);
+    g.addEnemy(EnemyKind::Minion, ahead(g, 3.0f));
+    CHECK(g.lockOnCandidate() == 1);
+}
