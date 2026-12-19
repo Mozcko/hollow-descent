@@ -87,9 +87,15 @@ namespace hd::app {
         if (zombie) return clipOr("Zombie_Scratch");
         switch (e.kind) {
         case EnemyKind::Rogue:
-        case EnemyKind::Stalker: return clipOr("Melee_Hook");
+        case EnemyKind::Stalker:
+        case EnemyKind::Skitterer:
+        case EnemyKind::Shade: return clipOr("Melee_Hook");
         case EnemyKind::Warrior:
+        case EnemyKind::Lancer:
+        case EnemyKind::Husk:
         case EnemyKind::Warden: return clipOr("Sword_Regular_B");
+        case EnemyKind::Golem:
+        case EnemyKind::ForgeColossus: return clipOr("Sword_Heavy_Combo");
         default: return clipOr("Sword_Regular_A");
         }
     }
@@ -291,6 +297,22 @@ namespace hd::app {
                                 m_clock, true);
             m_merchant.update(m_registry, dt, at, m_merchantYaw);
         }
+        // Archivist Lyra & Forgemaster Krag: idle softly and turn toward the player when nearby
+        auto updateNpc = [&](hd::Actor& npc, bool present, const glm::vec3& at, float& yaw, hd::Race race,
+                             const char* idleClip) {
+            if (!present || !npc.valid()) return;
+            const glm::vec3 to = m_game->player().position() - at;
+            const bool near = glm::length(glm::vec2(to.x, to.z)) < 7.0f;
+            const float want = near ? std::atan2(to.x, to.z) : 0.0f;
+            const float turn = std::remainder(want - yaw, glm::two_pi<float>());
+            yaw += turn * std::min(1.0f, dt * 4.0f);
+            const bool talking = m_screen == Screen::Dialogue;
+            const int clip = npc.clip(talking && near ? "Idle_Talking_Loop" : idleClip);
+            npc.play(clip >= 0 ? clip : npc.clip("Idle_Loop"), m_clock, true);
+            npc.update(m_registry, dt, at, yaw, raceBuild(race));
+        };
+        updateNpc(m_lyra, dungeon.hasLyra(), dungeon.lyra(), m_lyraYaw, Race::Elf, "Idle_Loop");
+        updateNpc(m_krag, dungeon.hasKrag(), dungeon.krag(), m_kragYaw, Race::Orc, "Idle_FoldArms_Loop");
         // Spikes rise and sink, gates fall and lift, the trapdoor opens
         for (std::size_t i = 0; i < m_spikes.size(); ++i) {
             if (!m_registry.valid(m_spikes[i])) continue;

@@ -7,6 +7,7 @@
 #include "app/animation/AnimLibrary.h"
 #include "app/world/Kit.h"
 #include "app/audio/Music.h"
+#include "app/audio/Voice.h"
 #include "app/core/Settings.h"
 #include "game/run/Game.h"
 #include "game/core/Lore.h"
@@ -55,7 +56,9 @@ namespace hd::app {
         Dead,
         Victory,
         Prologue, // The story's opening, block by block (before the first run, or from the title)
-        Shop      // A soul altar's or the Peddler's wares
+        Shop,     // A soul altar's or the Peddler's wares
+        Dialogue, // Multi-page NPC or Lore Tablet dialogue with Animalese speech
+        Codex     // Persistent journal of discovered lore entries
     };
 
     // A health bar's "ghost": the recent damage, held for a moment and then drained toward the real value
@@ -142,14 +145,14 @@ namespace hd::app {
         }
         return "";
     }
-    // --- Placeholder characters (Quaternius, temporary: our own models replace them) ---
+    // --- Characters (all code-generated on the universal rig) ---
 
     using hd::Race;
     // The race's build on the shared rig: width (x, z) and height (y)
     inline glm::vec3 raceBuild(Race r) {
         switch (r) {
-        case Race::Elf: return {0.94f, 1.04f, 0.94f};
-        case Race::Orc: return {1.1f, 1.05f, 1.1f};
+        case Race::Elf: return {0.96f, 1.03f, 0.96f};
+        case Race::Orc: return {1.04f, 1.04f, 1.04f};
         default: return glm::vec3(1.0f);
         }
     }
@@ -162,47 +165,30 @@ namespace hd::app {
         static const char* names[] = {"human", "elf", "orc"};
         return std::string("body_") + names[std::size_t(race)] + (female ? "_female" : "_male");
     }
-    // A class's clothes (assets/game/characters/clothes_<outfit>_<zone>.glb, made by
-    // assets-src/custom/clothes_kit.py): zones body (torso, hips, arms), legs, feet, and the rogue's hood
-    inline std::vector<std::string> outfitParts(hd::PlayerClass c) {
-        switch (c) {
-        case hd::PlayerClass::Knight: // The surcoat is worn over whatever armour
-            return {"clothes_tunic_body", "clothes_tunic_legs", "clothes_tunic_feet",
-                    "clothes_knight_surcoat"};
-        case hd::PlayerClass::Rogue:
-            return {"clothes_rogue_body", "clothes_rogue_legs", "clothes_rogue_feet", "clothes_rogue_hood"};
-        case hd::PlayerClass::Mage: return {"clothes_robe_body", "clothes_robe_legs", "clothes_robe_feet"};
-        case hd::PlayerClass::Barbarian: return {"clothes_barbarian_legs", "clothes_barbarian_feet"};
-        default: return {};
-        }
+    inline bool hidesHair(hd::ArmorId helm) {
+        return helm != hd::ArmorId::Count && helm != hd::ArmorId::ExileCrown &&
+               helm != hd::ArmorId::ArcanistCirclet;
     }
-    // The body segments under an armour piece: hidden, so wider bodies (female, orc) don't show through it
+    // The body segments under an armour piece: hidden so wider bodies (female, orc) never poke through.
+    // Every piece is 100% modular across all classes (assets-src/custom/armor_kit.py).
     inline std::vector<std::string_view> hiddenUnder(hd::ArmorId a) {
         switch (hd::armorDef(a).slot) {
         case hd::ArmorSlot::Helm:
-            if (a == hd::ArmorId::PlateHelm) return {"seg_head"}; // Closed; caps and coifs show the face
+            if (a == hd::ArmorId::PlateHelm || a == hd::ArmorId::SentinelHelm) return {"seg_head"};
             return {};
-        case hd::ArmorSlot::Chest: return {"seg_torso"};
-        case hd::ArmorSlot::Gauntlets: return {"seg_hand_l", "seg_hand_r"};
-        case hd::ArmorSlot::Greaves:
-            if (a == hd::ArmorId::LeatherBoots) return {"seg_foot_l", "seg_foot_r"};
-            return {"seg_thigh_l", "seg_thigh_r", "seg_shin_l", "seg_shin_r", "seg_foot_l", "seg_foot_r"};
-        default: return {};
-        }
-    }
-    // The body segments a piece of clothing hides (assets-src/custom/body_base.py names them)
-    inline std::vector<std::string_view> hiddenBy(const std::string& part) {
-        auto ends = [&](std::string_view zone) {
-            return part.size() >= zone.size() &&
-                   part.compare(part.size() - zone.size(), zone.size(), zone) == 0;
-        };
-        if (ends("_body"))
+        case hd::ArmorSlot::Chest:
+            if (a == hd::ArmorId::ExileHarness) return {"seg_torso", "seg_hips"};
+            if (a == hd::ArmorId::LeatherJerkin || a == hd::ArmorId::ChainHauberk ||
+                a == hd::ArmorId::PlateCuirass || a == hd::ArmorId::SentinelCuirass)
+                return {"seg_torso", "seg_hips", "seg_upperarm_l", "seg_upperarm_r"};
             return {"seg_torso",      "seg_hips",      "seg_upperarm_l",
                     "seg_upperarm_r", "seg_forearm_l", "seg_forearm_r"};
-        if (ends("_legs")) return {"seg_thigh_l", "seg_thigh_r", "seg_shin_l", "seg_shin_r"};
-        if (ends("_feet")) return {"seg_foot_l", "seg_foot_r"};
-        if (ends("_hood")) return {"seg_head"};
-        return {};
+        case hd::ArmorSlot::Gauntlets: return {"seg_forearm_l", "seg_forearm_r", "seg_hand_l", "seg_hand_r"};
+        case hd::ArmorSlot::Greaves:
+            return {"seg_hips",   "seg_thigh_l", "seg_thigh_r", "seg_shin_l",
+                    "seg_shin_r", "seg_foot_l",  "seg_foot_r"};
+        default: return {};
+        }
     }
     // Grips on the universal rig's hands (T-pose: the hand's X is up, Y along the arm, Z forward). Weapons
     // point along their +Y with the grip at the origin
@@ -227,7 +213,7 @@ namespace hd::app {
         return t;
     }
 
-    // How an enemy looks (placeholder bodies, outfit pieces and weapons)
+    // How an enemy looks (native abyss creature models)
     struct EnemyLook {
         std::string body;
         std::vector<std::string> parts;
@@ -240,12 +226,20 @@ namespace hd::app {
         // weapons only. The bosses are their elders (the rules scale them up)
         switch (kind) {
         case EnemyKind::Minion: return {"crt_crawler", {}, "", "", false, true}; // Shambles and claws
+        case EnemyKind::Skitterer: return {"crt_skitterer", {}, "", "", false, true};
         case EnemyKind::Warrior: return {"crt_carapace", {}, "", "", false, false};
         case EnemyKind::Rogue: return {"crt_stalker", {}, "", "", false, false};
+        case EnemyKind::Lancer: return {"crt_lancer", {}, "", "", false, false};
         case EnemyKind::Mage: return {"crt_echo", {}, "", "", false, false};
+        case EnemyKind::Spitter: return {"crt_spitter", {}, "", "", false, false};
+        case EnemyKind::Husk: return {"crt_husk", {}, "", "", false, true};
+        case EnemyKind::Golem: return {"crt_golem", {}, "", "", false, false};
+        case EnemyKind::Shade: return {"crt_shade", {}, "", "", false, false};
         case EnemyKind::Brute: return {"crt_shellback", {}, "", "", false, false};
         case EnemyKind::Hexer: return {"crt_matron", {}, "", "", false, false};
         case EnemyKind::Stalker: return {"crt_gilded", {}, "", "", false, false};
+        case EnemyKind::AbyssalWeaver: return {"crt_weaver", {}, "", "", false, false};
+        case EnemyKind::ForgeColossus: return {"crt_colossus", {}, "", "", false, false};
         case EnemyKind::Warden: return {"crt_warden", {}, "", "", false, false};
         default: return {"crt_crawler", {}, "", "", false, true};
         }
@@ -515,6 +509,11 @@ namespace hd::app {
 
         void shopMenu();
 
+        void startDialogue(hd::lore::Dialogue dialogue, VoiceProfile voice, Screen returnTo);
+        void dialogueMenu();
+        void openCodex(Screen from);
+        void codexMenu();
+
         // What the altar offers floats over its table, turning slowly
         void drawAltarWares();
 
@@ -548,9 +547,6 @@ namespace hd::app {
 
         void drawPickup(const mge::GpuModel& model, const glm::mat4& at);
 
-        // A ring of stones and ashes under the bonfire's spear
-        static mge::MeshData bonfireMesh();
-
         void capture(std::uint32_t width, std::uint32_t height);
 
         mge::PlatformModule* m_platform = nullptr;
@@ -571,8 +567,11 @@ namespace hd::app {
             int playerClass = -1; // -1: no preview
             Race race = Race::Human;
             bool female = false;
+            WornArmor armor{};
+            hd::WeaponId weapon = hd::WeaponId::Count;
             bool operator==(const PreviewKey& o) const {
-                return playerClass == o.playerClass && race == o.race && female == o.female;
+                return playerClass == o.playerClass && race == o.race && female == o.female &&
+                       armor == o.armor && weapon == o.weapon;
             }
         };
         hd::Actor m_preview; // The class select's hero
@@ -598,8 +597,20 @@ namespace hd::app {
         std::vector<hd::Actor> m_chestActors; // Chests (animated)
         hd::Actor m_merchant;                 // The Peddler (when the floor has him)
         float m_merchantYaw = 0.0f, m_merchantNod = 0.0f;
+        hd::Actor m_lyra; // Archivist Lyra (odd depths)
+        float m_lyraYaw = 0.0f;
+        hd::Actor m_krag; // Forgemaster Krag (forge / even depths)
+        float m_kragYaw = 0.0f;
         hd::Shop m_shop = hd::Shop::Altar; // The one open on Screen::Shop
         std::string m_shopLine;            // What it says to you
+        TypewriterSpeech m_speech;         // Active dialogue / prologue / peddler typewriter + voice blips
+        TypewriterSpeech m_bossSpeech;     // Non-blocking Custodian boss-entry subtitle + voice
+        float m_bossLineTimer = 0.0f;
+        hd::lore::Dialogue m_dialogue;
+        VoiceProfile m_dialogueVoice = VoiceProfile::Narrator;
+        int m_dialoguePage = 0;
+        Screen m_dialogueReturn = Screen::Game;
+        Screen m_codexFrom = Screen::Title;
         std::vector<float> m_chestOpenTime;
         std::vector<std::vector<mge::Entity>> m_props;
         std::vector<WeaponView> m_weaponViews;
@@ -618,7 +629,7 @@ namespace hd::app {
         std::unique_ptr<mge::InstanceBuffer> m_instances;
         std::unique_ptr<mge::ShadowMap> m_shadows;
         mge::RenderQueue m_queue;
-        mge::GpuMesh m_bonfireMesh, m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
+        mge::GpuMesh m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
         Screen m_inventoryFrom = Screen::Game;
         mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
         mge::ui::Context m_ui;

@@ -134,8 +134,10 @@ namespace hd::app {
         if (m_ui.button("Descend")) {
             m_pickAct = false;
             m_screen = Screen::ClassSelect;
-            if (m_progress.runs == 0) startPrologue(Screen::ClassSelect); // The story opens the first run
         }
+        if (m_ui.button("Codex (" + std::to_string(m_progress.codexCount()) + "/" +
+                        std::to_string(hd::lore::kCodexCount) + ")"))
+            openCodex(Screen::Title);
         if (m_ui.button("Prologue")) startPrologue(Screen::Title);
         if (m_ui.button("Settings")) {
             m_settingsFromTitle = true;
@@ -152,11 +154,15 @@ namespace hd::app {
         const auto half = mge::ui::Size::percent(last ? 1.0f : 0.5f);
         m_ui.nextSize(half, mge::ui::Size::autoSize());
         if (m_ui.button(last ? "Descend" : "Continue")) {
-            if (last) {
+            if (!m_speech.finished()) {
+                m_speech.revealAll();
+            } else if (last) {
                 endPrologue();
             } else {
                 ++m_prologueBlock;
                 m_prologueStart = m_clock;
+                m_speech.start(std::string(hd::lore::kPrologue[std::size_t(m_prologueBlock)]),
+                               VoiceProfile::Narrator);
             }
         }
         m_ui.nextSize(half, mge::ui::Size::autoSize());
@@ -284,6 +290,9 @@ namespace hd::app {
         title.align = mge::ui::Align::Center;
         m_ui.label("PAUSED", title);
         if (m_ui.button("Resume")) resume();
+        if (m_ui.button("Codex (" + std::to_string(m_progress.codexCount()) + "/" +
+                        std::to_string(hd::lore::kCodexCount) + ")"))
+            openCodex(Screen::Pause);
         if (m_ui.button("Settings")) {
             m_settingsFromTitle = false;
             m_screen = Screen::Settings;
@@ -299,6 +308,92 @@ namespace hd::app {
             m_screen = Screen::Title;
         }
         if (m_ui.button("Quit")) requestStop();
+        endMenu();
+    }
+
+    void HollowDescentApp::startDialogue(hd::lore::Dialogue dialogue, VoiceProfile voice, Screen returnTo) {
+        m_dialogue = std::move(dialogue);
+        m_dialogueVoice = voice;
+        m_dialoguePage = 0;
+        m_dialogueReturn = returnTo;
+        if (m_dialogue.codexUnlock >= 0 && m_progress.unlockCodex(m_dialogue.codexUnlock)) {
+            showMessage("Codex updated: " +
+                            std::string(hd::lore::kCodex[std::size_t(m_dialogue.codexUnlock)].title),
+                        3.5f);
+            saveProgress();
+        }
+        if (!m_dialogue.pages.empty()) m_speech.start(std::string(m_dialogue.pages[0].text), m_dialogueVoice);
+        m_screen = Screen::Dialogue;
+        m_platform->setCursorLocked(false);
+    }
+
+    void HollowDescentApp::dialogueMenu() {
+        if (m_dialogue.pages.empty()) {
+            m_screen = m_dialogueReturn;
+            if (m_screen == Screen::Game) resume();
+            return;
+        }
+        const int idx = std::clamp(m_dialoguePage, 0, int(m_dialogue.pages.size()) - 1);
+        const hd::lore::DialoguePage& page = m_dialogue.pages[std::size_t(idx)];
+        const bool last = idx + 1 >= int(m_dialogue.pages.size());
+        beginMenu("dialogue", mge::ui::Anchor::Bottom, {820, 0}, mge::ui::Axis::Column, {0, -40});
+        m_ui.label(std::string(page.speaker));
+        mge::ui::TextOptions body;
+        body.wrap = true;
+        m_ui.label(std::string(m_speech.visible()), body);
+        m_ui.beginRow();
+        m_ui.nextSize(mge::ui::Size::percent(last ? 1.0f : 0.65f), mge::ui::Size::autoSize());
+        if (m_ui.button(m_speech.finished() ? (last ? "Close" : "Continue") : "Reveal")) {
+            if (!m_speech.finished()) {
+                m_speech.revealAll();
+            } else if (last) {
+                m_speech.clear();
+                m_screen = m_dialogueReturn;
+                if (m_screen == Screen::Game) resume();
+            } else {
+                ++m_dialoguePage;
+                m_speech.start(std::string(m_dialogue.pages[std::size_t(m_dialoguePage)].text),
+                               m_dialogueVoice);
+            }
+        }
+        if (!last) {
+            m_ui.nextSize(mge::ui::Size::percent(0.35f), mge::ui::Size::autoSize());
+            if (m_ui.button("Leave")) {
+                m_speech.clear();
+                m_screen = m_dialogueReturn;
+                if (m_screen == Screen::Game) resume();
+            }
+        }
+        m_ui.endLayout();
+        endMenu();
+    }
+
+    void HollowDescentApp::openCodex(Screen from) {
+        m_codexFrom = from;
+        m_screen = Screen::Codex;
+        m_platform->setCursorLocked(false);
+    }
+
+    void HollowDescentApp::codexMenu() {
+        beginMenu("codex", mge::ui::Anchor::Center, {820, 0}, mge::ui::Axis::Column, {0, 0});
+        mge::ui::TextOptions center;
+        center.align = mge::ui::Align::Center;
+        m_ui.label("CODEX (" + std::to_string(m_progress.codexCount()) + "/" +
+                       std::to_string(hd::lore::kCodexCount) + ")",
+                   center);
+        m_ui.beginScroll("codex_entries", 460.0f);
+        for (int i = 0; i < hd::lore::kCodexCount; ++i) {
+            const hd::lore::CodexEntry& entry = hd::lore::kCodex[std::size_t(i)];
+            const bool unlocked = m_unlockAll || m_progress.hasCodex(i);
+            heading(unlocked ? std::string(entry.title).c_str() : "???");
+            if (unlocked) {
+                note("[" + std::string(entry.category) + "] " + std::string(entry.text));
+            } else {
+                note("Explore tablets and speak with travellers in the abyss.");
+            }
+        }
+        m_ui.endScroll();
+        if (m_ui.button("Back") || m_ui.backPressed()) m_screen = m_codexFrom;
         endMenu();
     }
 

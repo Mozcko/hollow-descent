@@ -113,6 +113,12 @@ namespace hd {
         WeaponId weapon = WeaponId::Sword;
     };
 
+    struct TabletSpawn {
+        glm::vec3 position{0.0f};
+        float yaw = 0.0f;
+        int codexId = 0;
+    };
+
     // A 4 × 4 m tile of spikes that rises and sinks in a cycle
     struct SpikeTrap {
         glm::vec3 center{0.0f};
@@ -186,6 +192,11 @@ namespace hd {
         glm::vec3 altar() const { return m_altar; }
         bool hasMerchant() const { return m_hasMerchant; }
         glm::vec3 merchant() const { return m_merchant; }
+        bool hasLyra() const { return m_hasLyra; }
+        glm::vec3 lyra() const { return m_lyra; }
+        bool hasKrag() const { return m_hasKrag; }
+        glm::vec3 krag() const { return m_krag; }
+        const std::vector<TabletSpawn>& tablets() const { return m_tablets; }
         const std::vector<SpikeTrap>& traps() const { return m_traps; }
         const std::vector<BreakableSpawn>& breakables() const { return m_breakables; }
         const std::vector<Gate>& gates() const { return m_gates; }
@@ -240,6 +251,9 @@ namespace hd {
         glm::vec3 m_forge{0.0f};
         bool m_hasAltar = false, m_hasMerchant = false;
         glm::vec3 m_altar{0.0f}, m_merchant{0.0f};
+        bool m_hasLyra = false, m_hasKrag = false;
+        glm::vec3 m_lyra{0.0f}, m_krag{0.0f};
+        std::vector<TabletSpawn> m_tablets;
         std::vector<SpikeTrap> m_traps;
         std::vector<BreakableSpawn> m_breakables;
         std::vector<bool> m_broken;

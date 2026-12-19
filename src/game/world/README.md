@@ -7,7 +7,8 @@ It provides:
 - **Layout**: `rooms()` (start, boss, treasure, shrine, forge, soul altar, the Peddler, ordinary), `floor(cell)`,
   `roomAt(cell)`, `toString()` (an ASCII picture for debugging).
 - **What the view draws**: `pieces()` (floors, walls, gates, pillars, furniture), and what the rules place:
-  enemy spawns, chests, weapons, breakable props, floor items, spike traps.
+  16 stratum-weighted enemy spawns, chests, weapons, breakable props, 5 floor items, spike traps, friendly NPCs
+  (Archivist Lyra, Forgemaster Krag, the Peddler), and carved Lore Tablets (`tablets()`).
 - **Physics**: `collider()` (boxes for capsule moves and raycasts), `navmesh()` (paths for the creatures),
   `lineOfSight(a, b)`.
 - **State that changes**: the boss room's gates (`setGatesClosed`) and broken props (`breakProp`).

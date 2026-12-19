@@ -23,12 +23,20 @@ classDiagram
         #summonsOnPhaseTwo() bool
     }
     Enemy <|-- Crawler : Minion
+    Enemy <|-- Skitterer : rapid claws
     Enemy <|-- Carapace : Warrior
     Enemy <|-- CrystalStalker : Rogue
+    Enemy <|-- Lancer : lunging reach
     Enemy <|-- Echo : Mage
+    Enemy <|-- Spitter : acid lobber
+    Enemy <|-- Husk : heavy cleave
+    Enemy <|-- Golem : forge slams
+    Enemy <|-- Shade : dash assassin
     Enemy <|-- Shellback : boss of depth 1
-    Enemy <|-- EchoMatron : boss of depth 3
-    Enemy <|-- GildedStalker : boss of depth 5
+    Enemy <|-- EchoMatron : boss (volleys + summons)
+    Enemy <|-- GildedStalker : boss (dashes)
+    Enemy <|-- AbyssalWeaver : boss of depth 3
+    Enemy <|-- ForgeColossus : boss of depth 5
     Enemy <|-- Warden : boss closing every act
 ```
 

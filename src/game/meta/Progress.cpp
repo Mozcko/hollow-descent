@@ -43,6 +43,8 @@ namespace hd {
         o["totalKills"] = totalKills;
         o["classes"] = int(classes);
         o["actsUnlocked"] = actsUnlocked;
+        o["seenPrologue"] = seenPrologue;
+        o["codexMask"] = int(codexMask);
         return o;
     }
 
@@ -55,6 +57,8 @@ namespace hd {
         p.totalKills = value.integer("totalKills");
         p.classes = std::uint32_t(value.integer("classes")) | 1u;
         p.actsUnlocked = std::clamp(value.integer("actsUnlocked"), 1, kStartingActs);
+        p.seenPrologue = value["seenPrologue"].isBool() ? value["seenPrologue"].asBool() : (p.runs > 0);
+        p.codexMask = value["codexMask"].isNumber() ? std::uint32_t(value.integer("codexMask")) : 0u;
         out = p;
         return true;
     }
@@ -72,7 +76,12 @@ namespace hd {
                                             v.object()["actsUnlocked"] = 1;
                                             return true;
                                         }};
-        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion, {fromV1});
+        const mge::SaveMigration fromV2{2, [](mge::json::Value& v) {
+                                            v.object()["seenPrologue"] = v.integer("runs") > 0;
+                                            v.object()["codexMask"] = 0;
+                                            return true;
+                                        }};
+        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion, {fromV1, fromV2});
         if (!read) {
             if (error) *error = read.error;
             return false;

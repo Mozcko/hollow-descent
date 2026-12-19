@@ -85,6 +85,18 @@ namespace hd {
         case Interaction::Merchant:
             m_events.push_back({EventKind::ShopOpened, m_dungeon.merchant(), int(Shop::Merchant)});
             break;
+        case Interaction::Lyra:
+            m_events.push_back({EventKind::NpcTalked, m_dungeon.lyra(), 0}); // lore::NpcKind::Lyra
+            break;
+        case Interaction::Krag:
+            m_events.push_back({EventKind::NpcTalked, m_dungeon.krag(), 1}); // lore::NpcKind::Krag
+            break;
+        case Interaction::Tablet:
+            if (const int idx = nearTablet(); idx >= 0) {
+                const TabletSpawn& t = m_dungeon.tablets()[std::size_t(idx)];
+                m_events.push_back({EventKind::TabletRead, t.position, t.codexId});
+            }
+            break;
         case Interaction::Bonfire:
             // One rest per floor heals and refills; the bonfire is also where levels are bought (the view)
             if (!m_rested) {

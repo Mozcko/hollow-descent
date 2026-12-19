@@ -88,6 +88,9 @@ namespace hd {
         float oilLeft() const { return m_oilTimer; }
         float wardLeft() const { return m_wardTimer; }
         float draughtLeft() const { return m_draughtTimer; }
+        float ironLeft() const { return m_ironTimer; }
+        float arcaneLeft() const { return m_arcaneTimer; }
+        float shadowBonusLeft() const { return m_shadowBonusTimer; }
         bool soulLure() const { return m_soulLure; }
 
         // Weapons: two hands, the active one swaps; levels are per weapon in hand
@@ -111,10 +114,13 @@ namespace hd {
         // Armour: one piece per slot (Count = none), the rest in the bag
         ArmorId armor(ArmorSlot slot) const { return m_armor[std::size_t(slot)]; }
         const std::vector<ArmorId>& storedArmor() const { return m_storedArmor; }
-        float defence() const;    // Fraction of damage taken off
-        float poise() const;      // Damage absorbed before flinching
-        float equipLoad() const;  // Total armour weight
-        float loadFactor() const; // 0 (no armour) .. 1 (heavyLoad or more)
+        float defence() const;            // Fraction of damage taken off
+        float poise() const;              // Damage absorbed before flinching
+        float magicBonus() const;         // Additive bonus to magic damage from robes/armor
+        float armorStaminaRegen() const;  // Additive bonus to stamina regen from light armor
+        float armorBackstabBonus() const; // Additive bonus to backstab/riposte multiplier
+        float equipLoad() const;          // Total armour weight
+        float loadFactor() const;         // 0 (no armour) .. 1 (heavyLoad or more)
         bool canBlock() const {
             return armor(ArmorSlot::Shield) != ArmorId::Count && weaponDef().grip == Grip::OneHanded;
         }
@@ -150,8 +156,10 @@ namespace hd {
         Consumable m_selected = Consumable::Count;
         Consumable m_using = Consumable::Count; // During UseItem / Throw
         bool m_itemDone = false;                // The effect started, or the item left the hand
-        // Seconds left on each buff (weapon oil, ward, stamina draught)
+        // Seconds left on each buff (weapon oil, ward, stamina draught, iron elixir, arcane tonic, shadow
+        // cloak)
         float m_oilTimer = 0.0f, m_wardTimer = 0.0f, m_draughtTimer = 0.0f;
+        float m_ironTimer = 0.0f, m_arcaneTimer = 0.0f, m_shadowBonusTimer = 0.0f;
         bool m_soulLure = false; // Until the floor ends
         glm::vec3 m_position{0.0f};
         // Facing, radians around Y: 0 looks down +Z, pi (the start) down -Z

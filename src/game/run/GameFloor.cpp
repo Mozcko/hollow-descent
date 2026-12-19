@@ -145,6 +145,8 @@ namespace hd {
             if (it.kind == ItemKind::Map) m_mapRevealed = true;
             if (it.kind == ItemKind::Compass) m_compass = true;
             if (it.kind == ItemKind::Lantern) m_lantern = true;
+            if (it.kind == ItemKind::WayfinderBell) m_wayfinderBell = true;
+            if (it.kind == ItemKind::PactSignet) m_pactSignet = true;
             m_events.push_back({EventKind::ItemTaken, it.position, int(it.kind)});
         }
         for (Pickup& p : m_pickups) {

@@ -14,8 +14,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.
 - Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
 - Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
-  quit), `HD_SHOWCASE=1` (every enemy lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
-  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..10`, `HD_ARMOR=0..2` (a full leather, chain or plate set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+  quit), `HD_SHOWCASE=1` (all 16 native abyss enemies lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
+  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..19`, `HD_ARMOR=0..8` (a full modular armor or robe set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
   Look at captures yourself before claiming a visual fix works.
 
 ## Layout
@@ -32,11 +32,9 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   `AppInput`, `AppEvents` messages / sounds / effects, `Settings` saved to `settings.cfg`, `Main.cpp`), `world/`
   (`AppWorld` building models, `Kit` model loading), `animation/` (`AppAnimation`, `Actor`: body + outfit layers +
   attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`), `ui/`
-  (`AppHud`, `AppMenus`, `AppRunMenus` bonfire / inventory / forge / shops), `audio/` (`Music`).
-- `assets/` – `game/` (our own models: all the game draws), `anim/` (Universal Animation Library clips, kept),
-  `placeholder/` (Quaternius, not loaded any more: the rig's source for the Blender scripts).
-- `assets-src/` – sources (Quaternius packs, our Blender work in `custom/`). `tools/` – Blender
-  scripts (`blender/`), placeholder prep, `check_rig.py`.
+  (`AppHud`, `AppMenus`, `AppRunMenus` bonfire / inventory / forge / shops / dialogue / codex), `audio/` (`Music`, `Voice` Animalese typewriter blips).
+- `assets/` – `game/` (211 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
+- `assets-src/custom/` – Blender generator scripts for every model and SFX. `tools/` – `blender/` (`universal_rig.glb`, `body_metrics.py`, `hd_build.py`, `palette.py`, `rig_helper.py`, `qpreview.py`), `check_rig.py`, `audit_models.py`. KayKit, Quaternius placeholders, and `qwen-art/` have been removed.
 
 ## Rules of the project
 - Roguelike, not roguelite: only options carry between runs (classes, starting acts), never power.
@@ -47,30 +45,22 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - **Follow `docs/ART_DIRECTION.md`**: low poly, flat shading, the 64-colour palette (`tools/blender/palette.py`),
   realistic proportions, the 4 m grid, front = −Y in Blender, pivots on the ground.
 - **Models are made from scratch** (packs are reference only) – Blender via MCP or scripts in `assets-src/custom/`.
-- Humanoids are skinned to the Quaternius universal rig (import `assets/placeholder/body_elf_male.gltf` with
-  "Bone Dir: Blender (best for re-importing)"; never edit, rename or re-orient bones). Check with
-  `python3 tools/check_rig.py <file>`.
-- The game picks our models by name: heroes are `body_<race>_<sex>` + clothes + armour (no per-class model),
-  weapons `assets/game/weapons/wpn_<weapon>.glb` (`wpn_sword`, `wpn_greataxe`, … and `wpn_shield`).
+- Humanoids are skinned to the standalone 65-bone universal rig (`tools/blender/universal_rig.glb`, imported via `tools/blender/rig_helper.py`; never edit, rename or re-orient bones). Check with `python3 tools/check_rig.py <file> --ref tools/blender/universal_rig.glb` and audit all 211 GLBs with `blender -b --python tools/audit_models.py`.
+- The game picks our models by name: heroes are `body_<race>_<sex>` + modular `armor_<piece>` + `hair_*`,
+  weapons `assets/game/weapons/wpn_<weapon>.glb` (20 weapons + 6 shields).
 - Dungeon pieces: `assets-src/custom/env_kit.py` builds `assets/game/env/env_<piece>_a<act>.glb` (floor, floor_alt,
   wall, wall_cracked, gate, pillar, column, grate, grate_open, spikes) on the 4 m grid; the game uses
   them per stratum (four, `_a1`..`_a4`, `Kit::actPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
   assets/game/env`.
 - Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
-  wall torch, banners a/b/c, bonfire, floor items, souls, consumables, chests skinned with the placeholder's clips, forge and store-room
-  pieces, the soul altar and the Peddler's stall) at the sizes the game places them. `assets-src/custom/relics_kit.py` builds the 19 `prop_relic_*.glb` (they float
-  over the hero during the relic choice). `assets-src/custom/strata_decor.py` builds each stratum's corner decoration
-  (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds every `wpn_*.glb` but the
-  sword and kite shield (grip at the origin, blade up +Z).
-- Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds
-  `assets/game/characters/crt_<name>.glb` (crawler, carapace, stalker, echo; bosses shellback, matron, gilded,
-  warden) on the universal rig; `lookFor()` in
-  `src/app/core/App.h` picks them. Never name a mesh node like a bone (the game finds joints by name).
-- Heroes: `assets-src/custom/clothes_kit.py` builds `clothes_<outfit>_<zone>.glb` (zones body, legs, feet, hood;
-  armour in a slot replaces the zone it covers, and clothes hide the body segments under them) and `hair_*.glb`;
-  armour pieces are `armor_<set>_<piece>.glb`. See `spawnHero` in `AppWorld.cpp`.
+  wall torch, banners a/b/c, bonfire, floor items, souls, 11 consumables, `prop_lore_tablet`, chests skinned with clips, forge and store-room
+  pieces, the soul altar and the Peddler's stall). `assets-src/custom/relics_kit.py` builds the 32 `prop_relic_*.glb`. `assets-src/custom/strata_decor.py` builds each stratum's corner decoration (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds all 26 `wpn_*.glb` (20 weapons + 6 shields, grip at the origin).
+- Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds all 16
+  `assets/game/characters/crt_*.glb` (10 ordinary: crawler, skitterer, carapace, stalker, lancer, echo, spitter, husk, golem, shade; 6 bosses: shellback, matron, gilded, weaver, colossus, warden) on the universal rig; `lookFor()` in `src/app/core/App.h` picks them. Never name a mesh node like a bone.
+- Heroes: `assets-src/custom/body_base.py` builds the 6 `body_*.glb`, `hair_kit.py` builds 4 `hair_*.glb`, and `armor_kit.py` builds all 9 modular 4-piece armor & robe sets (36 `armor_*.glb`s) derived from `tools/blender/body_metrics.py` so every combination works cross-class on every race/sex with zero clipping. See `spawnHero` in `AppWorld.cpp`.
 - Sounds: `python3 assets-src/custom/sfx_kit.py assets/game/sfx` writes every effect as `sfx_<sound>_<take>.wav`
   (26 sounds, several takes each; written dry and levelled). `makeSounds` (`App.cpp`) loads them (engine synth presets
   only if a file is missing); the game picks a take, varies its pitch, pans it from where it happens and adds a stone
-  reverb per stratum on the effects bus (`AppEvents.cpp`). The interface plays on the UI bus, dry.
-- KayKit is gone (only `kaykit-src/` zips remain, as reference); don't add pack or placeholder content.
+  reverb per stratum on the effects bus (`AppEvents.cpp`). The interface plays on the UI bus, dry. Animal Crossing-style
+  voice blips live in `src/app/audio/Voice.*`.
+- KayKit, Quaternius placeholders, and `qwen-art/` are completely removed; don't add pack or placeholder content.

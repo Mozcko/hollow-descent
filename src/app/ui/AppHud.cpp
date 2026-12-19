@@ -35,7 +35,8 @@ namespace hd::app {
         const bool menu = m_screen != Screen::Game;
         m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
         const bool inRun = m_game && !titleOnly && m_screen != Screen::ClassSelect &&
-                           m_screen != Screen::Inventory && m_screen != Screen::Prologue;
+                           m_screen != Screen::Inventory && m_screen != Screen::Prologue &&
+                           m_screen != Screen::Codex;
         if (inRun) hud(viewProj, screen);
         switch (m_screen) {
         case Screen::Title: titleMenu(); break;
@@ -47,6 +48,8 @@ namespace hd::app {
         case Screen::Forge: forgeMenu(); break;
         case Screen::Shop: shopMenu(); break;
         case Screen::Inventory: inventoryMenu(); break;
+        case Screen::Dialogue: dialogueMenu(); break;
+        case Screen::Codex: codexMenu(); break;
         case Screen::Dead: deathMenu(); break;
         case Screen::Victory: victoryMenu(); break;
         case Screen::Prologue: prologueMenu(); break;
@@ -76,14 +79,28 @@ namespace hd::app {
         }
         if (m_screen == Screen::Prologue) {
             m_ui2d->rect({0, 0}, screen, {0.01f, 0.01f, 0.015f, 1.0f});
-            const float a = std::clamp((m_clock - m_prologueStart) / 1.2f, 0.0f, 1.0f);
+            const float a = std::clamp((m_clock - m_prologueStart) / 0.5f, 0.0f, 1.0f);
+            const std::string shown = m_speech.active()
+                                          ? std::string(m_speech.visible())
+                                          : std::string(hd::lore::kPrologue[std::size_t(m_prologueBlock)]);
             const std::vector<std::string> lines =
-                wrapLines(std::string(hd::lore::kPrologue[std::size_t(m_prologueBlock)]),
-                          std::min(screen.x * 0.8f, px(1100.0f)), px(2.5f));
+                wrapLines(shown, std::min(screen.x * 0.8f, px(1100.0f)), px(2.5f));
             float y = screen.y * 0.42f - float(lines.size()) * px(15.0f);
             for (const std::string& line : lines) {
                 centeredText(screen, line, y, 2.5f, {0.85f, 0.8f, 0.7f, a});
                 y += px(30.0f);
+            }
+        }
+        if (m_game && m_bossLineTimer > 0.0f && m_screen == Screen::Game && m_bossSpeech.active()) {
+            const float a = std::min(1.0f, m_bossLineTimer);
+            const std::vector<std::string> lines =
+                wrapLines(std::string(m_bossSpeech.visible()), screen.x * 0.75f, px(2.0f));
+            float y = screen.y - px(150.0f) - float(lines.size()) * px(22.0f);
+            m_ui2d->rect({0, y - px(10.0f)}, {screen.x, float(lines.size()) * px(24.0f) + px(20.0f)},
+                         {0, 0, 0, 0.5f * a});
+            for (const std::string& line : lines) {
+                centeredText(screen, line, y, 2.0f, {0.95f, 0.78f, 0.52f, a});
+                y += px(24.0f);
             }
         }
         if (m_game && m_game->player().dead())
@@ -146,7 +163,11 @@ namespace hd::app {
                 const bool inBoss = boss.contains(c);
                 const int room = d.roomAt(c);
                 const bool special = room >= 0 && d.rooms()[std::size_t(room)].type != hd::RoomType::Normal;
-                const bool known = m_game->seen(c) || m_game->mapRevealed() || (m_game->compass() && special);
+                const bool bellReveal =
+                    m_game->wayfinderBell() &&
+                    (inBoss || (room >= 0 && d.rooms()[std::size_t(room)].type == hd::RoomType::Shrine));
+                const bool known =
+                    m_game->seen(c) || m_game->mapRevealed() || (m_game->compass() && special) || bellReveal;
                 if (!d.floor(c) || (!known && !inBoss)) continue;
                 glm::vec4 color{0.38f, 0.38f, 0.4f, 0.9f};
                 if (const int r = d.roomAt(c); r >= 0) {
@@ -179,6 +200,9 @@ namespace hd::app {
         for (const hd::Chest& ch : m_game->chests())
             if (!ch.opened && (m_game->seen(hd::Dungeon::cellAt(ch.position)) || m_game->compass()))
                 marker(ch.position, {1.0f, 0.9f, 0.4f, 1.0f}, cell * 0.4f);
+        for (const hd::TabletSpawn& tab : d.tablets())
+            if (m_game->seen(hd::Dungeon::cellAt(tab.position)) || m_game->wayfinderBell())
+                marker(tab.position, {0.5f, 0.85f, 1.0f, 1.0f}, cell * 0.4f);
         marker(m_game->player().position(), {1.0f, 1.0f, 1.0f, 1.0f}, cell * 0.55f);
         if (m_bigMap)
             centeredText(screen, "Orange bonfire  Gold treasure  Purple shrine  Red boss  Blue way down",
@@ -246,6 +270,9 @@ namespace hd::app {
         effect("Oil", g.player().oilLeft());
         effect("Ward", g.player().wardLeft());
         effect("Draught", g.player().draughtLeft());
+        effect("Iron", g.player().ironLeft());
+        effect("Arcane", g.player().arcaneLeft());
+        effect("Shadow", g.player().shadowBonusLeft());
         if (g.player().soulLure()) effects += std::string(effects.empty() ? "" : "  ") + "Lure";
         if (!effects.empty()) m_ui.label(effects, wrap);
         // The relics, count first (a long name is cut at its end); a long list ends in "+N more"
@@ -297,6 +324,9 @@ namespace hd::app {
             case hd::Game::Interaction::Forge: prompt = "E / A: the forge"; break;
             case hd::Game::Interaction::Altar: prompt = "E / A: the soul altar"; break;
             case hd::Game::Interaction::Merchant: prompt = "E / A: talk to the Peddler"; break;
+            case hd::Game::Interaction::Lyra: prompt = "E / A: talk to Archivist Lyra"; break;
+            case hd::Game::Interaction::Krag: prompt = "E / A: talk to Forgemaster Krag"; break;
+            case hd::Game::Interaction::Tablet: prompt = "E / A: read carved tablet"; break;
             case hd::Game::Interaction::Bonfire:
                 prompt = g.restedHere() ? "E / A: the bonfire (level up)" : "E / A: rest at the bonfire";
                 break;

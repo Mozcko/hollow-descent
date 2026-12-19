@@ -65,7 +65,7 @@ namespace hd {
             add(a, relic(rng.nextFloat01() < 0.4f ? Rarity::Rare : Rarity::Common, a));
             add(a, consumable(2));
         }
-        // The Peddler: consumables, a relic, and he will temper your weapon (for more than the forge)
+        // The Peddler: consumables, a relic, 1 modular armor/robe piece, 1 weapon, and tempering
         if (m_dungeon.hasMerchant()) {
             std::vector<ShopItem>& m = m_stock[std::size_t(Shop::Merchant)];
             for (int k = 0; k < 3; ++k) {
@@ -75,6 +75,18 @@ namespace hd {
                 if (!same) add(m, s);
             }
             add(m, relic(Rarity::Common, m));
+            // Modular armor or robe piece (any class can buy & equip!)
+            ShopItem armItem;
+            armItem.offer.kind = OfferKind::Armor;
+            armItem.offer.armor = randomArmor(rng.nextU32());
+            armItem.price = Rules::shopPrice(armorDef(armItem.offer.armor).price, m_depth);
+            m.push_back(armItem);
+            // Weapon for any build
+            ShopItem wpnItem;
+            wpnItem.offer.kind = OfferKind::Weapon;
+            wpnItem.offer.weapon = WeaponId(rng.nextBounded(std::uint32_t(kWeaponCount)));
+            wpnItem.price = Rules::shopPrice(260, m_depth);
+            m.push_back(wpnItem);
             ShopItem temper;
             temper.offer.kind = OfferKind::WeaponUpgrade;
             temper.price = 0; // Priced when bought: it depends on the weapon in hand
@@ -99,6 +111,14 @@ namespace hd {
             m_events.push_back({EventKind::RelicChosen, m_player.m_position, int(s.offer.relic)});
             break;
         case OfferKind::Consumable: addConsumable(s.offer.item, s.offer.count); break;
+        case OfferKind::Armor:
+            m_player.m_storedArmor.push_back(s.offer.armor);
+            m_events.push_back({EventKind::ArmorTaken, m_player.m_position, int(s.offer.armor)});
+            break;
+        case OfferKind::Weapon:
+            m_player.m_storedWeapons.push_back({s.offer.weapon, 0});
+            m_events.push_back({EventKind::WeaponTaken, m_player.m_position, int(s.offer.weapon)});
+            break;
         case OfferKind::WeaponUpgrade: {
             int& level = m_player.m_weaponLevels[std::size_t(m_player.m_slot)];
             ++level;
@@ -112,13 +132,16 @@ namespace hd {
         return true;
     }
 
-    // What an item costs right now
+    // What an item costs right now (reduced by Miser's Coin & Pact Signet)
     int Game::price(Shop shop, std::size_t index) const {
         const std::vector<ShopItem>& list = m_stock[std::size_t(shop)];
         if (index >= list.size()) return 0;
         // The Peddler's tempering follows the weapon in hand: a quarter more than the forge
-        if (list[index].offer.kind == OfferKind::WeaponUpgrade) return upgradeCost() * 5 / 4;
-        return list[index].price;
+        const int base =
+            list[index].offer.kind == OfferKind::WeaponUpgrade ? upgradeCost() * 5 / 4 : list[index].price;
+        float mult = 1.0f - 0.15f * m_player.relicScale(Relic::MiserCoin);
+        if (m_pactSignet) mult *= 0.8f;
+        return std::max(1, int(float(base) * std::max(0.35f, mult) + 0.5f));
     }
 
     // Picks the consumable the Item button uses (Count = none)
@@ -163,16 +186,45 @@ namespace hd {
                                ir.knifeDamage * depthScale * m_player.damageMultiplier(DamageType::Physical),
                                1.5f, true, BoltKind::Knife});
             break;
+        case Consumable::FrostFlask:
+            m_bolts.push_back({hand, forward * ir.bombSpeed + glm::vec3(0.0f, ir.bombLift, 0.0f),
+                               ir.frostDamage * depthScale * m_player.damageMultiplier(DamageType::Magic),
+                               3.0f, true, BoltKind::FrostFlask});
+            break;
+        case Consumable::IronElixir: m_player.m_ironTimer = ir.ironTime; break;
+        case Consumable::ArcaneTonic: m_player.m_arcaneTimer = ir.arcaneTime; break;
+        case Consumable::SoulShard: m_player.m_souls += int(float(ir.shardSouls) * depthScale); break;
+        case Consumable::VenomDart:
+            m_bolts.push_back({hand, forward * ir.knifeSpeed,
+                               ir.venomDamage * depthScale * m_player.damageMultiplier(DamageType::Physical),
+                               1.5f, true, BoltKind::VenomDart});
+            break;
         case Consumable::Count: return;
         }
         m_events.push_back({EventKind::ConsumableUsed, m_player.m_position, int(c)});
     }
 
-    // A firebomb lands: an explosion and a patch of fire that keeps burning the creatures
+    // A thrown flask/bomb lands: firebomb bursts in flame, frost flask chills & slows, acid bomb hurts hero
     void Game::burst(const Bolt& bomb) {
         const ConsumableRules& ir = rules.items;
         glm::vec3 at = bomb.position;
-        at.y = m_player.m_position.y; // Flames on the floor (the floors are flat)
+        at.y = m_player.m_position.y; // On the floor (the floors are flat)
+        if (bomb.kind == BoltKind::FrostFlask) {
+            m_events.push_back({EventKind::Nova, at, int(ir.frostRadius * 10.0f)});
+            for (std::size_t i = 0; i < m_enemies.size(); ++i) {
+                Enemy& e = m_enemies[i];
+                if (!e.alive() || flatDistance(e.position, at) > ir.frostRadius + rules.stats(e.kind).radius)
+                    continue;
+                damageEnemy(i, bomb.damage, false, at);
+                if (e.alive()) e.slowTimer = ir.frostSlowTime;
+            }
+            return;
+        }
+        if (bomb.kind == BoltKind::AcidBomb) {
+            explode(at, 2.2f, bomb.damage, true);
+            m_hazards.push_back({at, 1.8f, 3.5f, true});
+            return;
+        }
         explode(at, ir.bombRadius, bomb.damage, false);
         m_hazards.push_back({at, ir.bombFireRadius, ir.bombFireTime, false});
     }

@@ -17,10 +17,24 @@ namespace hd {
         int victories = 0;
         int bestDepth = 0;
         int totalKills = 0;
-        std::uint32_t classes = 1u; // Bit per PlayerClass; the Knight is always there
-        int actsUnlocked = 1;       // Acts you may start a run in (1 = only the first)
+        std::uint32_t classes = 1u;   // Bit per PlayerClass; the Knight is always there
+        int actsUnlocked = 1;         // Acts you may start a run in (1 = only the first)
+        bool seenPrologue = false;    // Plays automatically on first launch
+        std::uint32_t codexMask = 0u; // Bit per unlocked Codex entry (0..9)
 
         bool classUnlocked(PlayerClass c) const { return (classes >> unsigned(c)) & 1u; }
+        bool hasCodex(int id) const { return id >= 0 && id < 32 && ((codexMask >> unsigned(id)) & 1u) != 0; }
+        bool unlockCodex(int id) {
+            if (id < 0 || id >= 32 || hasCodex(id)) return false;
+            codexMask |= 1u << unsigned(id);
+            return true;
+        }
+        int codexCount() const {
+            int n = 0;
+            for (int i = 0; i < 32; ++i)
+                if ((codexMask >> unsigned(i)) & 1u) ++n;
+            return n;
+        }
         // How each class is unlocked (for the class screen)
         static const char* unlockHint(PlayerClass c);
         // Records a defeated boss at `depth`; returns the classes newly unlocked (bits) – acts unlock too
@@ -36,6 +50,6 @@ namespace hd {
         std::uint32_t nextRunSeed() const;
     };
 
-    inline constexpr int kProgressVersion = 2;
+    inline constexpr int kProgressVersion = 3;
 
 } // namespace hd

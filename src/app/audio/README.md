@@ -1,7 +1,10 @@
-# src/app/audio — music
+# src/app/audio — music and voices
 
-`Music.h/.cpp` composes the music in code for the engine's tracker synth: patterns of notes on a step grid,
-put together into songs.
+- `Music.h/.cpp` composes the music in code for the engine's tracker synth: patterns of notes on a step grid,
+  put together into songs.
+- `Voice.h/.cpp` provides Animal Crossing-style procedural voice blips (`TypewriterSpeech` with 6 `VoiceProfile`s:
+  `Narrator`, `Peddler`, `Krag`, `Lyra`, `Custodian`, `Tablet`) played on `mge::AudioBus::Voice` as dialogue
+  and prologue text reveals character-by-character.
 
 ```mermaid
 flowchart LR

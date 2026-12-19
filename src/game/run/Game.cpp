@@ -29,12 +29,26 @@ namespace hd {
         for (int i = 0; i < 2 * act; ++i) offerRelics(RelicSource::StartBoon, 100 + i);
     }
 
-    // A random armour piece for a chest or a drop: deeper acts make chain and plate likelier
+    // A random modular armour/robe piece or shield for a chest, shop or drop: ALL 9 sets are obtainable
+    // cross-class, with heavier & Aurelia high-tier sets becoming likelier deeper down.
     ArmorId Game::randomArmor(std::uint32_t seed) const {
         mge::Pcg32 rng(seed);
-        const float roll = rng.nextFloat01() + 0.25f * float(actOf(m_depth));
-        const int set = roll < 0.5f ? 0 : roll < 0.95f ? 1 : 2; // Leather, chain, plate
-        return armorPiece(ArmorSlot(rng.nextBounded(kArmorSlotCount)), set);
+        const ArmorSlot slot = ArmorSlot(rng.nextBounded(kArmorSlotCount));
+        if (slot == ArmorSlot::Shield) {
+            const float r = rng.nextFloat01() + 0.2f * float(actOf(m_depth));
+            const int s = r < 0.22f ? 0 : r < 0.42f ? 1 : r < 0.62f ? 2 : r < 0.80f ? 3 : r < 0.94f ? 4 : 5;
+            return armorPiece(ArmorSlot::Shield, s);
+        }
+        const float r = rng.nextFloat01() + 0.22f * float(actOf(m_depth));
+        // Tier pools: early robes/light/starter sets (0..4), mid chain/vanguard (3,5), high
+        // plate/arcanist/sentinel (6..8)
+        static constexpr int kEarly[] = {0, 1, 2, 4};
+        static constexpr int kMid[] = {3, 5};
+        static constexpr int kHigh[] = {6, 7, 8};
+        const int set = r < 0.50f   ? kEarly[rng.nextBounded(4)]
+                        : r < 0.86f ? kMid[rng.nextBounded(2)]
+                                    : kHigh[rng.nextBounded(3)];
+        return armorPiece(slot, set);
     }
 
     // Gear only changes at a bonfire, standing still, outside a boss fight (an owner's decision)
@@ -120,6 +134,24 @@ namespace hd {
         return flatDistance(m_player.m_position, m_dungeon.bonfire()) < rules.player.interactRadius;
     }
 
+    bool Game::nearLyra() const {
+        return m_dungeon.hasLyra() &&
+               flatDistance(m_player.m_position, m_dungeon.lyra()) < rules.player.interactRadius + 0.5f;
+    }
+
+    bool Game::nearKrag() const {
+        return m_dungeon.hasKrag() &&
+               flatDistance(m_player.m_position, m_dungeon.krag()) < rules.player.interactRadius + 0.5f;
+    }
+
+    int Game::nearTablet() const {
+        const float r = rules.player.interactRadius + 0.4f;
+        const auto& tabs = m_dungeon.tablets();
+        for (std::size_t i = 0; i < tabs.size(); ++i)
+            if (flatDistance(m_player.m_position, tabs[i].position) < r) return int(i);
+        return -1;
+    }
+
     // The map: has the hero seen this cell of the dungeon grid?
     bool Game::seen(const glm::ivec2& c) const {
         if (c.x < 0 || c.y < 0 || c.x >= m_dungeon.width() || c.y >= m_dungeon.height()) return false;
@@ -166,6 +198,9 @@ namespace hd {
         if (nearShop(Shop::Altar)) return Interaction::Altar;
         if (nearShop(Shop::Merchant)) return Interaction::Merchant;
         if (nearBonfire()) return Interaction::Bonfire;
+        if (nearLyra()) return Interaction::Lyra;
+        if (nearKrag()) return Interaction::Krag;
+        if (nearTablet() >= 0) return Interaction::Tablet;
         if (flatDistance(m_player.m_position, m_dungeon.trapdoor()) < r && !bossAlive())
             return Interaction::Descend;
         return Interaction::None;

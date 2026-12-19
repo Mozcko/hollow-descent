@@ -19,23 +19,25 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Classes** are where a run starts – attributes, weapon, armour and one lasting trait: Knight (sword and shield;
   cheaper blocks), Barbarian (greataxe; more poise), Rogue (daggers; harder backstabs, cheaper rolls), Mage (staff;
   cheaper spells). Gear and levels can take any class into any build; only the race is fixed for the run.
-- **Attributes** (raised at bonfires): Vigor (health), Endurance (stamina), Strength, Dexterity and Intelligence.
-  Each weapon asks for some and scales with its own mix: below a requirement it hits weaker. Eleven weapons (sword,
-  axe, mace, greataxe, greatsword, warhammer, halberd, spear, daggers, staff, wand), two in hand, more in the bag.
-- **Enemies**: skeleton minions, warriors, rogues and mages; elites (burning, armored, swift, explosive); four
-  bosses (Bone Brute, Grave Hexer, Shade Stalker, the Hollow Warden with a second phase).
-- **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from. Numeric
-  relics stack with diminishing returns (each copy closes a share of the gap to a cap), a few stack
-  linearly (+30 health, +1 flask, one more Second Wind), abilities and cursed pacts are once per run.
-- **Consumables** (C / D-pad down uses the one marked in the inventory; up to 9 of each): Ember Oil, Ash Ward,
-  Soul Lure and Clear Draught (timed buffs), firebombs (thrown in an arc, burst and burn) and throwing knives.
-  Chests sometimes offer a few of them, or a free +1 on the weapon in hand.
-- **Shops**: some floors have a **soul altar** (two relics and a few consumables, each sold once) and some the
-  **Peddler**, a Pact quartermaster who lost his name but not his trade (consumables, a relic, and tempering for a
-  quarter more than the forge). Stock changes every floor; prices grow with the depth.
+- **Attributes & modular gear** (raised/swapped at bonfires): Vigor, Endurance, Strength, Dexterity and Intelligence.
+  **20 weapons** (two in hand, rest in the bag), **9 complete modular 4-piece armor & robe sets (36 pieces) + 6 shields**
+  freely swappable across any class with a live rotating 3D hero preview in the inventory.
+- **Enemies**: 10 ordinary native abyss creatures (Crawler, Skitterer, Carapace, Crystal Stalker, Bone Lancer, Echo,
+  Acid Spitter, Rusted Husk, Forge Golem, Hollow Shade) across stratum-aware rosters; elites (burning, armored, swift,
+  explosive); 6 bosses (Shellback, Echo Matron, Gilded Stalker, Abyssal Weaver, Forge Colossus, Hollow Warden).
+- **Relics**: 32 (common, rare, cursed); every chest, shrine and boss offers three to choose from. Numeric
+  relics stack with diminishing returns, a few stack linearly, abilities and cursed pacts are once per run.
+- **Consumables** (11; C / D-pad down uses the one marked in the inventory; up to 9 of each): Ember Oil, Ash Ward,
+  Soul Lure, Clear Draught, Firebomb, Throwing Knife, Frost Flask (slows), Iron Elixir, Arcane Tonic, Soul Shard,
+  and Venom Dart (poisons).
+- **Shops**: **soul altars** and the **Peddler** (consumables, a relic, modular armor/robe pieces, weapons, tempering,
+  and lore dialogue).
 - **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
-- **Items** (Isaac-style, sometimes): the Map (reveals the floor), the Compass (special rooms and chests), the
-  Lantern (for the run: a brighter light and the traps on the map).
+- **Items** (5 Isaac-style floor items): Map, Compass, Lantern, Wayfinder Bell (shrines, tablets, boss room), and
+  Pact Signet (20 % shop discount).
+- **Lore & Voices**: Prologue plays automatically on first launch (`Progress` v3); **3D NPCs** (Archivist Lyra,
+  Forgemaster Krag, the Peddler) with race- and depth-reactive multi-page dialogue; carved **Lore Tablets** unlocking
+  a persistent 10-entry **Codex**; Custodian boss-entry lines; Animal Crossing-style procedural voice blips (`Voice.*`).
 - **Unlocks** (`src/game/meta/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
   starting in an act you have cleared.
 - **View** (`src/app/`): heroes, the abyss's creatures and their weapons on one shared rig and animation library,
@@ -103,5 +105,6 @@ The code is organised by system, and every folder under `src/` has a README with
 
 ## Credits
 
-3D models: our own; the rig and animations come from Quaternius (CC0, `assets/placeholder/`, `assets/anim/`). Earlier versions used
-KayKit packs by [Kay Lousberg](https://kaylousberg.com) (CC0); their zips stay in `kaykit-src/` as reference.
+All 211 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
+character skeletons use the standalone 65-bone `tools/blender/universal_rig.glb` with the Universal Animation Library
+(`assets/anim/`). Obsolete KayKit, Quaternius placeholders, and `qwen-art/` assets have been removed.

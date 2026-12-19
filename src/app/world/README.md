@@ -3,7 +3,7 @@
 | File | What it does |
 |---|---|
 | `Kit.h/.cpp` | Loads every model under `assets/game/` once, by file name (`model("wpn_sword")`); picks dungeon pieces per stratum (`actPiece`) and decorations with a fallback (`decor`). |
-| `AppWorld.cpp` | Builds what the rules describe: the floor from the `Dungeon`'s pieces (floors, walls, gates, props, torches, chests, the bonfire), the creatures' models, the hero (body + clothes + armour + hair + weapons), occluders for culling, and the showcase (`HD_SHOWCASE`). |
+| `AppWorld.cpp` | Builds what the rules describe: the floor from the `Dungeon`'s pieces (floors, walls, gates, props, torches, chests, grounded bonfire, lore tablets), the 16 native abyss creatures, the hero & NPCs (`body_*` + 100% modular `armor_*` + `hair_*` + weapons/shields), occluders for culling, and the showcase (`HD_SHOWCASE`). |
 
 ```mermaid
 flowchart TD

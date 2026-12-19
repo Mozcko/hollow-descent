@@ -72,6 +72,14 @@ namespace hd {
         case OfferKind::Souls: m_player.m_souls += 80 * m_depth; break;
         case OfferKind::Relic: addRelic(offer.relic); break;
         case OfferKind::Consumable: addConsumable(offer.item, offer.count); return;
+        case OfferKind::Armor:
+            m_player.m_storedArmor.push_back(offer.armor);
+            m_events.push_back({EventKind::ArmorTaken, m_player.m_position, int(offer.armor)});
+            return;
+        case OfferKind::Weapon:
+            m_player.m_storedWeapons.push_back({offer.weapon, 0});
+            m_events.push_back({EventKind::WeaponTaken, m_player.m_position, int(offer.weapon)});
+            return;
         case OfferKind::WeaponUpgrade: {
             int& level = m_player.m_weaponLevels[std::size_t(m_player.m_slot)];
             if (level < kMaxWeaponLevel) ++level;

@@ -76,7 +76,6 @@ namespace hd::app {
             MGE_LOG_ERROR("HollowDescent", "Dungeon models missing (assets/game/env)");
             return false;
         }
-        m_bonfireMesh = device.uploadMesh(bonfireMesh());
         m_boltMesh = device.uploadMesh(mge::primitives::uvSphere(0.22f, 12, 8, {0.6f, 0.4f, 1.0f, 1.0f}));
         m_playerBoltMesh =
             device.uploadMesh(mge::primitives::uvSphere(0.2f, 12, 8, {1.0f, 0.6f, 0.2f, 1.0f}));
@@ -107,8 +106,11 @@ namespace hd::app {
             }
             if (const char* screen = std::getenv("HD_SCREEN")) openScreen(std::atoi(screen));
         } else {
-            m_screen = Screen::Title;
             m_platform->setCursorLocked(false);
+            if (!m_progress.seenPrologue)
+                startPrologue(Screen::Title);
+            else
+                m_screen = Screen::Title;
         }
         return true;
     }
@@ -196,6 +198,9 @@ namespace hd::app {
         const Timed timed(m_perf.updateAcc);
         m_clock += dt;
         updateMusic();
+        m_speech.update(dt, m_audio);
+        m_bossSpeech.update(dt, m_audio);
+        if (m_bossLineTimer > 0.0f) m_bossLineTimer = std::max(0.0f, m_bossLineTimer - dt);
         // Escape / Start: back out of the current screen
         if (m_platform->wasActionPressed("Pause")) {
             if (m_screen == Screen::Game)
@@ -203,6 +208,11 @@ namespace hd::app {
             else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire || m_screen == Screen::Forge ||
                      m_screen == Screen::Shop)
                 m_screen = Screen::Game;
+            else if (m_screen == Screen::Dialogue) {
+                m_speech.clear();
+                m_screen = m_dialogueReturn;
+            } else if (m_screen == Screen::Codex)
+                m_screen = m_codexFrom;
             else if (m_screen == Screen::Settings)
                 m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
             else if (m_screen == Screen::ClassSelect)
@@ -324,7 +334,6 @@ namespace hd::app {
         for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
         m_player.destroy(m_registry);
         m_kit.clear();
-        m_bonfireMesh = {};
         m_boltMesh = {};
         m_playerBoltMesh = {};
         m_soulMesh = {};
@@ -471,12 +480,16 @@ namespace hd::app {
         if (const char* weapon = std::getenv("HD_WEAPON"))
             m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
         if (const char* set =
-                std::getenv("HD_ARMOR")) // Every slot from one set (0 leather .. 2 plate; -1 none)
+                std::getenv("HD_ARMOR")) // Every slot from one set (0..kArmorSetCount-1; -1 none)
             for (int s = 0; s < hd::kArmorSlotCount; ++s)
                 m_game->setArmor(hd::ArmorSlot(s),
                                  std::atoi(set) < 0
                                      ? hd::ArmorId::Count
-                                     : hd::armorPiece(hd::ArmorSlot(s), std::min(std::atoi(set), 2)));
+                                     : hd::armorPiece(hd::ArmorSlot(s),
+                                                      std::clamp(std::atoi(set), 0,
+                                                                 hd::ArmorSlot(s) == hd::ArmorSlot::Shield
+                                                                     ? hd::kShieldCount - 1
+                                                                     : hd::kArmorSetCount - 1)));
         if (const char* souls = std::getenv("HD_SOULS")) m_game->setSouls(std::atoi(souls));
         if (const char* items = std::getenv("HD_ITEMS")) // n of every consumable
             for (int i = 0; i < hd::kConsumableCount; ++i)
@@ -506,10 +519,16 @@ namespace hd::app {
         m_prologueBlock = 0;
         m_prologueStart = m_clock;
         m_prologueThen = then;
+        m_speech.start(std::string(hd::lore::kPrologue[0]), VoiceProfile::Narrator);
         m_screen = Screen::Prologue;
     }
 
     void HollowDescentApp::endPrologue() {
+        m_speech.clear();
+        if (!m_progress.seenPrologue) {
+            m_progress.seenPrologue = true;
+            saveProgress();
+        }
         m_screen = m_prologueThen;
         if (m_screen == Screen::ClassSelect) m_pickAct = false;
     }

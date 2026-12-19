@@ -70,17 +70,22 @@ namespace hd::app {
         auto pieceNote = [&](hd::ArmorId a, bool slot) {
             const hd::ArmorDef& d = hd::armorDef(a);
             const std::string head = slot ? std::string(hd::armorSlotName(d.slot)) + ":  " : std::string();
+            std::string extra;
+            if (d.magicBonus > 0.0f) extra += "  mag +" + pct(d.magicBonus);
+            if (d.staminaRegen > 0.0f) extra += "  stam +" + pct(d.staminaRegen);
+            if (d.backstabBonus > 0.0f) extra += "  crit +" + pct(d.backstabBonus);
             const std::string weight = "  wt " + std::to_string(int(std::lround(d.weight)));
             if (d.slot == hd::ArmorSlot::Shield) // What gets through a block, and what it costs
                 return head + "chip " + pct(hd::shieldDef(a).chip) + "  guard " +
-                       pct(1.0f / hd::shieldDef(a).stamina) + weight;
-            return head + "def " + pct(d.defence) + "  poise " + std::to_string(int(d.poise)) + weight;
+                       pct(1.0f / hd::shieldDef(a).stamina) + extra + weight;
+            return head + "def " + pct(d.defence) + "  poise " + std::to_string(int(d.poise)) + extra +
+                   weight;
         };
         auto weaponName = [](hd::WeaponId w, int level) {
             return std::string(hd::weaponDef(w).name) + (level > 0 ? " +" + std::to_string(level) : "");
         };
         const float load = g.player().loadFactor();
-        beginMenu("inventory", mge::ui::Anchor::Center, {1000, 0}, mge::ui::Axis::Column, {0, 20});
+        beginMenu("inventory", mge::ui::Anchor::Center, {760, 0}, mge::ui::Axis::Column, {-180, 10});
         mge::ui::TextOptions center;
         center.align = mge::ui::Align::Center;
         m_ui.label("EQUIPMENT", center);
@@ -221,6 +226,28 @@ namespace hd::app {
             return {std::string(info.name) + " x" + std::to_string(offer.count),
                     std::string(info.description)};
         }
+        case hd::OfferKind::Armor: {
+            const hd::ArmorDef& d = hd::armorDef(offer.armor);
+            auto pct = [](float f) { return std::to_string(int(std::lround(f * 100.0f))) + "%"; };
+            std::string text = std::string(hd::armorSlotName(d.slot)) + " - ";
+            if (d.slot == hd::ArmorSlot::Shield)
+                text += "chip " + pct(hd::shieldDef(offer.armor).chip) + " guard " +
+                        pct(1.0f / hd::shieldDef(offer.armor).stamina);
+            else
+                text += "def " + pct(d.defence) + " poise " + std::to_string(int(d.poise));
+            if (d.magicBonus > 0.0f) text += " mag +" + pct(d.magicBonus);
+            if (d.staminaRegen > 0.0f) text += " stam +" + pct(d.staminaRegen);
+            if (d.backstabBonus > 0.0f) text += " crit +" + pct(d.backstabBonus);
+            return {std::string(d.name), text};
+        }
+        case hd::OfferKind::Weapon: {
+            const hd::WeaponDef& w = hd::weaponDef(offer.weapon);
+            const char* grip = w.grip == hd::Grip::TwoHanded ? "2H"
+                               : w.grip == hd::Grip::Dual    ? "Dual"
+                               : w.grip == hd::Grip::Magic   ? "Magic"
+                                                             : "1H";
+            return {std::string(w.name), std::string(grip) + "  " + weaponNeeds(*m_game, offer.weapon)};
+        }
         case hd::OfferKind::WeaponUpgrade: {
             const std::string w(m_game->player().weaponDef().name);
             if (m_game->player().weaponLevel() >= hd::kMaxWeaponLevel)
@@ -238,6 +265,7 @@ namespace hd::app {
         m_shop = shop;
         m_shopLine = shop == hd::Shop::Merchant ? std::string(hd::lore::peddlerGreeting(m_game->depth()))
                                                 : "Leave a part of yourself here. Take a part of another.";
+        if (shop == hd::Shop::Merchant) m_speech.start(m_shopLine, VoiceProfile::Peddler);
     }
 
     // A shop's wares with their prices; buying goes through Game::buy
@@ -251,6 +279,7 @@ namespace hd::app {
         wrapped(m_shopLine);
         m_ui.label("Souls " + amount(g.player().souls()), center);
         const std::vector<hd::ShopItem>& stock = g.stock(m_shop);
+        m_ui.beginScroll("shop_wares", 360.0f);
         for (std::size_t i = 0; i < stock.size(); ++i) {
             const auto [name, text] = offerText(stock[i].offer);
             m_ui.pushId("ware" + std::to_string(i));
@@ -268,6 +297,10 @@ namespace hd::app {
             m_ui.popId();
         }
         if (stock.empty()) note("Nothing left");
+        m_ui.endScroll();
+        if (!altar && m_ui.button("Talk"))
+            startDialogue(hd::lore::peddlerDialogue(g.depth(), g.player().race()), VoiceProfile::Peddler,
+                          Screen::Shop);
         if (m_ui.button("Leave") || m_ui.backPressed()) resume();
         endMenu();
         for (const hd::Event& e : g.events()) onEvent(e);

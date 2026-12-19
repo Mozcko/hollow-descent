@@ -56,7 +56,8 @@ namespace hd {
         // stamina the guard breaks and the rest goes through
         if (m_player.m_blocking && !unblockable && facing && !m_player.hasRelic(Relic::GlassSoul)) {
             const ShieldDef shield = shieldDef(m_player.armor(ArmorSlot::Shield));
-            const float perDamage = shield.stamina * m_player.classDef().blockStamina;
+            const float perDamage = shield.stamina * m_player.classDef().blockStamina *
+                                    (1.0f - 0.20f * m_player.relicScale(Relic::GuardRing));
             const float cost = damage * perDamage;
             if (m_player.m_stamina >= cost) {
                 m_player.m_stamina -= cost;
@@ -88,6 +89,8 @@ namespace hd {
         if (m_player.m_health <= 0.0f && m_secondWindsUsed < m_player.relicCopies(Relic::SecondWind)) {
             ++m_secondWindsUsed;
             m_player.m_health = 1.0f;
+            if (m_player.hasRelic(Relic::PhoenixAsh))
+                m_player.m_flasks = std::min(m_player.maxFlasks(), m_player.m_flasks + 2);
             m_hitstop = 0.2f;
             m_events.push_back({EventKind::SecondWind, m_player.m_position});
         }
@@ -133,8 +136,9 @@ namespace hd {
                     if (e.alive()) {
                         float dmg = m_player.attackDamage(w.heavy) * pr.riposteDamage *
                                     (weaponScaling(m_player.weapon()).backstab / 2.0f) *
-                                    m_player.classDef().backstab;
-                        dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark);
+                                    (m_player.classDef().backstab + m_player.armorBackstabBonus());
+                        dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark) +
+                               (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f);
                         m_hitstop = std::max(m_hitstop, 0.16f);
                         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 1});
                         damageEnemy(std::size_t(m_player.m_riposteTarget), dmg, true, m_player.m_position,
@@ -187,6 +191,12 @@ namespace hd {
                     }
                 } else {
                     m_bolts.push_back({from, dir * w.boltSpeed, dmg, 2.0f, true});
+                    if (m_player.hasRelic(Relic::SpellEcho)) {
+                        const float spread = 0.14f;
+                        const glm::vec3 d(glm::cos(spread) * dir.x + glm::sin(spread) * dir.z, dir.y,
+                                          -glm::sin(spread) * dir.x + glm::cos(spread) * dir.z);
+                        m_bolts.push_back({from, glm::normalize(d) * w.boltSpeed, dmg * 0.7f, 2.0f, true});
+                    }
                 }
                 m_events.push_back({EventKind::EnemyCast, from, 1});
             }
@@ -207,9 +217,11 @@ namespace hd {
                 const bool backstab = behind && !e.attacking() && !isBoss(e.kind);
                 float dmg = m_player.attackDamage(a);
                 if (backstab) {
-                    dmg *= weaponScaling(m_player.weapon()).backstab * m_player.classDef().backstab *
+                    dmg *= weaponScaling(m_player.weapon()).backstab *
+                           (m_player.classDef().backstab + m_player.armorBackstabBonus()) *
                            (e.aggressive() ? 1.0f : 1.5f);
-                    dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark);
+                    dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark) +
+                           (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f);
                     critical = true;
                     m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
                     // Armoured elites take half damage from the front
@@ -238,6 +250,7 @@ namespace hd {
             // Something was hit: Stamina Leech refills a little, and the game freezes for a few frames
             // (hitstop), longer for heavier blows. That freeze is most of what makes a hit feel solid
             if (landed) {
+                m_player.m_shadowBonusTimer = 0.0f;
                 if (m_player.hasRelic(Relic::StaminaLeech))
                     m_player.m_stamina =
                         std::min(m_player.maxStamina(),
@@ -304,7 +317,10 @@ namespace hd {
         if (stats.poise <= 0.0f) {
             stagger = heavy || critical || !e.aggressive();
         } else {
-            e.poiseDamage += damage * (critical ? 2.0f : 1.0f);
+            // Apply WeaponDef::stagger (blunt weapons break poise faster!) and Poise Breaker relic
+            const float staggerMult = (from == m_player.m_position ? m_player.weaponDef().stagger : 1.0f) *
+                                      (1.0f + 0.5f * m_player.relicScale(Relic::PoiseBreaker));
+            e.poiseDamage += damage * (critical ? 2.0f : 1.0f) * staggerMult;
             if (e.poiseDamage >= stats.poise) {
                 stagger = true;
                 e.poiseDamage = 0.0f;
@@ -386,19 +402,21 @@ namespace hd {
     // at walls; the hero's hit creatures, the creatures' hit the hero (rolling through them dodges)
     void Game::updateBolts() {
         const float dt = kStep;
-        std::vector<Bolt> bursts; // Firebombs that landed (burst() may add hazards, not bolts)
+        std::vector<Bolt>
+            bursts; // Firebombs / frost flasks / acid bombs that landed (burst() may add hazards)
         for (Bolt& b : m_bolts) {
-            if (b.kind == BoltKind::Firebomb) b.velocity.y -= rules.items.gravity * dt;
+            const bool arc = b.kind == BoltKind::Firebomb || b.kind == BoltKind::FrostFlask ||
+                             b.kind == BoltKind::AcidBomb;
+            if (arc) b.velocity.y -= rules.items.gravity * dt;
             const glm::vec3 step = b.velocity * dt;
             const float len = glm::length(step);
             b.life -= dt;
-            const bool landed =
-                b.kind == BoltKind::Firebomb && b.position.y + step.y <= m_player.m_position.y;
+            const bool landed = arc && b.position.y + step.y <= m_player.m_position.y;
             if (landed ||
                 (len > 0.0f && m_dungeon.collider().raycast(mge::Ray(b.position, step / len), len)) ||
-                (b.life <= 0.0f && b.kind == BoltKind::Firebomb)) {
+                (b.life <= 0.0f && arc)) {
                 b.life = 0.0f;
-                if (b.kind == BoltKind::Firebomb)
+                if (arc)
                     bursts.push_back(b);
                 else
                     m_events.push_back({EventKind::BoltFizzled, b.position});
@@ -414,11 +432,16 @@ namespace hd {
                             rules.boltRadius + rules.stats(e.kind).radius + 0.3f * scale)
                         continue;
                     b.life = 0.0f;
-                    if (b.kind == BoltKind::Firebomb) {
+                    if (arc) {
                         bursts.push_back(b);
                         break;
                     }
                     damageEnemy(i, b.damage, false, b.position - b.velocity);
+                    if (b.kind == BoltKind::VenomDart && m_enemies[i].alive()) {
+                        m_enemies[i].poisonTimer = rules.items.venomTime;
+                        m_enemies[i].poisonDps =
+                            rules.items.venomDps * (1.0f + rules.items.perDepth * float(m_depth - 1));
+                    }
                     if (m_player.hasRelic(Relic::StaminaLeech))
                         m_player.m_stamina =
                             std::min(m_player.maxStamina(),
@@ -433,6 +456,10 @@ namespace hd {
             if (!m_player.dead() &&
                 glm::length(b.position - chest) < rules.boltRadius + rules.player.radius + 0.2f) {
                 b.life = 0.0f;
+                if (arc) {
+                    bursts.push_back(b);
+                    continue;
+                }
                 if (m_player.invulnerable()) continue; // Rolled through
                 hitPlayer(b.damage, b.position - b.velocity);
                 m_events.push_back({EventKind::BoltHit, b.position, 0});

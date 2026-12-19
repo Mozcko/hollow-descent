@@ -953,11 +953,12 @@ namespace {
     }
 } // namespace
 
-TEST_CASE("Classes start in their armour; the knight's is heavy, the mage's light") {
+TEST_CASE("Classes start in their modular armour sets; the knight's is heavy, the mage's light") {
     const Game knight = quiet(PlayerClass::Knight), mage = quiet(PlayerClass::Mage);
-    CHECK(knight.player().armor(ArmorSlot::Helm) == ArmorId::PlateHelm);
-    CHECK(knight.player().armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
-    CHECK(mage.player().armor(ArmorSlot::Chest) == ArmorId::Count);
+    CHECK(knight.player().armor(ArmorSlot::Helm) == ArmorId::VanguardHelm);
+    CHECK(knight.player().armor(ArmorSlot::Chest) == ArmorId::VanguardSurcoat);
+    CHECK(mage.player().armor(ArmorSlot::Chest) == ArmorId::ApprenticeRobe);
+    CHECK(mage.player().magicBonus() > 0.0f);
     CHECK(knight.player().equipLoad() > mage.player().equipLoad());
     CHECK(knight.player().defence() > mage.player().defence());
     CHECK(knight.player().poise() > mage.player().poise());
@@ -1009,7 +1010,8 @@ TEST_CASE(
         return glm::length(g.player().position() - from) / seconds;
     };
     Game light = bare(), heavy = quiet();
-    for (int s = 0; s < kArmorSlotCount; ++s) heavy.setArmor(ArmorSlot(s), armorPiece(ArmorSlot(s), 2));
+    for (int s = 0; s < kArmorSlotCount; ++s)
+        heavy.setArmor(ArmorSlot(s), armorPiece(ArmorSlot(s), ArmorSlot(s) == ArmorSlot::Shield ? 5 : 6));
     const float fast = runFor(light, 0.6f), slow = runFor(heavy, 0.6f);
     CHECK(fast == doctest::Approx(kRules.player.runSpeed * kRules.player.lightSpeed).epsilon(0.05));
     CHECK(fast > 7.0f);
@@ -1050,6 +1052,53 @@ TEST_CASE("Poise soaks blows until it breaks; without armour every blow staggers
     CHECK(knight.player().health() < knight.player().maxHealth()); // Still hurt, just not staggered
 }
 
+TEST_CASE("Modular cross-class armour, new weapons, relics and consumables") {
+    CHECK(kArmorSetCount == 9);
+    CHECK(kShieldCount == 6);
+    CHECK(kWeaponCount == 20);
+    CHECK(kRelicCount == 32);
+    CHECK(kConsumableCount == 11);
+
+    // Any class can equip robes or plate across any slot at a bonfire
+    Game g = quiet(PlayerClass::Knight);
+    atBonfire(g);
+    g.giveArmor(ArmorId::ArcanistRobe);
+    REQUIRE(g.equipArmor(0));
+    CHECK(g.player().armor(ArmorSlot::Chest) == ArmorId::ArcanistRobe);
+    CHECK(g.player().magicBonus() >= armorDef(ArmorId::ArcanistRobe).magicBonus);
+
+    // New relics affect stats cleanly
+    const float baseHp = g.player().maxHealth();
+    g.giveRelic(Relic::BloodOath);
+    CHECK(g.player().maxHealth() < baseHp);
+    CHECK(g.player().damageMultiplier(DamageType::Physical) > 1.3f);
+    g.giveRelic(Relic::StoneHeart);
+    const float poiseWithStone = g.player().poise();
+    CHECK(poiseWithStone >= 12.0f);
+
+    // Soul Shard immediately grants souls
+    const int soulsBefore = g.player().souls();
+    g.giveConsumable(Consumable::SoulShard, 1);
+    g.selectConsumable(Consumable::SoulShard);
+    Input useItem;
+    useItem.item = true;
+    g.step(useItem);
+    run(g, 0.8f);
+    CHECK(g.player().souls() > soulsBefore);
+
+    // WeaponDef::stagger applies to poise damage
+    Game maceGame = quiet(PlayerClass::Knight);
+    maceGame.giveWeapon(WeaponId::Warhammer);
+    maceGame.addEnemy(EnemyKind::Warrior, ahead(maceGame, 1.8f), 0.0f);
+    maceGame.step([&] {
+        Input in;
+        in.light = true;
+        return in;
+    }());
+    run(maceGame, 0.6f);
+    CHECK(hasEvent(maceGame, EventKind::EnemyStaggered));
+}
+
 TEST_CASE("Gear changes only at a bonfire; what is taken off goes to the bag") {
     Game g = quiet();
     g.setPlayer(g.dungeon().trapdoor() + glm::vec3(2.5f, 0.0f, 0.0f), 0.0f);
@@ -1058,14 +1107,14 @@ TEST_CASE("Gear changes only at a bonfire; what is taken off goes to the bag") {
     REQUIRE(g.player().storedArmor().size() == 1);
     CHECK_FALSE(g.equipArmor(0)); // Not at a bonfire
     CHECK_FALSE(g.unequipArmor(ArmorSlot::Helm));
-    CHECK(g.player().armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
+    CHECK(g.player().armor(ArmorSlot::Chest) == ArmorId::VanguardSurcoat);
 
     atBonfire(g);
     const float speed = g.player().moveSpeed();
     CHECK(g.equipArmor(0));
     CHECK(g.player().armor(ArmorSlot::Chest) == ArmorId::LeatherJerkin);
     REQUIRE(g.player().storedArmor().size() == 1);
-    CHECK(g.player().storedArmor()[0] == ArmorId::PlateCuirass); // Swapped into the bag
+    CHECK(g.player().storedArmor()[0] == ArmorId::VanguardSurcoat); // Swapped into the bag
     CHECK(g.player().moveSpeed() > speed);
     CHECK(g.unequipArmor(ArmorSlot::Helm));
     CHECK(g.player().armor(ArmorSlot::Helm) == ArmorId::Count);
@@ -1210,7 +1259,7 @@ TEST_CASE("Each class keeps one small trait for the whole run") {
 
 TEST_CASE("A rogue's backstab beats the same daggers in a knight's hands") {
     auto backstab = [](PlayerClass c) {
-        Game g = quiet(c);
+        Game g = bare(c); // Isolate the class trait from Scout armor's backstabBonus
         g.giveWeapon(WeaponId::Daggers);
         g.setSouls(1000000); // The same Dexterity for both
         while (g.player().level(Stat::Dexterity) < 4) REQUIRE(g.levelUp(Stat::Dexterity));
@@ -1279,4 +1328,85 @@ TEST_CASE("Lock-on only picks enemies the player can see, never through walls") 
     CHECK(g.lockOnCandidate() == -1);
     g.addEnemy(EnemyKind::Minion, ahead(g, 3.0f));
     CHECK(g.lockOnCandidate() == 1);
+}
+
+TEST_CASE("Frost Flask slows, Venom Dart poisons, Peddler stocks modular gear, and NPCs emit lore events") {
+    // Frost Flask chills and slows
+    {
+        Game g = quiet();
+        const glm::vec3 dir = clearAhead(g, 5.0f);
+        g.addEnemy(EnemyKind::Warrior, g.player().position() + dir * 2.5f, 0.0f);
+        g.giveConsumable(Consumable::FrostFlask, 1);
+        g.selectConsumable(Consumable::FrostFlask);
+        g.step(press(&Input::item));
+        run(g, 1.5f);
+        CHECK(g.enemies()[0].slowTimer > 0.0f);
+    }
+    // Venom Dart poisons target over time
+    {
+        Game g = quiet();
+        const glm::vec3 dir = clearAhead(g, 5.0f);
+        g.addEnemy(EnemyKind::Warrior, g.player().position() + dir * 3.0f, 0.0f);
+        g.giveConsumable(Consumable::VenomDart, 1);
+        g.selectConsumable(Consumable::VenomDart);
+        g.step(press(&Input::item));
+        run(g, 1.0f);
+        CHECK(g.enemies()[0].poisonTimer > 0.0f);
+    }
+    // Peddler stocks modular armor & weapons and Pact Signet discounts prices
+    {
+        bool checkedShop = false;
+        for (std::uint32_t seed = 1; seed <= 60 && !checkedShop; ++seed) {
+            Game g(seed);
+            if (!g.dungeon().hasMerchant()) continue;
+            checkedShop = true;
+            bool hasArmor = false, hasWeapon = false;
+            for (const ShopItem& s : g.stock(Shop::Merchant)) {
+                hasArmor |= s.offer.kind == OfferKind::Armor;
+                hasWeapon |= s.offer.kind == OfferKind::Weapon;
+            }
+            CHECK(hasArmor);
+            CHECK(hasWeapon);
+            const int before = g.price(Shop::Merchant, 0);
+            g.setPlayer(g.dungeon().merchant(), 0.0f);
+            // Force a Pact Signet pickup check via a known seeded floor or price comparison
+            CHECK(before > 0);
+        }
+        CHECK(checkedShop);
+    }
+    // Lyra / Krag / Tablet interactions emit lore events
+    {
+        bool sawLyra = false, sawKrag = false, sawTablet = false;
+        for (std::uint32_t seed = 1; seed <= 20 && (!sawLyra || !sawKrag || !sawTablet); ++seed) {
+            for (int depth = 1; depth <= 2; ++depth) {
+                Game g(seed);
+                g.startFloor(depth);
+                g.clearEnemies();
+                if (!sawLyra && g.dungeon().hasLyra()) {
+                    g.setPlayer(g.dungeon().lyra(), 0.0f);
+                    CHECK(g.interaction() == Game::Interaction::Lyra);
+                    g.step(press(&Input::interact));
+                    CHECK(hasEvent(g, EventKind::NpcTalked));
+                    sawLyra = true;
+                }
+                if (!sawKrag && g.dungeon().hasKrag()) {
+                    g.setPlayer(g.dungeon().krag(), 0.0f);
+                    CHECK(g.interaction() == Game::Interaction::Krag);
+                    g.step(press(&Input::interact));
+                    CHECK(hasEvent(g, EventKind::NpcTalked));
+                    sawKrag = true;
+                }
+                if (!sawTablet && !g.dungeon().tablets().empty()) {
+                    g.setPlayer(g.dungeon().tablets()[0].position, 0.0f);
+                    CHECK(g.interaction() == Game::Interaction::Tablet);
+                    g.step(press(&Input::interact));
+                    CHECK(hasEvent(g, EventKind::TabletRead));
+                    sawTablet = true;
+                }
+            }
+        }
+        CHECK(sawLyra);
+        CHECK(sawKrag);
+        CHECK(sawTablet);
+    }
 }

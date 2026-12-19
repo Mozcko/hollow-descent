@@ -31,24 +31,27 @@ namespace hd {
             return actPiece(open ? "grate_open" : "grate", act);
         }
         const mge::GpuModel& item(ItemKind kind) const {
-            static const char* names[] = {"prop_item_map", "prop_item_compass", "prop_item_lantern"};
+            static const char* names[] = {"prop_item_map", "prop_item_compass", "prop_item_lantern",
+                                          "prop_item_wayfinder_bell", "prop_item_pact_signet"};
             return model(names[std::size_t(kind)]);
         }
         const mge::GpuModel& souls() const { return model("prop_souls"); }
         const mge::GpuModel& consumable(Consumable c) const {
-            static const char* names[] = {"prop_item_ember_oil", "prop_item_ash_ward",
-                                          "prop_item_soul_lure", "prop_item_clear_draught",
-                                          "prop_item_firebomb",  "prop_item_throwing_knife"};
+            static const char* names[] = {
+                "prop_item_ember_oil",     "prop_item_ash_ward",    "prop_item_soul_lure",
+                "prop_item_clear_draught", "prop_item_firebomb",    "prop_item_throwing_knife",
+                "prop_item_frost_flask",   "prop_item_iron_elixir", "prop_item_arcane_tonic",
+                "prop_item_soul_shard",    "prop_item_venom_dart",
+            };
             static_assert(sizeof(names) / sizeof(names[0]) == kConsumableCount);
             return model(names[std::size_t(c)]);
         }
 
         // Any model by name; an empty model (and a warning) if it is missing
-        const mge::GpuModel& placeholder(const std::string& name) const { return model(name); }
-        bool hasPlaceholder(const std::string& name) const { return m_models.count(name) != 0; }
+        const mge::GpuModel& model(const std::string& name) const;
+        bool hasModel(const std::string& name) const { return m_models.count(name) != 0; }
 
     private:
-        const mge::GpuModel& model(const std::string& name) const;
         // assets/game/env/env_<piece>_a<act + 1>.glb
         const mge::GpuModel& actPiece(const char* piece, int act) const;
         // A corner decoration in the stratum's own look (prop_<name>_a<act+1>), or the common one

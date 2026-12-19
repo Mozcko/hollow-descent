@@ -132,6 +132,81 @@ namespace hd {
                {18, 0.65f, 0.26f, 0.4f, 30, 4.0f, 60, 3.0f}}},
              3,
              {28, 0.95f, 0.42f, 0.58f, 46, 4.2f, 50, 4.0f}},
+            {"Rapier",
+             Grip::OneHanded,
+             {{{11, 0.42f, 0.14f, 0.25f, 16, 2.9f, 55, 2.0f},
+               {11, 0.40f, 0.13f, 0.24f, 18, 2.9f, 55, 2.0f},
+               {14, 0.54f, 0.20f, 0.32f, 26, 3.1f, 60, 2.8f}}},
+             3,
+             {24, 0.82f, 0.36f, 0.50f, 42, 3.3f, 50, 3.4f}},
+            {"Scimitar",
+             Grip::OneHanded,
+             {{{12, 0.46f, 0.15f, 0.27f, 19, 2.3f, 165, 1.7f},
+               {12, 0.44f, 0.15f, 0.27f, 21, 2.3f, 165, 1.7f},
+               {16, 0.60f, 0.22f, 0.35f, 30, 2.5f, 190, 2.3f}}},
+             3,
+             {28, 0.88f, 0.40f, 0.55f, 44, 2.6f, 150, 2.6f}},
+            {"Flail",
+             Grip::OneHanded,
+             {{{18, 0.66f, 0.26f, 0.42f, 26, 2.8f, 160, 1.2f},
+               {18, 0.64f, 0.26f, 0.42f, 28, 2.8f, 170, 1.2f},
+               {22, 0.80f, 0.34f, 0.50f, 40, 3.0f, 210, 1.8f}}},
+             3,
+             {36, 1.15f, 0.55f, 0.72f, 62, 3.1f, 160, 2.0f},
+             false,
+             MagicHeavy::None,
+             14.0f,
+             1.9f},
+            {"Claymore",
+             Grip::TwoHanded,
+             {{{19, 0.72f, 0.28f, 0.42f, 29, 3.3f, 150, 1.7f},
+               {19, 0.70f, 0.28f, 0.42f, 31, 3.3f, 140, 2.0f},
+               {23, 0.90f, 0.38f, 0.54f, 44, 3.4f, 240, 1.6f}}},
+             3,
+             {36, 1.15f, 0.56f, 0.74f, 66, 3.6f, 110, 3.0f},
+             true},
+            {"Battleaxe",
+             Grip::TwoHanded,
+             {{{21, 0.78f, 0.30f, 0.46f, 33, 2.8f, 195, 1.3f},
+               {21, 0.76f, 0.30f, 0.46f, 35, 2.8f, 200, 1.3f},
+               {25, 0.96f, 0.42f, 0.58f, 50, 3.0f, 280, 1.2f}}},
+             3,
+             {39, 1.28f, 0.62f, 0.80f, 76, 3.1f, 190, 2.1f},
+             true,
+             MagicHeavy::None,
+             14.0f,
+             1.4f},
+            {"Glaive",
+             Grip::TwoHanded,
+             {{{18, 0.68f, 0.26f, 0.40f, 27, 3.6f, 165, 1.6f},
+               {18, 0.66f, 0.26f, 0.40f, 28, 3.6f, 185, 1.4f},
+               {22, 0.88f, 0.36f, 0.52f, 42, 3.8f, 230, 2.0f}}},
+             3,
+             {34, 1.12f, 0.52f, 0.68f, 60, 3.9f, 200, 2.2f},
+             true},
+            {"Twin Claws",
+             Grip::Dual,
+             {{{8, 0.30f, 0.08f, 0.17f, 11, 1.9f, 130, 2.0f},
+               {8, 0.30f, 0.08f, 0.17f, 12, 1.9f, 130, 2.0f},
+               {11, 0.44f, 0.14f, 0.25f, 19, 2.0f, 150, 2.8f}}},
+             3,
+             {20, 0.72f, 0.30f, 0.44f, 28, 2.1f, 90, 3.8f}},
+            {"Aurelia Scepter",
+             Grip::Magic,
+             {{{13, 0.56f, 0.26f, 0.28f, 28, 2.0f, 0, 0.0f}, {}, {}}},
+             1,
+             {38, 1.05f, 0.65f, 0.75f, 58, 4.8f, 360, 0.0f},
+             false,
+             MagicHeavy::Nova,
+             16.0f},
+            {"Hollow Tome",
+             Grip::Magic,
+             {{{9, 0.40f, 0.18f, 0.20f, 16, 2.0f, 0, 0.0f}, {}, {}}},
+             1,
+             {28, 0.85f, 0.48f, 0.50f, 22, 2.0f, 0, 0.0f},
+             false,
+             MagicHeavy::Spread,
+             18.0f},
         }};
         return kWeapons[std::size_t(id)];
     }
@@ -142,26 +217,67 @@ namespace hd {
         float defence = 0.0f; // Fraction of every blow taken off (summed over the pieces)
         float poise = 0.0f;   // Damage absorbed without flinching (summed; recovers when not hit)
         float weight = 0.0f;
+        float magicBonus = 0.0f;    // Additive bonus to magic damage (robes, circlets)
+        float staminaRegen = 0.0f;  // Additive bonus fraction to stamina regen (light/scout gear)
+        float backstabBonus = 0.0f; // Additive bonus to backstab/riposte multiplier
+        int price = 180;            // Base price in souls at depth 1 (shops)
     };
 
-    // Three sets of four: leather (light), chain (medium), plate (heavy); and three shields
+    // 9 modular 4-piece sets (robes, light, medium, heavy) + 6 shields = 42 ArmorIds
     inline const ArmorDef& armorDef(ArmorId a) {
         static const std::array<ArmorDef, kArmorCount> kArmor{{
-            {"Leather Cap", ArmorSlot::Helm, 0.02f, 2, 1.5f},
-            {"Leather Jerkin", ArmorSlot::Chest, 0.05f, 5, 4.0f},
-            {"Leather Gloves", ArmorSlot::Gauntlets, 0.015f, 1, 1.0f},
-            {"Leather Boots", ArmorSlot::Greaves, 0.015f, 2, 1.5f},
-            {"Chain Coif", ArmorSlot::Helm, 0.04f, 5, 3.0f},
-            {"Chain Hauberk", ArmorSlot::Chest, 0.09f, 12, 8.0f},
-            {"Chain Gauntlets", ArmorSlot::Gauntlets, 0.025f, 3, 2.5f},
-            {"Chain Leggings", ArmorSlot::Greaves, 0.035f, 6, 4.5f},
-            {"Plate Helm", ArmorSlot::Helm, 0.06f, 8, 5.0f},
-            {"Plate Cuirass", ArmorSlot::Chest, 0.13f, 20, 13.0f},
-            {"Plate Gauntlets", ArmorSlot::Gauntlets, 0.035f, 5, 4.0f},
-            {"Plate Greaves", ArmorSlot::Greaves, 0.055f, 9, 7.0f},
-            {"Wooden Shield", ArmorSlot::Shield, 0.0f, 0, 1.5f},
-            {"Kite Shield", ArmorSlot::Shield, 0.0f, 2, 3.0f},
-            {"Tower Shield", ArmorSlot::Shield, 0.0f, 5, 9.0f},
+            // 0: Apprentice Robes
+            {"Apprentice Hood", ArmorSlot::Helm, 0.01f, 1, 0.8f, 0.05f, 0.04f, 0.0f, 110},
+            {"Apprentice Robe", ArmorSlot::Chest, 0.03f, 2, 2.0f, 0.10f, 0.06f, 0.0f, 160},
+            {"Apprentice Wraps", ArmorSlot::Gauntlets, 0.01f, 1, 0.5f, 0.04f, 0.02f, 0.0f, 95},
+            {"Apprentice Skirt", ArmorSlot::Greaves, 0.01f, 1, 1.0f, 0.05f, 0.03f, 0.0f, 110},
+            // 1: Pact Scout Garb
+            {"Scout Hood", ArmorSlot::Helm, 0.015f, 1, 1.0f, 0.0f, 0.05f, 0.04f, 120},
+            {"Scout Tunic", ArmorSlot::Chest, 0.04f, 3, 2.8f, 0.0f, 0.08f, 0.06f, 180},
+            {"Scout Bracers", ArmorSlot::Gauntlets, 0.015f, 1, 0.8f, 0.0f, 0.03f, 0.05f, 110},
+            {"Scout Boots", ArmorSlot::Greaves, 0.015f, 1, 1.2f, 0.0f, 0.05f, 0.03f, 120},
+            // 2: Exile Fur Harness
+            {"Exile Crown", ArmorSlot::Helm, 0.02f, 4, 1.8f, 0.0f, 0.02f, 0.0f, 130},
+            {"Exile Harness", ArmorSlot::Chest, 0.045f, 8, 4.2f, 0.0f, 0.04f, 0.0f, 190},
+            {"Exile Wraps", ArmorSlot::Gauntlets, 0.015f, 3, 1.2f, 0.0f, 0.02f, 0.0f, 110},
+            {"Exile Greaves", ArmorSlot::Greaves, 0.02f, 4, 2.0f, 0.0f, 0.02f, 0.0f, 130},
+            // 3: Pact Vanguard Set
+            {"Vanguard Helm", ArmorSlot::Helm, 0.045f, 6, 3.8f, 0.0f, 0.0f, 0.0f, 200},
+            {"Vanguard Surcoat", ArmorSlot::Chest, 0.095f, 14, 9.0f, 0.0f, 0.0f, 0.0f, 290},
+            {"Vanguard Gauntlets", ArmorSlot::Gauntlets, 0.03f, 4, 2.8f, 0.0f, 0.0f, 0.0f, 170},
+            {"Vanguard Greaves", ArmorSlot::Greaves, 0.04f, 7, 5.2f, 0.0f, 0.0f, 0.0f, 200},
+            // 4: Leather Armor
+            {"Leather Cap", ArmorSlot::Helm, 0.02f, 2, 1.5f, 0.0f, 0.03f, 0.0f, 125},
+            {"Leather Jerkin", ArmorSlot::Chest, 0.05f, 5, 4.0f, 0.0f, 0.05f, 0.0f, 195},
+            {"Leather Gloves", ArmorSlot::Gauntlets, 0.015f, 1, 1.0f, 0.0f, 0.02f, 0.02f, 115},
+            {"Leather Boots", ArmorSlot::Greaves, 0.015f, 2, 1.5f, 0.0f, 0.03f, 0.0f, 125},
+            // 5: Chain Armor
+            {"Chain Coif", ArmorSlot::Helm, 0.04f, 5, 3.0f, 0.0f, 0.0f, 0.0f, 190},
+            {"Chain Hauberk", ArmorSlot::Chest, 0.09f, 12, 8.0f, 0.0f, 0.0f, 0.0f, 270},
+            {"Chain Gauntlets", ArmorSlot::Gauntlets, 0.025f, 3, 2.5f, 0.0f, 0.0f, 0.0f, 160},
+            {"Chain Leggings", ArmorSlot::Greaves, 0.035f, 6, 4.5f, 0.0f, 0.0f, 0.0f, 190},
+            // 6: Plate Armor
+            {"Plate Helm", ArmorSlot::Helm, 0.06f, 8, 5.0f, 0.0f, 0.0f, 0.0f, 280},
+            {"Plate Cuirass", ArmorSlot::Chest, 0.13f, 20, 13.0f, 0.0f, 0.0f, 0.0f, 400},
+            {"Plate Gauntlets", ArmorSlot::Gauntlets, 0.035f, 5, 4.0f, 0.0f, 0.0f, 0.0f, 230},
+            {"Plate Greaves", ArmorSlot::Greaves, 0.055f, 9, 7.0f, 0.0f, 0.0f, 0.0f, 270},
+            // 7: Aurelia Arcanist Vestments
+            {"Arcanist Circlet", ArmorSlot::Helm, 0.025f, 2, 1.0f, 0.10f, 0.05f, 0.0f, 300},
+            {"Arcanist Robe", ArmorSlot::Chest, 0.055f, 4, 2.6f, 0.18f, 0.08f, 0.0f, 420},
+            {"Arcanist Cuffs", ArmorSlot::Gauntlets, 0.02f, 2, 0.8f, 0.08f, 0.04f, 0.0f, 250},
+            {"Arcanist Vestments", ArmorSlot::Greaves, 0.025f, 3, 1.5f, 0.10f, 0.05f, 0.0f, 290},
+            // 8: Gilded Sentinel Plate
+            {"Sentinel Helm", ArmorSlot::Helm, 0.075f, 11, 5.8f, 0.03f, 0.0f, 0.0f, 390},
+            {"Sentinel Cuirass", ArmorSlot::Chest, 0.16f, 26, 14.5f, 0.05f, 0.0f, 0.0f, 540},
+            {"Sentinel Gauntlets", ArmorSlot::Gauntlets, 0.045f, 7, 4.6f, 0.02f, 0.0f, 0.0f, 320},
+            {"Sentinel Greaves", ArmorSlot::Greaves, 0.065f, 12, 7.8f, 0.02f, 0.0f, 0.0f, 370},
+            // Shields (6)
+            {"Wooden Shield", ArmorSlot::Shield, 0.0f, 0, 1.5f, 0.0f, 0.0f, 0.0f, 110},
+            {"Buckler", ArmorSlot::Shield, 0.0f, 1, 1.0f, 0.0f, 0.05f, 0.10f, 150},
+            {"Iron Round Shield", ArmorSlot::Shield, 0.0f, 2, 2.6f, 0.0f, 0.0f, 0.0f, 190},
+            {"Kite Shield", ArmorSlot::Shield, 0.0f, 2, 3.0f, 0.0f, 0.0f, 0.0f, 230},
+            {"Aurelia Shield", ArmorSlot::Shield, 0.02f, 4, 3.6f, 0.08f, 0.0f, 0.0f, 360},
+            {"Tower Shield", ArmorSlot::Shield, 0.0f, 5, 9.0f, 0.0f, 0.0f, 0.0f, 340},
         }};
         return kArmor[std::size_t(a)];
     }
@@ -169,12 +285,12 @@ namespace hd {
         static const char* names[] = {"Helm", "Chest", "Gauntlets", "Greaves", "Shield"};
         return names[std::size_t(s)];
     }
-    // The light, medium and heavy piece for a slot
+    // Set index 0..kArmorSetCount-1 for body slots, or 0..kShieldCount-1 for shields
     inline ArmorId armorPiece(ArmorSlot slot, int set) {
         if (slot == ArmorSlot::Shield) return ArmorId(int(ArmorId::WoodenShield) + set);
         return ArmorId(set * 4 + int(slot));
     }
-    inline int armorSet(ArmorId a) { // 0 light, 1 medium, 2 heavy
+    inline int armorSet(ArmorId a) {
         return a >= ArmorId::WoodenShield ? int(a) - int(ArmorId::WoodenShield) : int(a) / 4;
     }
 
@@ -186,6 +302,9 @@ namespace hd {
     inline ShieldDef shieldDef(ArmorId a) {
         switch (a) {
         case ArmorId::WoodenShield: return {0.25f, 1.35f};
+        case ArmorId::BucklerShield: return {0.30f, 1.25f};
+        case ArmorId::IronRoundShield: return {0.18f, 1.05f};
+        case ArmorId::AureliaShield: return {0.08f, 0.90f};
         case ArmorId::TowerShield: return {0.04f, 0.75f};
         default: return {0.15f, 1.1f};
         }
@@ -232,6 +351,15 @@ namespace hd {
             {{5, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Warhammer
             {{4, 2, 0}, {0.6f, 0.4f, 0.0f}},             // Halberd
             {{2, 3, 0}, {0.4f, 0.6f, 0.0f}},             // Spear
+            {{1, 4, 0}, {0.2f, 0.8f, 0.0f}, 2.6f, true}, // Rapier
+            {{1, 4, 0}, {0.2f, 0.8f, 0.0f}},             // Scimitar
+            {{4, 1, 0}, {0.8f, 0.2f, 0.0f}},             // Flail
+            {{4, 2, 0}, {0.65f, 0.35f, 0.0f}},           // Claymore
+            {{5, 1, 0}, {0.9f, 0.1f, 0.0f}},             // Battleaxe
+            {{3, 3, 0}, {0.5f, 0.5f, 0.0f}},             // Glaive
+            {{0, 5, 0}, {0.0f, 1.0f, 0.0f}, 3.2f, true}, // Twin Claws
+            {{0, 0, 5}, {0.0f, 0.0f, 1.0f}},             // Aurelia Scepter
+            {{0, 1, 4}, {0.0f, 0.0f, 1.0f}},             // Hollow Tome
         }};
         return kScaling[std::size_t(id)];
     }
@@ -264,15 +392,16 @@ namespace hd {
              "Sword and shield. Blocks and parries.",
              {3, 3, 2, 2, 1},
              WeaponId::Sword,
-             {ArmorId::PlateHelm, ArmorId::PlateCuirass, ArmorId::ChainGauntlets, ArmorId::ChainLeggings,
-              ArmorId::KiteShield},
+             {ArmorId::VanguardHelm, ArmorId::VanguardSurcoat, ArmorId::VanguardGauntlets,
+              ArmorId::VanguardGreaves, ArmorId::KiteShield},
              "Trait: blocks cost 25% less stamina.",
              0.75f},
             {"Barbarian",
              "Greataxe. Huge swings, unstoppable heavies. No shield.",
              {6, 2, 5, 1, 0},
              WeaponId::Greataxe,
-             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::ChainLeggings, ArmorId::Count},
+             {ArmorId::ExileCrown, ArmorId::ExileHarness, ArmorId::ExileWraps, ArmorId::ExileGreaves,
+              ArmorId::Count},
              "Trait: 15% more poise.",
              1.0f,
              1.15f},
@@ -280,7 +409,7 @@ namespace hd {
              "Daggers. Deadly backstabs. Parries bare-handed.",
              {2, 4, 1, 4, 1},
              WeaponId::Daggers,
-             {ArmorId::LeatherCap, ArmorId::LeatherJerkin, ArmorId::LeatherGloves, ArmorId::LeatherBoots,
+             {ArmorId::ScoutHood, ArmorId::ScoutTunic, ArmorId::ScoutBracers, ArmorId::ScoutBoots,
               ArmorId::Count},
              "Trait: backstabs +20%, rolls -15%.",
              1.0f,
@@ -291,7 +420,8 @@ namespace hd {
              "Staff. Bolts and fire novas from range. Fragile.",
              {1, 5, 0, 1, 4},
              WeaponId::Staff,
-             {ArmorId::Count, ArmorId::Count, ArmorId::LeatherGloves, ArmorId::LeatherBoots, ArmorId::Count},
+             {ArmorId::ApprenticeHood, ArmorId::ApprenticeRobe, ArmorId::ApprenticeWraps,
+              ArmorId::ApprenticeSkirt, ArmorId::Count},
              "Trait: spells cost 20% less.",
              1.0f,
              1.0f,
@@ -367,6 +497,12 @@ namespace hd {
             return {"Clear Draught", "Full stamina; it returns twice as fast for 20 s", false, 90};
         case Consumable::Firebomb: return {"Firebomb", "Thrown: bursts in flames that burn foes", true, 110};
         case Consumable::ThrowingKnife: return {"Throwing Knife", "Thrown: fast and straight", true, 60};
+        case Consumable::FrostFlask: return {"Frost Flask", "Thrown: chills and slows foes", true, 100};
+        case Consumable::IronElixir:
+            return {"Iron Elixir", "+30% defence and +25 poise for 20 s", false, 150};
+        case Consumable::ArcaneTonic: return {"Arcane Tonic", "+35% magic damage for 45 s", false, 130};
+        case Consumable::SoulShard: return {"Soul Shard", "Crush for instant souls", false, 140};
+        case Consumable::VenomDart: return {"Venom Dart", "Thrown: poisons foes over time", true, 75};
         default: return {"?", ""};
         }
     }
@@ -379,25 +515,40 @@ namespace hd {
         float wardTime = 30.0f, wardTaken = 0.6f;
         float lureSouls = 2.0f;
         float draughtTime = 20.0f, draughtRegen = 2.0f;
+        float ironTime = 20.0f, ironDefence = 0.30f, ironPoise = 25.0f;
+        float arcaneTime = 45.0f, arcaneDamage = 1.35f;
+        int shardSouls = 180;
         // Thrown: damage at depth 1, +perDepth per floor below (so they keep up with the enemies)
         float perDepth = 0.2f;
         float bombDamage = 40.0f, bombRadius = 2.6f, bombSpeed = 8.0f, bombLift = 3.0f, gravity = 14.0f;
         float bombFireRadius = 1.8f, bombFireTime = 4.0f;
+        float frostDamage = 18.0f, frostRadius = 2.8f, frostSlowTime = 5.0f;
         float knifeDamage = 18.0f, knifeSpeed = 24.0f;
+        float venomDamage = 10.0f, venomTime = 6.0f, venomDps = 8.0f;
     };
 
     struct Rules {
         PlayerRules player;
         std::array<EnemyStats, kEnemyKindCount> enemies{{
             // name, hp, speed, dmg, range, windup, active, recover, stagger, poise, sight, radius, scale,
-            // souls
+            // souls, ranged
             {"Crawler", 45, 3.9f, 14, 1.9f, 0.55f, 0.2f, 0.8f, 0.5f, 0, 11, 0.45f, 0.95f, 30},
+            {"Skitterer", 32, 5.2f, 11, 1.7f, 0.35f, 0.14f, 0.50f, 0.45f, 0, 12, 0.38f, 0.85f, 35},
             {"Carapace", 110, 2.7f, 30, 2.3f, 0.95f, 0.25f, 1.1f, 0.4f, 40, 11, 0.55f, 1.1f, 80},
             {"Crystal Stalker", 55, 4.8f, 16, 1.8f, 0.4f, 0.15f, 0.55f, 0.5f, 0, 13, 0.42f, 1.0f, 50},
+            {"Bone Lancer", 78, 3.4f, 22, 3.3f, 0.65f, 0.20f, 0.85f, 0.45f, 20, 13, 0.48f, 1.05f, 75},
             {"Echo", 40, 2.4f, 22, 9.0f, 1.0f, 0.1f, 1.4f, 0.6f, 0, 14, 0.42f, 1.0f, 60, true},
+            {"Acid Spitter", 55, 2.5f, 18, 9.5f, 0.9f, 0.1f, 1.3f, 0.55f, 0, 14, 0.46f, 1.0f, 65, true},
+            {"Rusted Husk", 135, 2.2f, 34, 2.5f, 1.05f, 0.28f, 1.15f, 0.4f, 55, 11, 0.60f, 1.15f, 95},
+            {"Forge Golem", 175, 2.0f, 40, 2.7f, 1.15f, 0.30f, 1.25f, 0.35f, 85, 12, 0.68f, 1.25f, 125},
+            {"Hollow Shade", 62, 5.0f, 24, 2.0f, 0.42f, 0.16f, 0.60f, 0.55f, 0, 14, 0.42f, 1.0f, 90},
             {"The Shellback", 420, 2.9f, 34, 2.8f, 1.0f, 0.3f, 1.1f, 0.7f, 90, 18, 0.85f, 1.6f, 300},
             {"Echo Matron", 300, 2.6f, 24, 11.0f, 0.9f, 0.1f, 1.0f, 0.7f, 70, 20, 0.75f, 1.5f, 300, true},
             {"The Gilded Stalker", 340, 5.0f, 26, 2.2f, 0.5f, 0.2f, 0.7f, 0.6f, 60, 20, 0.7f, 1.45f, 300},
+            {"The Abyssal Weaver", 370, 2.7f, 26, 11.5f, 0.85f, 0.12f, 0.95f, 0.7f, 75, 20, 0.8f, 1.55f, 360,
+             true},
+            {"The Forge Colossus", 520, 2.4f, 40, 3.1f, 1.1f, 0.32f, 1.15f, 0.65f, 110, 20, 0.95f, 1.75f,
+             420},
             {"The Hollow Warden", 650, 3.1f, 38, 3.2f, 0.9f, 0.3f, 1.0f, 0.7f, 120, 20, 0.9f, 1.7f, 600},
         }};
         float boltSpeed = 10.0f;
@@ -444,13 +595,13 @@ namespace hd {
     // The game's numbers: one constant set, shared by the game, the player and the creatures
     inline const Rules kRules{};
 
-    // The boss at the end of each floor
+    // The boss at the end of each floor (last floor of every act is always its Warden)
     inline EnemyKind bossOfDepth(int depth) {
         static constexpr EnemyKind kBosses[kFinalDepth] = {
-            EnemyKind::Brute,   EnemyKind::Warden, // The Barracks of the Pact
-            EnemyKind::Hexer,   EnemyKind::Warden, // The Containment Galleries
-            EnemyKind::Stalker, EnemyKind::Warden, // The Aurelia Forges
-            EnemyKind::Warden};                    // The Hollow Heart
+            EnemyKind::Brute,         EnemyKind::Warden, // The Barracks of the Pact
+            EnemyKind::AbyssalWeaver, EnemyKind::Warden, // The Containment Galleries
+            EnemyKind::ForgeColossus, EnemyKind::Warden, // The Aurelia Forges
+            EnemyKind::Warden};                          // The Hollow Heart
         return kBosses[(depth - 1) % kFinalDepth];
     }
 
@@ -498,6 +649,22 @@ namespace hd {
         case Relic::VampirePact: return {"Vampire Pact", "No flasks. Kills heal 10%", Rarity::Cursed};
         case Relic::HollowCrown:
             return {"Hollow Crown", "+30% damage and souls. Stronger foes", Rarity::Cursed};
+        case Relic::ArcaneLens: return {"Arcane Lens", "+20% magic damage", Rarity::Common, K::Softcap, 3.0f};
+        case Relic::QuickHand: return {"Quick Hand", "+20% stamina regen", Rarity::Common, K::Softcap, 3.0f};
+        case Relic::GuardRing:
+            return {"Guard Ring", "-20% block stamina cost", Rarity::Common, K::Softcap, 2.5f};
+        case Relic::MiserCoin: return {"Miser's Coin", "-15% shop prices", Rarity::Common, K::Softcap, 3.0f};
+        case Relic::StoneHeart: return {"Stone Heart", "+12 poise", Rarity::Common, K::Stack};
+        case Relic::SpellEcho: return {"Spell Echo", "Magic casts fire an extra bolt", Rarity::Rare};
+        case Relic::PoiseBreaker:
+            return {"Poise Breaker", "+50% stagger damage", Rarity::Rare, K::Softcap, 2.5f};
+        case Relic::ShadowCloak: return {"Shadow Cloak", "Rolls empower next hit (+40%)", Rarity::Rare};
+        case Relic::PhoenixAsh: return {"Phoenix Ash", "Reviving also restores 2 flasks", Rarity::Rare};
+        case Relic::SoulForge: return {"Soul Forge", "+20% forge bonus", Rarity::Rare, K::Softcap, 2.5f};
+        case Relic::BloodOath: return {"Blood Oath", "+40% damage. -30% max health", Rarity::Cursed};
+        case Relic::AbyssalEye: return {"Abyssal Eye", "+50% crit damage. -15% defence", Rarity::Cursed};
+        case Relic::LeadShackles:
+            return {"Lead Shackles", "+40 poise, +20% def. Slower roll", Rarity::Cursed};
         default: return {"?", "", Rarity::Common};
         }
     }

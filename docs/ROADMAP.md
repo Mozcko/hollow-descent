@@ -7,14 +7,18 @@
   room whose gates seal during the fight; the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
 - **Combat:** buffered 3-hit light combos, heavies, hitstop, knockback, shield block / parry → riposte, backstabs,
   roll with i-frames and roll-cancel, guard breaks, flasks, lock-on.
-- **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 11 weapons in 2 slots, 19 relics (choice of 3; softcapped, stacking or unique), chests that
-  temper the weapon, 6 consumables (buffs, firebombs, knives), 4 enemy
-  kinds + elites (burning, armored, swift, explosive), 4 bosses (Bone Brute, Grave Hexer, Shade Stalker, Hollow
-  Warden with a second phase), spike traps, breakable props, pickups.
+- **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 20 weapons in 2 slots, 9 modular 4-piece armor & robe sets
+  (36 pieces) + 6 shields swappable cross-class, 32 relics, chests that temper weapons, 11 consumables (including
+  Frost Flask, Iron Elixir, Arcane Tonic, Soul Shard, Venom Dart), 5 floor items (Map, Compass, Lantern, Wayfinder
+  Bell, Pact Signet), 10 ordinary native abyss creatures + elites + 6 bosses (Shellback, Echo Matron, Gilded Stalker,
+  Abyssal Weaver, Forge Colossus, Hollow Warden).
+- **Lore & Audio:** Auto-played first-time Prologue (`Progress` v3), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
+  Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
+  entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
+- **Look:** 211 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
+  `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
+  rotating 3D hero preview in `Screen::Inventory`.
 - **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).
-- **Look:** all our own models: the dungeon of four strata, props, weapons, abyss creatures, hero bodies (race +
-  body chosen on the class screen), clothes by class and the armour worn piece by piece; animated by the Universal
-  Animation Library on the Quaternius rig.
 - **Light:** torches and candles (local lights, batched by 12 m cells, up to 32 per draw), the hero's own light (stronger with the
   lantern), and a dungeon sight post pass that keeps the dark strata readable (Settings → Graphics → Visibility).
 

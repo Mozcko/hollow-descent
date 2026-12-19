@@ -26,28 +26,35 @@ namespace hd::app {
 
     // The hero preview on the class / inventory screens: which model to show and its idle animation
     void HollowDescentApp::updatePreview(float dt) {
-        const bool show = m_screen == Screen::ClassSelect && !m_pickAct;
-        const PreviewKey key{show ? int(m_previewClass) : -1, m_look.race, m_look.female};
+        const bool classPreview = m_screen == Screen::ClassSelect && !m_pickAct;
+        const bool invPreview = m_screen == Screen::Inventory && m_game != nullptr;
+        const bool show = classPreview || invPreview;
+        const hd::PlayerClass pClass = invPreview ? m_game->player().playerClass() : m_previewClass;
+        const WornArmor armor = invPreview ? wornArmor() : hd::classDef(m_previewClass).armor;
+        const hd::WeaponId weapon =
+            invPreview ? m_game->player().weapon() : hd::classDef(m_previewClass).weapon;
+        const hd::ArmorId shield =
+            invPreview ? (m_game->player().canBlock() ? m_game->player().armor(hd::ArmorSlot::Shield)
+                                                      : hd::ArmorId::Count)
+                       : (hd::weaponDef(weapon).grip == hd::Grip::OneHanded
+                              ? armor[std::size_t(hd::ArmorSlot::Shield)]
+                              : hd::ArmorId::Count);
+        const PreviewKey key{show ? int(pClass) : -1, m_look.race, m_look.female, armor, weapon};
         if (!(key == m_previewKey)) {
             m_preview.destroy(m_registry);
             m_previewKey = key;
             if (key.playerClass >= 0) {
-                const hd::ClassDef& def = hd::classDef(m_previewClass);
                 std::vector<hd::Attachment> gear; // Destroyed with the actor
-                spawnHero(m_preview, m_previewClass, m_look, def.armor);
-                attachGear(m_preview, def.weapon,
-                           hd::weaponDef(def.weapon).grip == hd::Grip::OneHanded
-                               ? def.armor[std::size_t(hd::ArmorSlot::Shield)]
-                               : hd::ArmorId::Count,
-                           gear);
+                spawnHero(m_preview, pClass, m_look, armor);
+                attachGear(m_preview, weapon, shield, gear);
             }
         }
         if (key.playerClass < 0) return;
-        const bool magic = hd::weaponDef(hd::classDef(m_previewClass).weapon).grip == hd::Grip::Magic;
+        const bool magic = hd::weaponDef(weapon).grip == hd::Grip::Magic;
         int idle = m_preview.clip(magic ? "Spell_Simple_Idle_Loop" : "Sword_Idle");
         if (idle < 0) idle = m_preview.clip("Idle_Loop");
         m_preview.play(idle, m_clock, true, 0.2f);
-        m_preview.update(m_registry, dt, kPreviewSpot, std::sin(m_clock * 0.4f) * 0.9f,
+        m_preview.update(m_registry, dt, kPreviewSpot, std::sin(m_clock * 0.45f) * 1.1f,
                          raceBuild(m_look.race));
     }
 
@@ -64,8 +71,10 @@ namespace hd::app {
         }
         const float aspect = float(sceneW) / float(sceneH > 0 ? sceneH : 1);
         // The camera looks left of the hero, so it stands on the right of the screen beside the menu
-        const glm::vec3 eye = kPreviewSpot + glm::vec3(0.0f, 1.25f, 4.6f);
-        const glm::vec3 at = kPreviewSpot + glm::vec3(-1.25f, 0.95f, 0.0f);
+        const float shiftX = m_screen == Screen::Inventory ? -1.55f : -1.25f;
+        const float distZ = m_screen == Screen::Inventory ? 4.3f : 4.6f;
+        const glm::vec3 eye = kPreviewSpot + glm::vec3(0.0f, 1.25f, distZ);
+        const glm::vec3 at = kPreviewSpot + glm::vec3(shiftX, 0.95f, 0.0f);
         const glm::mat4 view = glm::lookAt(eye, at, glm::vec3(0.0f, 1.0f, 0.0f));
         const glm::mat4 viewProj = glm::perspectiveRH_ZO(glm::radians(40.0f), aspect, 0.1f, 30.0f) * view;
 
@@ -92,7 +101,10 @@ namespace hd::app {
             if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
             m_renderer->end();
         }
-        if (m_post) m_post->apply(cmd, target, m_clock);
+        if (m_post) {
+            if (m_sightPass >= 0) m_post->setPassEnabled(m_sightPass, false);
+            m_post->apply(cmd, target, m_clock);
+        }
         drawUi(cmd, target, width, height, viewProj, false);
     }
 
@@ -157,7 +169,6 @@ namespace hd::app {
             m_perf.shadowDraws = 0;
             m_shadows->render(cmd, cascades, [&](mge::ShadowPass& pass) {
                 pass.submit(m_queue);
-                pass.draw(m_bonfireMesh, glm::translate(glm::mat4(1.0f), bonfire));
                 if (skinned) mge::drawSkinnedModels(m_registry, pass, *m_palette);
                 m_perf.shadowDraws += pass.drawCalls();
             });
@@ -205,11 +216,23 @@ namespace hd::app {
         if (m_game->dungeon().hasAltar()) // Its basin of soul-fire
             lights.push_back(mge::LocalLight::point(m_game->dungeon().altar() + glm::vec3(0.0f, 1.6f, -1.5f),
                                                     glm::vec3(0.45f, 0.75f, 1.0f), 1.6f, 6.0f));
+        for (const hd::TabletSpawn& tab : m_game->dungeon().tablets())
+            if (glm::length(tab.position - me) < 16.0f)
+                lights.push_back(mge::LocalLight::point(tab.position + glm::vec3(0.0f, 1.1f, 0.0f),
+                                                        {0.4f, 0.75f, 1.0f}, 0.8f, 4.5f));
         for (const hd::Bolt& b : m_game->bolts())
-            if (b.kind != hd::BoltKind::Knife)
-                lights.push_back(mge::LocalLight::point(
-                    b.position, b.fromPlayer ? glm::vec3(1.0f, 0.6f, 0.2f) : glm::vec3(0.6f, 0.4f, 1.0f),
-                    b.kind == hd::BoltKind::Firebomb ? 0.9f : 1.5f, 4.0f));
+            if (b.kind != hd::BoltKind::Knife && b.kind != hd::BoltKind::VenomDart) {
+                const glm::vec3 col = b.kind == hd::BoltKind::FrostFlask ? glm::vec3(0.4f, 0.85f, 1.0f)
+                                      : b.kind == hd::BoltKind::AcidBomb ? glm::vec3(0.4f, 1.0f, 0.25f)
+                                      : b.fromPlayer                     ? glm::vec3(1.0f, 0.6f, 0.2f)
+                                                                         : glm::vec3(0.6f, 0.4f, 1.0f);
+                const float intensity =
+                    (b.kind == hd::BoltKind::Firebomb || b.kind == hd::BoltKind::FrostFlask ||
+                     b.kind == hd::BoltKind::AcidBomb)
+                        ? 0.9f
+                        : 1.5f;
+                lights.push_back(mge::LocalLight::point(b.position, col, intensity, 4.0f));
+            }
         if (m_showcase) {
             const glm::vec3 c = dungeon.trapdoor();
             lights.push_back(
@@ -223,14 +246,13 @@ namespace hd::app {
         if (m_renderer->begin(cmd, scene, sceneW, sceneH, glm::vec4(light.fogColor, 1.0f))) {
             m_renderer->setCamera(viewProj, eye);
             m_renderer->submit(batches, *m_instances);
-            m_renderer->draw(m_bonfireMesh, glm::translate(glm::mat4(1.0f), bonfire));
             for (const hd::Bolt& b : m_game->bolts()) {
-                if (b.kind == hd::BoltKind::Magic) {
+                if (b.kind == hd::BoltKind::Magic || b.kind == hd::BoltKind::AcidBomb) {
                     m_renderer->draw(b.fromPlayer ? m_playerBoltMesh : m_boltMesh,
                                      glm::translate(glm::mat4(1.0f), b.position));
                     continue;
                 }
-                // Thrown: the knife points along its flight and spins on it; the bomb tumbles
+                // Thrown: knives/darts point along their flight and spin; flasks/bombs tumble
                 const glm::vec3 dir = glm::normalize(b.velocity);
                 glm::mat4 m = glm::translate(glm::mat4(1.0f), b.position);
                 const glm::vec3 up(0.0f, 1.0f, 0.0f);
@@ -238,9 +260,12 @@ namespace hd::app {
                 if (glm::length(axis) > 1e-4f)
                     m = glm::rotate(m, std::acos(glm::clamp(glm::dot(up, dir), -1.0f, 1.0f)),
                                     glm::normalize(axis));
-                m = glm::rotate(m, m_clock * (b.kind == hd::BoltKind::Knife ? 30.0f : 9.0f), up);
-                const hd::Consumable c =
-                    b.kind == hd::BoltKind::Knife ? hd::Consumable::ThrowingKnife : hd::Consumable::Firebomb;
+                const bool straight = b.kind == hd::BoltKind::Knife || b.kind == hd::BoltKind::VenomDart;
+                m = glm::rotate(m, m_clock * (straight ? 30.0f : 9.0f), up);
+                const hd::Consumable c = b.kind == hd::BoltKind::Knife        ? hd::Consumable::ThrowingKnife
+                                         : b.kind == hd::BoltKind::VenomDart  ? hd::Consumable::VenomDart
+                                         : b.kind == hd::BoltKind::FrostFlask ? hd::Consumable::FrostFlask
+                                                                              : hd::Consumable::Firebomb;
                 drawModel(m_kit.consumable(c), glm::scale(m, glm::vec3(1.4f)));
             }
             drawAltarWares();
@@ -258,7 +283,7 @@ namespace hd::app {
                 if (a.taken) continue;
                 const float bob = 0.1f * std::sin(m_clock * 2.0f + a.position.x);
                 drawPickup(
-                    m_kit.placeholder(pieceModel(a.armor)),
+                    m_kit.model(pieceModel(a.armor)),
                     glm::rotate(glm::translate(glm::mat4(1.0f), a.position + glm::vec3(0, 0.55f + bob, 0)),
                                 m_clock * 1.2f, glm::vec3(0, 1, 0)));
             }
@@ -305,8 +330,8 @@ namespace hd::app {
             const hd::Offer& o = stock[i].offer;
             if (o.kind == hd::OfferKind::Consumable)
                 drawModel(m_kit.consumable(o.item), m);
-            else if (o.kind == hd::OfferKind::Relic && m_kit.hasPlaceholder(relicModel(o.relic)))
-                drawModel(m_kit.placeholder(relicModel(o.relic)), glm::scale(m, glm::vec3(0.8f)));
+            else if (o.kind == hd::OfferKind::Relic && m_kit.hasModel(relicModel(o.relic)))
+                drawModel(m_kit.model(relicModel(o.relic)), glm::scale(m, glm::vec3(0.8f)));
         }
     }
 
@@ -380,8 +405,8 @@ namespace hd::app {
             else if (offer.kind == hd::OfferKind::WeaponUpgrade) { // The weapon itself, around its middle
                 const mge::GpuModel& w = weaponModel(m_game->player().weapon());
                 drawModel(w, glm::translate(glm::scale(m, glm::vec3(0.42f)), -modelCentre(w)));
-            } else if (m_kit.hasPlaceholder(relicModel(offer.relic)))
-                drawModel(m_kit.placeholder(relicModel(offer.relic)), m);
+            } else if (m_kit.hasModel(relicModel(offer.relic)))
+                drawModel(m_kit.model(relicModel(offer.relic)), m);
         }
     }
 

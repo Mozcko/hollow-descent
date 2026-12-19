@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <set>
 
 using namespace hd;
 
@@ -126,4 +127,31 @@ TEST_CASE("Line of sight: clear inside a room, cut by the walls between rooms") 
         }
         CHECK(blocked > 0); // Some rooms are always hidden behind walls
     }
+}
+
+TEST_CASE("Stratum enemy variety, ASCII map with all room types, NPCs and lore tablets") {
+    std::set<EnemyKind> seenKinds;
+    bool sawAltar = false, sawMerchant = false, sawLyra = false, sawKrag = false, sawTablets = false;
+    for (std::uint32_t seed = 1; seed <= 25; ++seed) {
+        for (int depth = 1; depth <= kFinalDepth; ++depth) {
+            const Dungeon d = Dungeon::generate(seed, depth);
+            const std::string ascii = d.toString();
+            CHECK_FALSE(ascii.empty());
+            for (const char ch : ascii)
+                CHECK((ch == '#' || ch == '.' || ch == 'S' || ch == 'r' || ch == 'T' || ch == 'H' ||
+                       ch == 'B' || ch == 'F' || ch == 'A' || ch == 'M' || ch == '^' || ch == '\n'));
+            for (const EnemySpawn& e : d.enemies()) seenKinds.insert(e.kind);
+            sawAltar |= d.hasAltar();
+            sawMerchant |= d.hasMerchant();
+            sawLyra |= d.hasLyra();
+            sawKrag |= d.hasKrag();
+            sawTablets |= !d.tablets().empty();
+        }
+    }
+    CHECK(seenKinds.size() >= 10);
+    CHECK(sawAltar);
+    CHECK(sawMerchant);
+    CHECK(sawLyra);
+    CHECK(sawKrag);
+    CHECK(sawTablets);
 }

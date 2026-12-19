@@ -92,6 +92,10 @@ namespace hd {
         float poiseDamage = 0.0f;
         // Floor spikes hurt it at most this often
         float spikeCooldown = 0.0f;
+        // Status timers (Frost Flask slow, Venom Dart poison)
+        float slowTimer = 0.0f;
+        float poisonTimer = 0.0f;
+        float poisonDps = 0.0f;
         // The dungeon room it belongs to (doors close while a room's creatures live)
         int room = -1;
         bool alive() const { return state != EnemyState::Dead; }

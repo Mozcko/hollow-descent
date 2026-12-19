@@ -15,12 +15,14 @@ namespace hd {
 
     using namespace detail;
 
-    // Health: the race's multiplier times (base + per Vigor level), plus 30 per Ember Heart.
-    // Tune the numbers in Rules.h (PlayerRules::baseHealth / healthPerVigor, RaceDef::health).
+    // Health: the race's multiplier times (base + per Vigor level), plus 30 per Ember Heart; Blood Oath takes
+    // 30% off. Tune the numbers in Rules.h (PlayerRules::baseHealth / healthPerVigor, RaceDef::health).
     float Player::maxHealth() const {
         const PlayerRules& pr = rules.player;
-        return raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
-               30.0f * relicScale(Relic::EmberHeart);
+        float h = raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
+                  30.0f * relicScale(Relic::EmberHeart);
+        if (hasRelic(Relic::BloodOath)) h *= 0.7f;
+        return std::max(1.0f, h);
     }
 
     // Stamina: base plus a fixed amount per Endurance level (PlayerRules).
@@ -41,9 +43,15 @@ namespace hd {
         const float race = type == DamageType::Magic ? raceDef().magicDamage : raceDef().physicalDamage;
         float m = race;
         m *= 1.0f + 0.15f * relicScale(Relic::Whetstone);
+        if (type == DamageType::Magic) {
+            m *= 1.0f + magicBonus() + 0.20f * relicScale(Relic::ArcaneLens);
+            if (m_arcaneTimer > 0.0f) m *= rules.items.arcaneDamage;
+        }
         if (m_oilTimer > 0.0f) m *= rules.items.oilDamage;
+        if (m_shadowBonusTimer > 0.0f) m *= 1.4f;
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
+        if (hasRelic(Relic::BloodOath)) m *= 1.4f;
         if (hasRelic(Relic::BerserkerBrand))
             m *= 1.0f + 0.5f * relicScale(Relic::BerserkerBrand) *
                             (1.0f - std::clamp(m_health / maxHealth(), 0.0f, 1.0f));
@@ -104,6 +112,9 @@ namespace hd {
         float d = 0.0f;
         for (const ArmorId a : m_armor)
             if (a != ArmorId::Count) d += armorDef(a).defence;
+        if (m_ironTimer > 0.0f) d += rules.items.ironDefence;
+        if (hasRelic(Relic::LeadShackles)) d += 0.20f;
+        if (hasRelic(Relic::AbyssalEye)) d -= 0.15f;
         return d;
     }
 
@@ -112,7 +123,31 @@ namespace hd {
         float p = 0.0f;
         for (const ArmorId a : m_armor)
             if (a != ArmorId::Count) p += armorDef(a).poise;
+        p += 12.0f * relicScale(Relic::StoneHeart);
+        if (m_ironTimer > 0.0f) p += rules.items.ironPoise;
+        if (hasRelic(Relic::LeadShackles)) p += 40.0f;
         return p * classDef().poise;
+    }
+
+    float Player::magicBonus() const {
+        float b = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) b += armorDef(a).magicBonus;
+        return b;
+    }
+
+    float Player::armorStaminaRegen() const {
+        float b = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) b += armorDef(a).staminaRegen;
+        return b;
+    }
+
+    float Player::armorBackstabBonus() const {
+        float b = 0.0f;
+        for (const ArmorId a : m_armor)
+            if (a != ArmorId::Count) b += armorDef(a).backstabBonus;
+        return b;
     }
 
     // Total weight of the worn armour.
@@ -128,16 +163,20 @@ namespace hd {
         return std::clamp(equipLoad() / rules.player.heavyLoad, 0.0f, 1.0f);
     }
 
-    // Roll speed: like running, heavier armour makes it shorter.
+    // Roll speed: like running, heavier armour makes it shorter; Lead Shackles slow rolls further.
     float Player::rollSpeed() const {
         const PlayerRules& pr = rules.player;
-        return pr.rollSpeed * (pr.lightRoll - pr.loadRollLoss * loadFactor());
+        float s = pr.rollSpeed * (pr.lightRoll - pr.loadRollLoss * loadFactor());
+        if (hasRelic(Relic::LeadShackles)) s *= 0.8f;
+        return s;
     }
 
     // One blow's damage: the attack's base, times the multipliers, the attribute scaling and the forge level.
     float Player::attackDamage(const AttackDef& a) const {
-        return a.damage * damageMultiplier(weaponDamageType()) * attributeFactor(weapon()) *
-               Rules::forgeDamage(weaponLevel());
+        float forgeMult = Rules::forgeDamage(weaponLevel());
+        if (weaponLevel() > 0 && hasRelic(Relic::SoulForge))
+            forgeMult = 1.0f + (forgeMult - 1.0f) * (1.0f + 0.20f * relicScale(Relic::SoulForge));
+        return a.damage * damageMultiplier(weaponDamageType()) * attributeFactor(weapon()) * forgeMult;
     }
 
     // Stamina an attack costs; spells cost more or less by class (ClassDef::spellCost).
@@ -193,6 +232,9 @@ namespace hd {
         m_oilTimer = std::max(0.0f, m_oilTimer - dt);
         m_wardTimer = std::max(0.0f, m_wardTimer - dt);
         m_draughtTimer = std::max(0.0f, m_draughtTimer - dt);
+        m_ironTimer = std::max(0.0f, m_ironTimer - dt);
+        m_arcaneTimer = std::max(0.0f, m_arcaneTimer - dt);
+        m_shadowBonusTimer = std::max(0.0f, m_shadowBonusTimer - dt);
         // Nothing happens while dead (the timers above still run)
         m_lockOn = input.lockOn;
         if (m_action == PlayerAction::Dead) return;
@@ -209,6 +251,7 @@ namespace hd {
             m_rollDirection =
                 glm::length(move) > 0.1f ? glm::normalize(move) : glm::vec2(std::sin(m_yaw), std::cos(m_yaw));
             m_yaw = std::atan2(m_rollDirection.x, m_rollDirection.y);
+            if (hasRelic(Relic::ShadowCloak)) m_shadowBonusTimer = 3.0f;
             game.m_events.push_back({EventKind::Rolled, m_position});
         };
         // Attacks face the locked enemy, else the stick's direction, else stay as they are
@@ -323,10 +366,13 @@ namespace hd {
         m_blocking = input.block && canBlock() && m_action == PlayerAction::Move;
 
         // Regeneration after the action checks: an empty bar stays empty this step
-        if ((m_action == PlayerAction::Move || m_action == PlayerAction::Flask) && m_staminaCooldown <= 0.0f)
-            m_stamina = std::min(
-                maxStamina(), m_stamina + pr.staminaRegen * (m_blocking ? pr.blockRegenFactor : 1.0f) *
-                                              (m_draughtTimer > 0.0f ? rules.items.draughtRegen : 1.0f) * dt);
+        if ((m_action == PlayerAction::Move || m_action == PlayerAction::Flask) &&
+            m_staminaCooldown <= 0.0f) {
+            const float regenMult = (m_blocking ? pr.blockRegenFactor : 1.0f) *
+                                    (m_draughtTimer > 0.0f ? rules.items.draughtRegen : 1.0f) *
+                                    (1.0f + armorStaminaRegen() + 0.20f * relicScale(Relic::QuickHand));
+            m_stamina = std::min(maxStamina(), m_stamina + pr.staminaRegen * regenMult * dt);
+        }
 
         // What the current action does this step; `delta` is the movement it wants (collision comes after)
         glm::vec3 delta{0.0f};

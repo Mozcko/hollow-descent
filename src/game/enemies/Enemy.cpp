@@ -20,12 +20,20 @@ namespace hd {
     std::unique_ptr<Enemy> Enemy::create(EnemyKind kind) {
         switch (kind) {
         case EnemyKind::Minion: return enemies::makeCrawler();
+        case EnemyKind::Skitterer: return enemies::makeSkitterer();
         case EnemyKind::Warrior: return enemies::makeCarapace();
         case EnemyKind::Rogue: return enemies::makeCrystalStalker();
+        case EnemyKind::Lancer: return enemies::makeLancer();
         case EnemyKind::Mage: return enemies::makeEcho();
+        case EnemyKind::Spitter: return enemies::makeSpitter();
+        case EnemyKind::Husk: return enemies::makeHusk();
+        case EnemyKind::Golem: return enemies::makeGolem();
+        case EnemyKind::Shade: return enemies::makeShade();
         case EnemyKind::Brute: return enemies::makeShellback();
         case EnemyKind::Hexer: return enemies::makeEchoMatron();
         case EnemyKind::Stalker: return enemies::makeGildedStalker();
+        case EnemyKind::AbyssalWeaver: return enemies::makeAbyssalWeaver();
+        case EnemyKind::ForgeColossus: return enemies::makeForgeColossus();
         case EnemyKind::Warden: return enemies::makeWarden();
         case EnemyKind::Count: break;
         }
@@ -52,6 +60,15 @@ namespace hd {
         const float dt = Game::kStep;
         e.timer += dt;
         e.spikeCooldown = std::max(0.0f, e.spikeCooldown - dt);
+        e.slowTimer = std::max(0.0f, e.slowTimer - dt);
+        if (e.poisonTimer > 0.0f && e.alive()) {
+            e.poisonTimer = std::max(0.0f, e.poisonTimer - dt);
+            e.health -= e.poisonDps * dt;
+            if (e.health <= 0.0f) {
+                game.killEnemy(index);
+                return;
+            }
+        }
         // Ability cooldowns run all the time, not only while chasing (a caster that never stops casting
         // still gets to summon)
         e.abilityCooldown -= dt;
@@ -75,8 +92,9 @@ namespace hd {
             return;
         }
         const bool boss = isBoss(e.kind);
-        // Swift elites and bosses in their second phase move faster
-        const float speedMul = (e.elite == Elite::Swift ? 1.4f : 1.0f) * (e.phase2 ? 1.2f : 1.0f);
+        // Swift elites and bosses in their second phase move faster; Frost Flask halves speed
+        const float speedMul = (e.elite == Elite::Swift ? 1.4f : 1.0f) * (e.phase2 ? 1.2f : 1.0f) *
+                               (e.slowTimer > 0.0f ? 0.5f : 1.0f);
         // Bosses sleep until the gates close behind the player
         if (boss && !game.m_bossFight) {
             e.state = EnemyState::Idle;
@@ -259,7 +277,20 @@ namespace hd {
                 e.timer = 0.0f;
                 switch (e.ability) {
                 case Ability::Bolt:
-                    fireBolt(0.0f);
+                    if (e.kind == EnemyKind::Spitter) {
+                        const glm::vec3 from = e.position + glm::vec3(0.0f, 1.3f * stats.scale, 0.0f) +
+                                               e.forward() * 0.5f * stats.scale;
+                        const glm::vec3 to = game.m_player.m_position - from;
+                        const float horiz =
+                            std::max(0.5f, flatDistance(e.position, game.m_player.m_position));
+                        const float flight = std::clamp(horiz / 8.5f, 0.45f, 1.6f);
+                        const glm::vec3 vel(to.x / flight,
+                                            (to.y + 0.5f * rules.items.gravity * flight * flight) / flight,
+                                            to.z / flight);
+                        game.m_bolts.push_back({from, vel, e.damage, 3.0f, false, BoltKind::AcidBomb});
+                    } else {
+                        fireBolt(0.0f);
+                    }
                     e.struck = true;
                     game.m_events.push_back(
                         {EventKind::EnemyCast, e.position + glm::vec3(0, 1.4f * stats.scale, 0)});

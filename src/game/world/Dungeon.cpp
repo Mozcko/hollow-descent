@@ -27,20 +27,51 @@ namespace hd {
             return lo + (hi - lo) * rng.nextFloat01();
         }
 
-        // A common creature for a room, by weighted odds that change by act (deeper: fewer crawlers, more
-        // casters)
+        // A common native abyss creature chosen from stratum-aware weighted pools
         EnemyKind pickKind(mge::Pcg32& rng, int depth) {
-            // Weights per act: minion, warrior, rogue, mage
-            static constexpr std::array<std::array<int, 4>, kActs> kWeights{
-                {{60, 15, 25, 0}, {30, 25, 30, 15}, {15, 35, 25, 25}, {10, 35, 25, 30}}};
-            std::array<int, 4> w = kWeights[std::size_t(std::clamp(actOf(depth), 0, kActs - 1))];
-            if (depth >= 2) w[3] = std::max(w[3], 10);
-            int r = int(rng.nextBounded(std::uint32_t(w[0] + w[1] + w[2] + w[3])));
-            for (int i = 0; i < 4; ++i) {
-                if (r < w[std::size_t(i)]) return EnemyKind(i);
-                r -= w[std::size_t(i)];
+            struct Entry {
+                EnemyKind kind;
+                int weight;
+            };
+            static constexpr std::array<Entry, 5> kAct0{{{EnemyKind::Minion, 35},
+                                                         {EnemyKind::Skitterer, 25},
+                                                         {EnemyKind::Warrior, 15},
+                                                         {EnemyKind::Lancer, 15},
+                                                         {EnemyKind::Husk, 10}}};
+            static constexpr std::array<Entry, 6> kAct1{{{EnemyKind::Skitterer, 20},
+                                                         {EnemyKind::Spitter, 20},
+                                                         {EnemyKind::Rogue, 20},
+                                                         {EnemyKind::Mage, 15},
+                                                         {EnemyKind::Lancer, 15},
+                                                         {EnemyKind::Warrior, 10}}};
+            static constexpr std::array<Entry, 6> kAct2{{{EnemyKind::Golem, 20},
+                                                         {EnemyKind::Husk, 20},
+                                                         {EnemyKind::Rogue, 15},
+                                                         {EnemyKind::Spitter, 15},
+                                                         {EnemyKind::Lancer, 15},
+                                                         {EnemyKind::Mage, 15}}};
+            static constexpr std::array<Entry, 6> kAct3{{{EnemyKind::Shade, 25},
+                                                         {EnemyKind::Golem, 20},
+                                                         {EnemyKind::Mage, 20},
+                                                         {EnemyKind::Rogue, 15},
+                                                         {EnemyKind::Spitter, 10},
+                                                         {EnemyKind::Husk, 10}}};
+            auto choose = [&](const auto& table) {
+                int total = 0;
+                for (const Entry& e : table) total += e.weight;
+                int r = int(rng.nextBounded(std::uint32_t(total)));
+                for (const Entry& e : table) {
+                    if (r < e.weight) return e.kind;
+                    r -= e.weight;
+                }
+                return table[0].kind;
+            };
+            switch (std::clamp(actOf(depth), 0, kActs - 1)) {
+            case 0: return choose(kAct0);
+            case 1: return choose(kAct1);
+            case 2: return choose(kAct2);
+            default: return choose(kAct3);
             }
-            return EnemyKind::Minion;
         }
     } // namespace
 
@@ -433,6 +464,9 @@ namespace hd {
                 addDecor(PieceKind::Grindstone, m_forge + glm::vec3(2.6f, 0.0f, 0.0f), {1.6f, 1.6f, 1.6f});
                 addDecor(PieceKind::IronBars, m_forge + glm::vec3(-2.6f, 0.0f, -1.2f), {0.9f, 0.8f, 0.9f});
                 addDecor(PieceKind::PartsPile, m_forge + glm::vec3(-2.4f, 0.0f, 1.6f), {1.0f, 1.4f, 0.9f});
+                m_hasKrag = true;
+                m_krag = m_forge + glm::vec3(1.5f, 0.0f, -1.4f);
+                m_obstacles.push_back({m_krag + glm::vec3(0.0f, 0.9f, 0.0f), {0.8f, 1.8f, 0.8f}});
                 for (const glm::vec2 o : {glm::vec2(-1, 0), glm::vec2(1, 0)})
                     m_pieces.push_back(
                         {PieceKind::Candles, m_forge + glm::vec3(o.x * 1.2f, 0.0f, -1.6f), 0.0f});
@@ -549,8 +583,12 @@ namespace hd {
             if (!normal.empty() &&
                 spotIn(m_rooms[normal[rng.nextBounded(std::uint32_t(normal.size()))]], 0.8f, p)) {
                 const float roll = rng.nextFloat01();
-                m_items.push_back({p, roll < 0.45f ? ItemKind::Map
-                                                   : (roll < 0.9f ? ItemKind::Compass : ItemKind::Lantern)});
+                const ItemKind kind = roll < 0.25f   ? ItemKind::Map
+                                      : roll < 0.50f ? ItemKind::Compass
+                                      : roll < 0.65f ? ItemKind::Lantern
+                                      : roll < 0.85f ? ItemKind::WayfinderBell
+                                                     : ItemKind::PactSignet;
+                m_items.push_back({p, kind});
             }
         }
         // A lone minion in some corridors from the second floor on
@@ -563,6 +601,52 @@ namespace hd {
                         m_enemies.push_back(
                             {EnemyKind::Minion, cellCenter(c), randFloat(rng, -kPi, kPi), -1});
                 }
+        }
+        // Friendly lore NPCs near the start bonfire, well clear of the bonfire & player walkway (>= 2.8 m):
+        // Archivist Lyra on odd depths, Forgemaster Krag on even depths (if no forge room placed him already)
+        {
+            const Room& start = m_rooms[0];
+            auto findNpcSpot = [&](glm::vec3& out) {
+                const glm::vec3 c = start.center();
+                static constexpr glm::vec2 kOffsets[] = {{-2.8f, -2.4f}, {2.8f, -2.4f}, {-2.8f, 2.4f},
+                                                         {2.8f, 2.4f},   {-3.2f, 0.0f}, {3.2f, 0.0f}};
+                for (const glm::vec2 o : kOffsets) {
+                    const glm::vec3 p = c + glm::vec3(o.x, 0.0f, o.y);
+                    if (start.containsPoint(p, 1.1f) && freeSpot(p, 0.7f) &&
+                        glm::length(p - m_bonfire) >= 2.6f && glm::length(p - m_playerStart) >= 2.6f) {
+                        out = p;
+                        return true;
+                    }
+                }
+                return false;
+            };
+            glm::vec3 spot;
+            if ((m_depth % 2 == 1) && findNpcSpot(spot)) {
+                m_hasLyra = true;
+                m_lyra = spot;
+                m_obstacles.push_back({m_lyra + glm::vec3(0.0f, 0.9f, 0.0f), {0.8f, 1.8f, 0.8f}});
+            } else if (!m_hasKrag && findNpcSpot(spot)) {
+                m_hasKrag = true;
+                m_krag = spot;
+                m_obstacles.push_back({m_krag + glm::vec3(0.0f, 0.9f, 0.0f), {0.8f, 1.8f, 0.8f}});
+            }
+        }
+        // Carved lore tablets (1-2 per floor) in normal/treasure/shrine rooms
+        {
+            std::vector<std::size_t> loreRooms;
+            for (std::size_t i = 1; i < m_rooms.size(); ++i)
+                if (m_rooms[i].type == RoomType::Normal || m_rooms[i].type == RoomType::Shrine ||
+                    m_rooms[i].type == RoomType::Treasure)
+                    loreRooms.push_back(i);
+            const int targetTablets = std::min(2, int(loreRooms.size()));
+            for (int t = 0; t < targetTablets; ++t) {
+                const std::size_t ri = loreRooms[rng.nextBounded(std::uint32_t(loreRooms.size()))];
+                glm::vec3 p;
+                if (!spotIn(m_rooms[ri], 1.1f, p)) continue;
+                const int codexId = (m_depth - 1 + t * 4) % 10;
+                m_tablets.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, codexId});
+                m_obstacles.push_back({p + glm::vec3(0.0f, 0.7f, 0.0f), {1.0f, 1.4f, 0.8f}});
+            }
         }
         m_broken.assign(m_breakables.size(), false);
     }
@@ -642,7 +726,7 @@ namespace hd {
                 const glm::ivec2 c{x, z};
                 char ch = floor(c) ? '.' : '#';
                 if (const int r = roomAt(c); r >= 0) {
-                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B', 'F'};
+                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B', 'F', 'A', 'M'};
                     ch = kChars[std::size_t(m_rooms[std::size_t(r)].type)];
                 }
                 if (trapAt(c)) ch = '^';

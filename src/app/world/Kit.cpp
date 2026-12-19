@@ -11,7 +11,6 @@ namespace hd {
 
     // Loads every model under assets/game (characters, weapons, props, dungeon pieces) by file name
     bool Kit::load(mge::GpuDevice& device) {
-        // Our own models; the Quaternius placeholders (assets/placeholder) are only the rig's source now
         std::error_code error;
         for (const char* folder : {"game/characters", "game/weapons", "game/props", "game/env"}) {
             for (const auto& entry : std::filesystem::directory_iterator(mge::assetPath(folder), error)) {
@@ -26,7 +25,7 @@ namespace hd {
         }
         MGE_LOG_INFO("Kit", m_models.size(), " models, ", m_textures.size(), " textures");
         // The dungeon can't be drawn without its pieces
-        return hasPlaceholder("env_floor_a1") && hasPlaceholder("env_wall_a1");
+        return hasModel("env_floor_a1") && hasModel("env_wall_a1");
     }
 
     // A model by name (without .glb); a missing one logs an error and returns an empty model

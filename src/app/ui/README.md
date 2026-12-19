@@ -3,8 +3,8 @@
 | File | What it does |
 |---|---|
 | `AppHud.cpp` | `drawUi` (all the 2D for the current screen), the play HUD (bars with a ghost of recent damage, creatures' bars in sight, lock-on mark, consumable, souls, boss bar, prompts), the minimap and big map, the performance overlay, text helpers. |
-| `AppMenus.cpp` | Menu helpers (panels that shrink to fit, UI scaling), title, prologue, class select, relic choice, pause, settings, death, victory. |
-| `AppRunMenus.cpp` | Menus inside a run: bonfire (levels), inventory, forge, shops. |
+| `AppMenus.cpp` | Menu helpers (panels that shrink to fit, UI scaling), title, prologue (auto-plays on first launch with typewriter voice blips), class select, relic choice, pause, settings, dialogue, codex, death, victory. |
+| `AppRunMenus.cpp` | Menus inside a run: bonfire (levels), inventory (with live rotating 3D hero preview), forge, shops (soul altar and Peddler with modular gear & lore talk). |
 
 Menus use the engine's immediate-mode UI (`mge::ui`): each frame the current screen's function draws its
 buttons and reacts to them. Every size goes through `px()`, scaled by the UI size setting.

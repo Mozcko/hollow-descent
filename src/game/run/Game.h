@@ -51,8 +51,11 @@ namespace hd {
 
     enum class BoltKind : std::uint8_t {
         Magic,
-        Knife,   // Thrown, straight
-        Firebomb // Thrown in an arc; bursts where it lands
+        Knife,      // Thrown, straight
+        Firebomb,   // Thrown in an arc; bursts in fire where it lands
+        FrostFlask, // Thrown in an arc; chills and slows foes in an area
+        VenomDart,  // Thrown, straight; poisons over time
+        AcidBomb    // Enemy Spitter projectile; leaves poison pool / hurts hero
     };
     struct Bolt {
         glm::vec3 position{0.0f};
@@ -162,7 +165,9 @@ namespace hd {
         Bought,          // value = the item's index
         ConsumableTaken, // value = Consumable
         ConsumableUsed,  // value = Consumable (thrown ones: when they leave the hand)
-        NoConsumable     // The button with nothing selected
+        NoConsumable,    // The button with nothing selected
+        NpcTalked,       // value = lore::NpcKind
+        TabletRead       // value = codexId (0..9)
     };
     // Something for sale at a soul altar or the Peddler
     struct ShopItem {
@@ -236,6 +241,8 @@ namespace hd {
         bool mapRevealed() const { return m_mapRevealed; }
         bool compass() const { return m_compass; }
         bool hasLantern() const { return m_lantern; }
+        bool wayfinderBell() const { return m_wayfinderBell; }
+        bool pactSignet() const { return m_pactSignet; }
         const std::vector<Pickup>& pickups() const { return m_pickups; }
         bool restedHere() const { return m_rested; }
         int bossIndex() const { return m_boss; }
@@ -262,12 +269,18 @@ namespace hd {
             Forge,
             Altar,
             Merchant,
+            Lyra,
+            Krag,
+            Tablet,
             Bonfire,
             Descend
         };
         Interaction interaction() const;
         bool nearBonfire() const;
         bool nearForge() const;
+        bool nearLyra() const;
+        bool nearKrag() const;
+        int nearTablet() const; // Index into dungeon().tablets(), or -1
         bool nearShop(Shop shop) const;
         // The floor's wares (empty without that shop); buy() needs the souls and to stand by it
         const std::vector<ShopItem>& stock(Shop shop) const { return m_stock[std::size_t(shop)]; }
@@ -346,6 +359,8 @@ namespace hd {
         bool m_mapRevealed = false;
         bool m_compass = false;
         bool m_lantern = false;
+        bool m_wayfinderBell = false;
+        bool m_pactSignet = false;
 
         Player m_player; // The hero: state, gear, inventory
         Dungeon m_dungeon;

@@ -1,8 +1,9 @@
 # src/game/meta — between runs (`Progress`)
 
 Hollow Descent is a roguelike, not a roguelite: **only options carry over between runs, never power**.
-`Progress` is that small meta save (`progress.sav`, JSON with a version and migrations): runs played,
-victories, the deepest floor, kills, which classes are unlocked and which acts a run may start in.
+`Progress` is that small meta save (`progress.sav`, v3 JSON with migrations from v1 and v2): runs played,
+victories, the deepest floor, kills, unlocked classes and starting acts, `seenPrologue` (plays automatically on
+first launch), and `codexMask` (the 10 discoverable lore Codex entries).
 
 ```mermaid
 flowchart LR

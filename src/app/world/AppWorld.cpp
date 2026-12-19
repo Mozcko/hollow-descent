@@ -4,39 +4,23 @@
 
 namespace hd::app {
 
-    // Builds the hero's model: the race's body, the class's clothes, the worn armour (each piece replaces the
-    // clothes of its zone), hair, then the weapons and shield in its hands
+    // Builds the hero's model: the race's body, modular armor/robe pieces across all slots, hair (all
+    // races when the helm allows), then the weapons and shield in hand.
     void HollowDescentApp::spawnHero(hd::Actor& actor, hd::PlayerClass playerClass, const Appearance& look,
                                      const WornArmor& armor) {
-        auto worn = [&](hd::ArmorSlot s) { return armor[std::size_t(s)] != hd::ArmorId::Count; };
-        // Boots in the greaves slot cover only the feet; the robe's skirt is worn over any leg armour
-        const bool bootsOnly = armor[std::size_t(hd::ArmorSlot::Greaves)] == hd::ArmorId::LeatherBoots;
-        // The clothes a worn piece covers make way for the armour
-        auto covered = [&](const std::string& part) {
-            auto has = [&](const char* word) { return part.find(word) != std::string::npos; };
-            if (has("_hood")) return worn(hd::ArmorSlot::Helm);
-            if (has("_body")) return worn(hd::ArmorSlot::Chest);
-            if (has("_legs")) return worn(hd::ArmorSlot::Greaves) && !bootsOnly && !has("_robe_");
-            if (has("_feet")) return worn(hd::ArmorSlot::Greaves);
-            return false;
-        };
         std::vector<std::string> parts;
         std::vector<std::string_view> hidden;
-        bool hooded = false;
-        for (const std::string& part : outfitParts(playerClass)) {
-            if (covered(part)) continue;
-            parts.push_back(part);
-            for (const std::string_view seg : hiddenBy(part)) hidden.push_back(seg);
-            hooded |= part.find("_hood") != std::string::npos;
+        for (int s = 0; s < hd::kArmorSlotCount; ++s) {
+            const auto slot = hd::ArmorSlot(s);
+            const hd::ArmorId id = armor[std::size_t(s)];
+            if (slot == hd::ArmorSlot::Shield || id == hd::ArmorId::Count) continue;
+            parts.push_back(armorModel(id));
+            for (const std::string_view seg : hiddenUnder(id)) hidden.push_back(seg);
         }
-        for (int s = 0; s < hd::kArmorSlotCount; ++s)
-            if (hd::ArmorSlot(s) != hd::ArmorSlot::Shield && worn(hd::ArmorSlot(s))) {
-                parts.push_back(armorModel(armor[std::size_t(s)]));
-                for (const std::string_view seg : hiddenUnder(armor[std::size_t(s)])) hidden.push_back(seg);
-            }
         std::string hair;
-        if (look.race == Race::Human && !worn(hd::ArmorSlot::Helm) && !hooded)
+        if (!hidesHair(armor[std::size_t(hd::ArmorSlot::Helm)]))
             hair = look.female                                 ? "hair_long"
+                   : look.race == Race::Orc                    ? "hair_topknot"
                    : playerClass == hd::PlayerClass::Barbarian ? "hair_braid"
                                                                : "hair_short";
         spawnHumanoid(actor, bodyModel(look.race, look.female), parts, hair, hidden);
@@ -83,8 +67,7 @@ namespace hd::app {
         if (hd::weaponDef(weapon).grip == hd::Grip::Dual)
             out.push_back(actor.attach(m_registry, weaponModel(weapon), "hand_l", leftGrip()));
         else if (shield != hd::ArmorId::Count)
-            out.push_back(
-                actor.attach(m_registry, m_kit.placeholder(shieldModel(shield)), "hand_l", shieldGrip()));
+            out.push_back(actor.attach(m_registry, m_kit.model(shieldModel(shield)), "hand_l", shieldGrip()));
     }
 
     auto HollowDescentApp::pieceModel(hd::ArmorId a) -> std::string {
@@ -94,6 +77,9 @@ namespace hd::app {
     auto HollowDescentApp::shieldModel(hd::ArmorId a) -> const char* {
         switch (a) {
         case hd::ArmorId::WoodenShield: return "wpn_shield_wooden";
+        case hd::ArmorId::BucklerShield: return "wpn_shield_buckler";
+        case hd::ArmorId::IronRoundShield: return "wpn_shield_iron_round";
+        case hd::ArmorId::AureliaShield: return "wpn_shield_aurelia";
         case hd::ArmorId::TowerShield: return "wpn_shield_tower";
         default: return "wpn_shield"; // The kite shield
         }
@@ -103,39 +89,37 @@ namespace hd::app {
     void HollowDescentApp::spawnHumanoid(hd::Actor& actor, const std::string& body,
                                          const std::vector<std::string>& parts, const std::string& hair,
                                          const std::vector<std::string_view>& hidden) {
-        const mge::GpuModel& model = m_kit.placeholder(body);
+        const mge::GpuModel& model = m_kit.model(body);
         const std::vector<mge::AnimationClip>* clips =
             model.skins.empty() ? nullptr : &m_anims.clipsFor(model.skins[0].skeleton);
         actor.spawn(m_registry, model, clips, hidden);
         for (const std::string& part : parts)
-            if (m_kit.hasPlaceholder(part)) actor.addLayer(m_registry, m_kit.placeholder(part));
-        if (!hair.empty() && m_kit.hasPlaceholder(hair)) actor.addLayer(m_registry, m_kit.placeholder(hair));
+            if (m_kit.hasModel(part)) actor.addLayer(m_registry, m_kit.model(part));
+        if (!hair.empty() && m_kit.hasModel(hair)) actor.addLayer(m_registry, m_kit.model(hair));
     }
 
     auto HollowDescentApp::ownWeapon(hd::WeaponId w) -> std::string {
         std::string name = "wpn_" + std::string(hd::weaponDef(w).name);
         std::transform(name.begin(), name.end(), name.begin(),
-                       [](unsigned char c) { return char(std::tolower(c)); });
+                       [](unsigned char c) { return c == ' ' ? '_' : char(std::tolower(c)); });
         return name;
     }
 
     auto HollowDescentApp::weaponModel(hd::WeaponId w) const -> const mge::GpuModel& {
-        return m_kit.placeholder(ownWeapon(w));
+        return m_kit.model(ownWeapon(w));
     }
 
-    // HD_SHOWCASE: every creature lined up in the boss room, for looking at the models
+    // HD_SHOWCASE: all 16 native abyss creatures lined up in 2 rows of 8 in the boss room
     void HollowDescentApp::setupShowcase() {
         m_showcaseReady = true;
         const glm::vec3 centre = m_game->dungeon().trapdoor();
-        m_game->setPlayer(centre + glm::vec3(0.0f, 0.0f, -3.2f), 0.0f);
+        m_game->setPlayer(centre + glm::vec3(0.0f, 0.0f, -3.6f), 0.0f);
         m_game->clearEnemies();
-        for (int i = 0; i < hd::kEnemyKindCount; ++i)
-            for (int copy = 0; copy < 2; ++copy) {
-                const int n = i * 2 + copy;
-                const float x = (float(n % 8) - 3.5f) * 1.7f;
-                const float z = n < 8 ? 1.0f : 4.5f;
-                m_game->addEnemy(EnemyKind(i), centre + glm::vec3(x, 0.0f, z), kPi);
-            }
+        for (int i = 0; i < hd::kEnemyKindCount; ++i) {
+            const float x = (float(i % 8) - 3.5f) * 1.75f;
+            const float z = i < 8 ? 0.8f : 4.2f;
+            m_game->addEnemy(EnemyKind(i), centre + glm::vec3(x, 0.0f, z), kPi);
+        }
         for (EnemyView& v : m_enemyViews) v.actor.destroy(m_registry);
         m_enemyViews.clear();
         for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
@@ -201,6 +185,8 @@ namespace hd::app {
         m_chestActors.clear();
         m_chestCoins.clear();
         m_merchant.destroy(m_registry);
+        m_lyra.destroy(m_registry);
+        m_krag.destroy(m_registry);
         m_torches.clear();
         m_props.clear();
         m_spikes.clear();
@@ -243,7 +229,7 @@ namespace hd::app {
         int banner = 0;
         for (const hd::Piece& piece : d.pieces()) {
             if (piece.kind == hd::PieceKind::Candles)
-                place(m_kit.placeholder("prop_candles"), piece.position, piece.yaw, 1.6f);
+                place(m_kit.model("prop_candles"), piece.position, piece.yaw, 1.6f);
             else if (const mge::GpuModel* model = m_kit.piece(piece.kind, act))
                 place(*model, piece.position, piece.yaw);
             const glm::vec3 inward(std::sin(piece.yaw), 0.0f, std::cos(piece.yaw));
@@ -263,7 +249,7 @@ namespace hd::app {
                 place(m_kit.banner(banner++), piece.position, piece.yaw);
             }
         }
-        place(m_kit.bonfire(), d.bonfire() + glm::vec3(0.0f, 0.15f, 0.0f), 0.6f, 0.8f);
+        place(m_kit.bonfire(), d.bonfire(), 0.6f, 0.85f);
         // The trapdoor: a shut grate until the boss falls
         m_grateClosed = place(m_kit.grate(false, act), d.trapdoor() + glm::vec3(0.0f, 0.01f, 0.0f), 0.0f)[0];
         m_grateOpen = place(m_kit.grate(true, act), d.trapdoor() + glm::vec3(0.0f, -6.0f, 0.0f), 0.0f)[0];
@@ -273,11 +259,11 @@ namespace hd::app {
             const std::vector<mge::Entity> placed = place(m_kit.spikes(act), t.center, 0.0f);
             m_spikes.push_back(nodeEntity(m_kit.spikes(act), placed, "spikes"));
         }
-        // Barrels and crates (own models at the placeholders' size, scaled to the props' collision boxes)
+        // Barrels and crates (scaled to the props' collision boxes)
         for (const hd::BreakableSpawn& b : d.breakables()) {
             const bool barrel = b.kind == hd::BreakableKind::Barrel;
-            m_props.push_back(place(m_kit.placeholder(barrel ? "prop_barrel" : "prop_crate"), b.position,
-                                    b.yaw, barrel ? 1.8f : 1.4f));
+            m_props.push_back(place(m_kit.model(barrel ? "prop_barrel" : "prop_crate"), b.position, b.yaw,
+                                    barrel ? 1.8f : 1.4f));
         }
         // Chests open with their own animation (the golden one is bigger and full of coins)
         m_chestActors.clear();
@@ -287,22 +273,40 @@ namespace hd::app {
             const hd::Chest& c = m_game->chests()[i];
             m_chestCoins.push_back({});
             if (c.kind == hd::ChestKind::Shrine) continue;
-            const bool golden = c.kind == hd::ChestKind::Golden && m_kit.hasPlaceholder("prop_chest_gold");
-            m_chestActors[i].spawn(m_registry, m_kit.placeholder(golden ? "prop_chest_gold" : "prop_chest"));
+            const bool golden = c.kind == hd::ChestKind::Golden && m_kit.hasModel("prop_chest_gold");
+            m_chestActors[i].spawn(m_registry, m_kit.model(golden ? "prop_chest_gold" : "prop_chest"));
             if (c.kind == hd::ChestKind::Golden)
-                m_chestCoins.back() = place(m_kit.placeholder("prop_coin_pile"),
+                m_chestCoins.back() = place(m_kit.model("prop_coin_pile"),
                                             c.position + glm::vec3(1.1f, 0.0f, 0.4f), c.yaw, 1.4f)[0];
         }
-        // The Peddler: a hooded old quartermaster in his travelling clothes
+        // The Peddler: a hooded old quartermaster in worn modular travelling gear
         if (m_game->dungeon().hasMerchant()) {
-            std::vector<std::string> parts{"clothes_tunic_body", "clothes_tunic_legs", "clothes_tunic_feet",
-                                           "clothes_rogue_hood"};
-            std::vector<std::string_view> hidden;
-            for (const std::string& part : parts)
-                for (const std::string_view seg : hiddenBy(part)) hidden.push_back(seg);
-            spawnHumanoid(m_merchant, bodyModel(Race::Human, false), parts, "", hidden);
+            const WornArmor peddlerArmor{hd::ArmorId::ScoutHood, hd::ArmorId::LeatherJerkin,
+                                         hd::ArmorId::LeatherGloves, hd::ArmorId::LeatherBoots,
+                                         hd::ArmorId::Count};
+            spawnHero(m_merchant, hd::PlayerClass::Rogue, {Race::Human, false}, peddlerArmor);
             m_merchantYaw = 0.0f;
         }
+        // Archivist Lyra: elf keeper in Aurelia Arcanist vestments
+        if (m_game->dungeon().hasLyra()) {
+            const WornArmor lyraArmor{hd::ArmorId::ArcanistCirclet, hd::ArmorId::ArcanistRobe,
+                                      hd::ArmorId::ArcanistCuffs, hd::ArmorId::ArcanistVestments,
+                                      hd::ArmorId::Count};
+            spawnHero(m_lyra, hd::PlayerClass::Mage, {Race::Elf, true}, lyraArmor);
+            m_lyraYaw = 0.0f;
+        }
+        // Forgemaster Krag: orc smith in Exile fur harness & plate gauntlets
+        if (m_game->dungeon().hasKrag()) {
+            const WornArmor kragArmor{hd::ArmorId::ExileCrown, hd::ArmorId::ExileHarness,
+                                      hd::ArmorId::PlateGauntlets, hd::ArmorId::ExileGreaves,
+                                      hd::ArmorId::Count};
+            spawnHero(m_krag, hd::PlayerClass::Barbarian, {Race::Orc, false}, kragArmor);
+            m_kragYaw = 0.0f;
+        }
+        // Carved lore tablets
+        for (const hd::TabletSpawn& tab : d.tablets())
+            if (m_kit.hasModel("prop_lore_tablet"))
+                place(m_kit.model("prop_lore_tablet"), tab.position, tab.yaw, 1.0f);
         for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
         for (const hd::FloorItem& it : m_game->items())
             m_itemViews.push_back(place(m_kit.item(it.kind), it.position, 0.0f)[0]);
@@ -327,10 +331,9 @@ namespace hd::app {
             lookFor(e.kind, m_showcase ? index : std::size_t(mge::hash2i(int(index), m_game->depth(), 77u)));
         spawnHumanoid(v.actor, look.body, look.parts);
         v.zombie = look.zombie;
-        if (!look.right.empty())
-            v.actor.attach(m_registry, m_kit.placeholder(look.right), "hand_r", rightGrip());
+        if (!look.right.empty()) v.actor.attach(m_registry, m_kit.model(look.right), "hand_r", rightGrip());
         if (!look.left.empty())
-            v.actor.attach(m_registry, m_kit.placeholder(look.left), "hand_l",
+            v.actor.attach(m_registry, m_kit.model(look.left), "hand_l",
                            look.shield ? shieldGrip() : leftGrip());
         v.idleOffset = float(m_enemyViews.size()) * 0.37f;
         if (e.elite != hd::Elite::None) {
@@ -420,27 +423,6 @@ namespace hd::app {
             else if (std::isalnum(static_cast<unsigned char>(c)))
                 name += char(std::tolower(static_cast<unsigned char>(c)));
         return name;
-    }
-
-    // The bonfire's coiled sword and ashes, built in code
-    auto HollowDescentApp::bonfireMesh() -> mge::MeshData {
-        mge::MeshData mesh;
-        for (int i = 0; i < 9; ++i) {
-            const float a = float(i) * 0.6981f;
-            mge::MeshData stone = mge::primitives::box({0.3f, 0.2f, 0.3f}, {0.33f, 0.31f, 0.3f, 1.0f});
-            for (glm::vec3& p : stone.positions) p += glm::vec3(std::sin(a) * 0.6f, 0.1f, std::cos(a) * 0.6f);
-            mge::appendMesh(mesh, stone);
-        }
-        for (int i = 0; i < 3; ++i) {
-            mge::MeshData log = mge::primitives::box({0.8f, 0.12f, 0.12f}, {0.28f, 0.17f, 0.1f, 1.0f});
-            const glm::mat4 r = glm::rotate(glm::mat4(1.0f), float(i) * 1.047f, glm::vec3(0, 1, 0));
-            for (glm::vec3& p : log.positions) p = glm::vec3(r * glm::vec4(p + glm::vec3(0, 0.08f, 0), 1.0f));
-            for (glm::vec3& n : log.normals) n = glm::mat3(r) * n;
-            mge::appendMesh(mesh, log);
-        }
-        mge::MeshData ash = mge::primitives::box({0.9f, 0.04f, 0.9f}, {0.12f, 0.11f, 0.1f, 1.0f});
-        mge::appendMesh(mesh, ash);
-        return mesh;
     }
 
 } // namespace hd::app

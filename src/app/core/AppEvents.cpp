@@ -94,6 +94,9 @@ namespace hd::app {
         case EventKind::BossAwake: {
             const auto kind = EnemyKind(e.value);
             showBanner(std::string(m_game->rules.stats(kind).name), "");
+            m_bossSpeech.start(std::string(hd::lore::custodianLine(kind, m_game->depth())),
+                               VoiceProfile::Custodian);
+            m_bossLineTimer = 5.5f;
             break;
         }
         case EventKind::BossPhase:
@@ -210,9 +213,34 @@ namespace hd::app {
         case EventKind::ItemTaken: {
             static const char* texts[] = {"Map: the floor is revealed",
                                           "Compass: special rooms and chests revealed",
-                                          "Lantern: a brighter light, and traps on the map"};
-            showMessage(texts[std::clamp(e.value, 0, 2)], 3.0f);
+                                          "Lantern: a brighter light, and traps on the map",
+                                          "Wayfinder Bell: shrines, tablets and boss room revealed",
+                                          "Pact Signet: 20% off all shops for this run"};
+            showMessage(texts[std::clamp(e.value, 0, 4)], 3.0f);
             play(m_sndChest, 0.5f);
+            break;
+        }
+        case EventKind::NpcTalked: {
+            const auto npc = hd::lore::NpcKind(e.value);
+            const hd::Race race = m_game->player().race();
+            if (npc == hd::lore::NpcKind::Lyra)
+                startDialogue(hd::lore::lyraDialogue(m_game->depth(), race), VoiceProfile::Lyra,
+                              Screen::Game);
+            else if (npc == hd::lore::NpcKind::Krag)
+                startDialogue(hd::lore::kragDialogue(m_game->depth(), race), VoiceProfile::Krag,
+                              Screen::Game);
+            else if (npc == hd::lore::NpcKind::Peddler)
+                startDialogue(hd::lore::peddlerDialogue(m_game->depth(), race), VoiceProfile::Peddler,
+                              Screen::Shop);
+            break;
+        }
+        case EventKind::TabletRead: {
+            const int id = std::clamp(e.value, 0, hd::lore::kCodexCount - 1);
+            const hd::lore::CodexEntry& entry = hd::lore::kCodex[std::size_t(id)];
+            hd::lore::Dialogue d;
+            d.codexUnlock = id;
+            d.pages.push_back({entry.title, entry.text});
+            startDialogue(std::move(d), VoiceProfile::Tablet, Screen::Game);
             break;
         }
         case EventKind::PlayerDied:

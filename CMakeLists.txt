@@ -49,12 +49,20 @@ add_library(hd_logic STATIC
     src/game/enemies/Enemy.cpp
     src/game/enemies/Enemies.h
     src/game/enemies/Crawler.cpp
+    src/game/enemies/Skitterer.cpp
     src/game/enemies/Carapace.cpp
     src/game/enemies/CrystalStalker.cpp
+    src/game/enemies/Lancer.cpp
     src/game/enemies/Echo.cpp
+    src/game/enemies/Spitter.cpp
+    src/game/enemies/Husk.cpp
+    src/game/enemies/Golem.cpp
+    src/game/enemies/Shade.cpp
     src/game/enemies/Shellback.cpp
     src/game/enemies/EchoMatron.cpp
     src/game/enemies/GildedStalker.cpp
+    src/game/enemies/AbyssalWeaver.cpp
+    src/game/enemies/ForgeColossus.cpp
     src/game/enemies/Warden.cpp
     src/game/meta/Progress.h
     src/game/meta/Progress.cpp
@@ -85,6 +93,8 @@ mge_add_game(hollow_descent
         src/app/animation/AnimLibrary.cpp
         src/app/audio/Music.h
         src/app/audio/Music.cpp
+        src/app/audio/Voice.h
+        src/app/audio/Voice.cpp
         src/app/core/Settings.h
         src/app/core/Settings.cpp
     LIBRARIES hd_logic
