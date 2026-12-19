@@ -36,6 +36,13 @@ add_library(hd_logic STATIC
     src/game/Rules.h
     src/game/Game.h
     src/game/Game.cpp
+    src/game/GameMath.h
+    src/game/GameFloor.cpp
+    src/game/GameRelics.cpp
+    src/game/GameItems.cpp
+    src/game/GamePlayer.cpp
+    src/game/GameCombat.cpp
+    src/game/GameEnemies.cpp
     src/game/Progress.h
     src/game/Progress.cpp
 )
