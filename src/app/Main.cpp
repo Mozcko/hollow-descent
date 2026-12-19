@@ -13,7 +13,7 @@
 // HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_ARMOR=0..2 a full set
 // (leather, chain, plate; -1 none); HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1
 // lines up every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order); HD_UNLOCK=1 unlocks every
-// class and act (not saved); HD_WINDOW=WxH sets the window size.
+// class and act (not saved); HD_WINDOW=WxH sets the window size; HD_SOULS=n starts with n souls.
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -464,7 +464,7 @@ namespace {
                 mge::TransformSystem::update(m_registry);
                 return;
             }
-            if (!m_showcase) updateLockOn();
+            if (!m_showcase) updateLockOn(dt);
 
             mge::ThirdPersonCameraInput look;
             if (m_screen == Screen::Game) {
@@ -697,7 +697,7 @@ namespace {
             m_playerGhost = {};
             m_slowTimer = 0.0f;
             m_playerFlash = 0.0f;
-            m_playerLastHealth = 1e9f;
+            m_playerLastHealth = -1.0f; // No previous health yet: the first frame is not a blow
             m_class = playerClass;
             std::uint32_t seed = m_progress.nextRunSeed();
             if (const char* forced = std::getenv("HD_SEED"))
@@ -714,6 +714,7 @@ namespace {
                                      std::atoi(set) < 0
                                          ? hd::ArmorId::Count
                                          : hd::armorPiece(hd::ArmorSlot(s), std::min(std::atoi(set), 2)));
+            if (const char* souls = std::getenv("HD_SOULS")) m_game->setSouls(std::atoi(souls)); // Debug
             m_deathTimer = 0.0f;
             m_victoryTimer = 0.0f;
             m_lockedEnemy = -1;
@@ -1345,6 +1346,11 @@ namespace {
             return takes;
         }
 
+        // An enemy the hero can see: no wall between them
+        bool visible(const hd::Enemy& e) const {
+            return m_game->dungeon().lineOfSight(m_game->playerPosition(), e.position);
+        }
+
         void toggleLockOn() {
             if (m_lockedEnemy >= 0) {
                 m_lockedEnemy = -1;
@@ -1356,7 +1362,7 @@ namespace {
                 std::vector<glm::vec3> positions;
                 std::vector<int> indices;
                 for (std::size_t i = 0; i < m_game->enemies().size(); ++i)
-                    if (m_game->enemies()[i].alive()) {
+                    if (m_game->enemies()[i].alive() && visible(m_game->enemies()[i])) {
                         positions.push_back(m_game->enemies()[i].position);
                         indices.push_back(int(i));
                     }
@@ -1394,7 +1400,7 @@ namespace {
             std::size_t current = std::size_t(-1);
             for (std::size_t i = 0; i < m_game->enemies().size(); ++i) {
                 const hd::Enemy& e = m_game->enemies()[i];
-                if (!e.alive()) continue;
+                if (!e.alive() || (int(i) != m_lockedEnemy && !visible(e))) continue;
                 if (int(i) == m_lockedEnemy) current = positions.size();
                 positions.push_back(e.position);
                 indices.push_back(int(i));
@@ -1408,7 +1414,7 @@ namespace {
             }
         }
 
-        void updateLockOn() {
+        void updateLockOn(float dt) {
             if (m_lockedEnemy < 0) return;
             if (std::size_t(m_lockedEnemy) >= m_game->enemies().size()) {
                 m_lockedEnemy = -1;
@@ -1416,8 +1422,11 @@ namespace {
                 return;
             }
             const hd::Enemy& enemy = m_game->enemies()[std::size_t(m_lockedEnemy)];
-            if (!enemy.alive() || m_game->dead() ||
+            // A target hidden behind a wall for a moment keeps the lock; for longer, it lets go
+            m_lockHidden = visible(enemy) ? 0.0f : m_lockHidden + dt;
+            if (!enemy.alive() || m_game->dead() || m_lockHidden > 1.0f ||
                 glm::distance(enemy.position, m_game->playerPosition()) > 22.0f) {
+                m_lockHidden = 0.0f;
                 m_lockedEnemy = -1;
                 m_camera.clearLockOn();
             } else {
@@ -2132,6 +2141,7 @@ namespace {
             for (std::size_t i = 0; i < g.enemies().size(); ++i) {
                 const hd::Enemy& e = g.enemies()[i];
                 if (!e.alive() || hd::isBoss(e.kind)) continue;
+                if (!g.dungeon().lineOfSight(g.playerPosition(), e.position)) continue; // Not through walls
                 const float scale = g.rules.stats(e.kind).scale;
                 const bool locked = int(i) == m_lockedEnemy;
                 if (e.health < e.maxHealth || locked || e.elite != hd::Elite::None)
@@ -2179,7 +2189,7 @@ namespace {
             beginMenu("souls", mge::ui::Anchor::BottomRight, {200, 0});
             mge::ui::TextOptions right;
             right.align = mge::ui::Align::Right;
-            m_ui.label("Souls " + std::to_string(g.souls()), right);
+            m_ui.label("Souls " + amount(g.souls()), right);
             endMenu();
 
             if (g.bossIndex() >= 0 && g.bossFight()) {
@@ -2461,8 +2471,7 @@ namespace {
             int hovered = -1;
             for (int i = 0; i < 3; ++i) {
                 const hd::Relic r = choice[std::size_t(i)];
-                std::string label = "A pile of souls",
-                            description = std::to_string(80 * g.depth()) + " souls";
+                std::string label = "A pile of souls", description = amount(80 * g.depth()) + " souls";
                 if (r != hd::Relic::Count) {
                     const hd::RelicInfo info = hd::relicInfo(r);
                     label = std::string(info.name) + " (" + rarityName(info.rarity) + ")";
@@ -2638,6 +2647,28 @@ namespace {
             return true;
         }
 
+        // A soul count that stays short: 9,999 / 12.3k / 456k / 7.8M
+        static std::string amount(long long n) {
+            char text[32];
+            const long long a = n < 0 ? -n : n;
+            if (a < 10'000) {
+                std::snprintf(text, sizeof(text), "%lld", n);
+                std::string s = text; // Thousands separator
+                const std::size_t digits = s.size() - (n < 0 ? 1 : 0);
+                if (digits > 3) s.insert(s.size() - 3, ",");
+                return s;
+            }
+            if (a < 100'000)
+                std::snprintf(text, sizeof(text), "%.1fk", double(n) / 1e3);
+            else if (a < 1'000'000)
+                std::snprintf(text, sizeof(text), "%lldk", n / 1000);
+            else if (a < 100'000'000)
+                std::snprintf(text, sizeof(text), "%.1fM", double(n) / 1e6);
+            else
+                std::snprintf(text, sizeof(text), "%lldM", n / 1'000'000);
+            return text;
+        }
+
         static std::string decimal(float v, int places) {
             char text[32];
             std::snprintf(text, sizeof(text), "%.*f", places, double(v));
@@ -2710,9 +2741,12 @@ namespace {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label("BONFIRE", center);
-            m_ui.label("Souls " + std::to_string(g.souls()) + "   Next level " +
-                           std::to_string(g.nextLevelCost()),
-                       center);
+            // Two halves, so long numbers never push each other out of the panel
+            m_ui.beginRow();
+            m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
+            m_ui.label("Souls " + amount(g.souls()), center);
+            m_ui.label("Next " + amount(g.nextLevelCost()), center);
+            m_ui.endLayout();
             const struct {
                 hd::Stat stat;
                 const char* name;
@@ -2868,14 +2902,14 @@ namespace {
             mge::ui::TextOptions center;
             center.align = mge::ui::Align::Center;
             m_ui.label("FORGE", center);
-            m_ui.label("Souls " + std::to_string(g.souls()), center);
+            m_ui.label("Souls " + amount(g.souls()), center);
             const std::string name = std::string(g.weaponDef().name) + " +" + std::to_string(g.weaponLevel());
             if (g.weaponLevel() >= hd::kMaxWeaponLevel) {
                 wrapped(name + "  (fully reinforced)");
             } else {
                 wrapped(name + "  ->  +" + std::to_string(g.weaponLevel() + 1));
                 note("+12% damage", true);
-                if (m_ui.button("Reinforce  -  " + std::to_string(g.upgradeCost()) + " souls")) {
+                if (m_ui.button("Reinforce  -  " + amount(g.upgradeCost()) + " souls")) {
                     if (!g.upgradeWeapon()) play(m_sndClick, 0.3f);
                 }
             }
@@ -3099,6 +3133,7 @@ namespace {
         std::vector<Torch> m_torches;
         mge::ThirdPersonCamera m_camera;
         int m_lockedEnemy = -1;
+        float m_lockHidden = 0.0f; // Seconds the locked enemy has been behind a wall
         std::unique_ptr<mge::PostProcess> m_post;
         std::unique_ptr<mge::MeshRenderer> m_renderer;
         std::unique_ptr<mge::Renderer2D> m_ui2d;
@@ -3132,7 +3167,7 @@ namespace {
         float m_deathTimer = 0.0f;
         float m_victoryTimer = 0.0f;
         float m_shake = 0.0f;
-        float m_playerFlash = 0.0f, m_playerLastHealth = 0.0f;
+        float m_playerFlash = 0.0f, m_playerLastHealth = -1.0f;
         float m_slowTimer = 0.0f; // Real seconds of slow motion left (parry, boss felled, death)
         float m_slowScale = 1.0f;
         GhostBar m_playerGhost, m_bossGhost;
