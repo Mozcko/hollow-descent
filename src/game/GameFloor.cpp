@@ -66,7 +66,7 @@ namespace hd {
     }
 
     void Game::addEnemy(EnemyKind kind, const glm::vec3& position, float yaw, Elite elite) {
-        Enemy e;
+        Enemy& e = m_enemies.add(Enemy::create(kind));
         e.kind = kind;
         e.elite = elite;
         e.position = position;
@@ -77,8 +77,7 @@ namespace hd {
                       (hasRelic(Relic::HollowCrown) ? 1.3f : 1.0f);
         e.health = e.maxHealth;
         e.damage = rules.scaledDamage(kind, m_depth) * (hasRelic(Relic::HollowCrown) ? 1.2f : 1.0f);
-        if (isBoss(kind)) m_boss = int(m_enemies.size());
-        m_enemies.push_back(e);
+        if (isBoss(kind)) m_boss = int(m_enemies.size()) - 1;
         m_hitThisSwing.resize(m_enemies.size(), false);
     }
 

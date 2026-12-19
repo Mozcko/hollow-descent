@@ -43,6 +43,17 @@ add_library(hd_logic STATIC
     src/game/GamePlayer.cpp
     src/game/GameCombat.cpp
     src/game/GameEnemies.cpp
+    src/game/Enemy.h
+    src/game/Enemy.cpp
+    src/game/enemies/Enemies.h
+    src/game/enemies/Crawler.cpp
+    src/game/enemies/Carapace.cpp
+    src/game/enemies/CrystalStalker.cpp
+    src/game/enemies/Echo.cpp
+    src/game/enemies/Shellback.cpp
+    src/game/enemies/EchoMatron.cpp
+    src/game/enemies/GildedStalker.cpp
+    src/game/enemies/Warden.cpp
     src/game/Progress.h
     src/game/Progress.cpp
 )

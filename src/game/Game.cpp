@@ -326,7 +326,7 @@ namespace hd {
         const int depthBefore = m_depth;
         updatePlayer(input);
         if (m_depth != depthBefore) return; // A new floor starts next step
-        for (std::size_t i = 0; i < m_enemies.size(); ++i) updateEnemy(i);
+        for (std::size_t i = 0; i < m_enemies.size(); ++i) m_enemies[i].update(*this, i);
         for (const auto& [position, room] : m_summonQueue) {
             addEnemy(EnemyKind::Minion, position, 0.0f);
             Enemy& s = m_enemies.back();

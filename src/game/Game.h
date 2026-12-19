@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/Dungeon.h"
+#include "game/Enemy.h"
 #include "game/Rules.h"
 
 #include <glm/glm.hpp>
@@ -35,31 +36,6 @@ namespace hd {
         Dead
     };
 
-    enum class EnemyState : std::uint8_t {
-        Idle,
-        Wander,
-        Notice,
-        Chase,
-        Retreat, // Casters keep their distance
-        Windup,
-        Strike,
-        Recover,
-        Stagger,
-        Parried, // Open to a riposte
-        Return,  // Lost the player: back home
-        Dead
-    };
-
-    // Bosses' special attacks (the current one while winding up / striking)
-    enum class Ability : std::uint8_t {
-        Melee,
-        Bolt,
-        Volley, // Three bolts in a fan
-        Slam,   // A shockwave around the boss
-        Dash,   // A charge across the room
-        Summon  // Raises two minions
-    };
-
     enum class RunOutcome : std::uint8_t {
         Running,
         Died,
@@ -85,45 +61,6 @@ namespace hd {
         // Locked on: the player faces lockYaw (strafing) and attacks towards it
         bool lockOn = false;
         float lockYaw = 0.0f;
-    };
-
-    struct Enemy {
-        EnemyKind kind = EnemyKind::Minion;
-        Elite elite = Elite::None;
-        glm::vec3 position{0.0f};
-        glm::vec3 home{0.0f};
-        glm::vec3 knockback{0.0f}; // Velocity, decays
-        float yaw = 0.0f;          // Radians, 0 = facing +z
-        float health = 0.0f;
-        float maxHealth = 0.0f;
-        float damage = 0.0f;
-        EnemyState state = EnemyState::Idle;
-        Ability ability = Ability::Melee;
-        float timer = 0.0f;
-        float abilityCooldown = 0.0f;
-        float summonCooldown = 8.0f;
-        float hazardTimer = 0.0f; // Burning elites drop fire
-        bool struck = false;      // This strike already hit
-        int combo = 0;            // Bosses chain a second swing
-        int attacks = 0;          // Attacks made (bosses alternate abilities)
-        bool phase2 = false;      // The Warden below half health
-        bool summoned = false;
-        float fuse = -1.0f; // Explosive elites: seconds left after death (−1 = none)
-        std::vector<glm::vec3> path;
-        float repath = 0.0f;
-        glm::vec3 wanderTarget{0.0f};
-        glm::vec3 lastSeen{0.0f};
-        float memory = 0.0f;
-        float poiseDamage = 0.0f;
-        float spikeCooldown = 0.0f;
-        int room = -1;
-        bool alive() const { return state != EnemyState::Dead; }
-        bool aggressive() const {
-            return state != EnemyState::Idle && state != EnemyState::Wander && state != EnemyState::Return &&
-                   state != EnemyState::Dead;
-        }
-        bool attacking() const { return state == EnemyState::Windup || state == EnemyState::Strike; }
-        glm::vec3 forward() const { return {std::sin(yaw), 0.0f, std::cos(yaw)}; }
     };
 
     enum class BoltKind : std::uint8_t {
@@ -348,7 +285,7 @@ namespace hd {
 
         // --- The floor ---
         const Dungeon& dungeon() const { return m_dungeon; }
-        const std::vector<Enemy>& enemies() const { return m_enemies; }
+        const EnemyList& enemies() const { return m_enemies; }
         const std::vector<Bolt>& bolts() const { return m_bolts; }
         const std::vector<Hazard>& hazards() const { return m_hazards; }
         const std::vector<Chest>& chests() const { return m_chests; }
@@ -438,10 +375,10 @@ namespace hd {
         void clearHitstop() { m_hitstop = 0.0f; }
 
     private:
+        friend class Enemy; // Its AI reads the world and acts on it (moves, hits, casts, summons)
+
         void updatePlayer(const Input& input);
         void updateAttack();
-        void updateEnemy(std::size_t index);
-        void updateBoss(Enemy& e, std::size_t index, bool sees, float distance);
         void updateBolts();
         void updateHazards();
         void updateTraps();
@@ -493,7 +430,7 @@ namespace hd {
         bool m_lantern = false;
 
         Dungeon m_dungeon;
-        std::vector<Enemy> m_enemies;
+        EnemyList m_enemies;
         std::vector<Bolt> m_bolts;
         std::vector<Hazard> m_hazards;
         std::vector<Chest> m_chests;
