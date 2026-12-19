@@ -26,10 +26,11 @@ ONLY = set(args[1:])
 
 
 def wrap(p, z0, z1, r, colour="leather_dark", bands=3):
-    """A leather grip: a few slightly offset bands so it reads as wound strips."""
+    """A leather grip with a solid inner core tang so there are NEVER floating gaps between strips."""
+    p.tube((0, 0, z0), (0, 0, z1), r * 0.86, r * 0.86, "iron_dark", sides=6)
     step = (z1 - z0) / bands
     for k in range(bands):
-        p.tube((0, 0, z0 + k * step), (0, 0, z0 + (k + 1) * step - 0.004), r, r * 0.96, colour, sides=6,
+        p.tube((0, 0, z0 + k * step), (0, 0, z0 + (k + 1) * step - 0.002), r, r * 0.96, colour, sides=6,
                twist=k * 0.3)
 
 
@@ -195,41 +196,231 @@ def spear():
     return p
 
 
+def sword():
+    p = hb.Part("wpn_sword")
+    p.box((0, 0, 0.53), (0.056, 0.012, 0.84), "steel", taper=0.58)
+    p.prism([(-0.016, 0.945), (0.016, 0.945), (0, 1.03)], 0.012, "steel_light")
+    p.box((0, 0, 0.48), (0.014, 0.016, 0.68), "steel_light")
+    p.box((0, 0, 0.10), (0.24, 0.032, 0.028), "gold")
+    for s in (-1, 1):
+        p.ball((s * 0.125, 0, 0.10), 0.020, "gold")
+    wrap(p, -0.10, 0.09, 0.018, "leather", bands=3)
+    p.ball((0, 0, -0.125), 0.030, "gold", scale=(1.0, 0.8, 1.0))
+    return p
+
+
+def shield_kite():
+    """The Pact kite shield (symmetric, handle on +Y = +0.025 matching shieldGrip())."""
+    p = hb.Part("wpn_shield")
+    outline = [(0.0, -0.39), (0.14, -0.24), (0.25, -0.02), (0.28, 0.22), (0.24, 0.37),
+               (0.0, 0.39), (-0.24, 0.37), (-0.28, 0.22), (-0.25, -0.02), (-0.14, -0.24)]
+    p.prism(outline, 0.032, "cloth_red", y=-0.016)
+    p.prism([(x * 0.90, z * 0.92) for x, z in outline], 0.034, "steel", y=-0.019)
+    p.prism([(x * 0.78, z * 0.82) for x, z in outline], 0.036, "cloth_red", y=-0.022)
+    p.box((0.0, -0.042, 0.05), (0.055, 0.014, 0.42), "gold")
+    p.box((0.0, -0.042, 0.11), (0.26, 0.014, 0.055), "gold")
+    p.ball((0.0, -0.048, 0.11), 0.042, "gold_light", scale=(1.0, 0.55, 1.0))
+    # Rear grip handle firmly welded to back of shield board at +Y
+    p.box((0.0, 0.018, 0.0), (0.13, 0.040, 0.032), "leather_dark")
+    return p
+
+
 def shield_wooden():
     p = hb.Part("wpn_shield_wooden")
-    p.tube((0, -0.03, 0), (0, -0.07, 0), 0.3, 0.3, "wood", sides=12)
+    p.tube((0, 0.008, 0), (0, -0.034, 0), 0.30, 0.30, "wood", sides=12)
     for x in (-0.15, 0.0, 0.15):
         h = 2 * math.sqrt(max(0.0, 0.29 ** 2 - x ** 2)) - 0.02
-        p.box((x, -0.072, 0), (0.08, 0.005, h), "wood_dark")
+        p.box((x, -0.036, 0), (0.08, 0.008, h), "wood_dark")
     for k in range(12):  # Rim segments
         a = (k + 0.5) * 2 * math.pi / 12
-        p.box((math.cos(a) * 0.3, -0.05, math.sin(a) * 0.3), (0.16, 0.05, 0.025), "iron_dark",
+        p.box((math.cos(a) * 0.30, -0.013, math.sin(a) * 0.30), (0.16, 0.05, 0.026), "iron_dark",
               rot=(0, -a + math.pi / 2, 0))
-    p.ball((0, -0.08, 0), 0.07, "iron", scale=(1.0, 0.6, 1.0))
-    p.box((0, -0.015, 0), (0.12, 0.02, 0.03), "leather_dark")
+    p.ball((0, -0.044, 0), 0.070, "iron", scale=(1.0, 0.6, 1.0))
+    # Handle welded into rear surface at +Y (matches shieldGrip())
+    p.box((0, 0.022, 0), (0.13, 0.042, 0.032), "leather_dark")
     return p
 
 
 def shield_tower():
     p = hb.Part("wpn_shield_tower")
     for x, rz in ((-0.18, 0.12), (0.0, 0.0), (0.18, -0.12)):
-        y = -0.045 + abs(x) * 0.12
-        p.box((x, y, 0), (0.18, 0.05, 1.12), "wood_dark", rot=(0, 0, rz))
+        y = -0.010 + abs(x) * 0.12
+        p.box((x, y, 0), (0.185, 0.050, 1.12), "wood_dark", rot=(0, 0, rz))
     for z in (-0.4, 0.0, 0.4):
         for x, rz in ((-0.18, 0.12), (0.0, 0.0), (0.18, -0.12)):
-            y = -0.073 + abs(x) * 0.12
-            p.box((x, y, z), (0.195, 0.012, 0.05), "iron", rot=(0, 0, rz))
+            y = -0.038 + abs(x) * 0.12
+            p.box((x, y, z), (0.195, 0.014, 0.052), "iron", rot=(0, 0, rz))
             for dx in (-0.06, 0.06):
-                p.box((x + dx, y - 0.008, z), (0.016, 0.01, 0.016), "iron_dark", rot=(0, 0, rz))
-    p.box((0, -0.08, 0), (0.06, 0.015, 1.0), "steel")
-    p.box((0, -0.015, 0), (0.12, 0.02, 0.03), "leather_dark")
+                rx = x + dx * math.cos(rz)
+                ry = y - 0.008 + dx * math.sin(rz)
+                p.box((rx, ry, z), (0.016, 0.016, 0.016), "iron_dark", rot=(0, 0, rz))
+    p.box((0, -0.046, 0), (0.06, 0.016, 1.0), "steel")
+    p.box((0, 0.022, 0), (0.13, 0.042, 0.032), "leather_dark")
+    return p
+
+
+def shield_buckler():
+    p = hb.Part("wpn_shield_buckler")
+    p.tube((0, 0.006, 0), (0, -0.024, 0), 0.20, 0.20, "steel", sides=10)
+    # Overlapping rim ring anchored cleanly into the shield disc
+    p.tube((0, 0.008, 0), (0, -0.028, 0), 0.212, 0.212, "iron_dark", sides=10, caps=False)
+    for k in range(10):
+        a = k * 2 * math.pi / 10
+        p.box((math.cos(a) * 0.195, -0.010, math.sin(a) * 0.195), (0.12, 0.036, 0.026), "iron_dark",
+              rot=(0, -a + math.pi / 2, 0))
+    p.ball((0, -0.032, 0), 0.075, "gold", scale=(1.0, 0.55, 1.0))
+    p.box((0, 0.020, 0), (0.12, 0.038, 0.030), "leather_dark")
+    return p
+
+
+def shield_aurelia():
+    p = hb.Part("wpn_shield_aurelia")
+    outline = [(0.0, -0.36), (0.16, -0.22), (0.26, 0.02), (0.27, 0.28), (0.0, 0.32),
+               (-0.27, 0.28), (-0.26, 0.02), (-0.16, -0.22)]
+    p.prism(outline, 0.032, "gold", y=-0.016)
+    p.prism([(x * 0.84, z * 0.84) for x, z in outline], 0.036, "cloth_purple", y=-0.020)
+    p.ball((0, -0.044, 0.06), 0.065, "soul", scale=(0.8, 0.5, 1.2))
+    p.box((0, -0.040, 0.06), (0.038, 0.014, 0.38), "gold_light")
+    p.box((0, -0.040, 0.06), (0.28, 0.014, 0.038), "gold_light")
+    p.box((0, 0.020, 0), (0.13, 0.040, 0.032), "leather_dark")
+    return p
+
+
+def shield_iron_round():
+    p = hb.Part("wpn_shield_iron_round")
+    p.tube((0, 0.008, 0), (0, -0.034, 0), 0.34, 0.34, "iron_dark", sides=12)
+    p.tube((0, 0.002, 0), (0, -0.038, 0), 0.28, 0.28, "iron", sides=12)
+    for k in range(8):
+        a = k * math.pi / 4
+        p.ball((math.cos(a) * 0.24, -0.042, math.sin(a) * 0.24), 0.020, "bronze")
+    p.ball((0, -0.046, 0), 0.085, "steel", scale=(1.0, 0.65, 1.0))
+    p.box((0, 0.022, 0), (0.13, 0.042, 0.032), "leather_dark")
+    return p
+
+
+# --- 9 New Weapons ------------------------------------------------------------------------------------------------
+def rapier():
+    p = hb.Part("wpn_rapier")
+    p.box((0, 0, 0.56), (0.024, 0.010, 0.96), "steel_light", taper=0.25)
+    p.ball((0, 0, 0.11), 0.055, "gold", scale=(1.1, 0.9, 0.55))  # Swept cup guard
+    p.box((0, 0, 0.09), (0.20, 0.018, 0.016), "gold")
+    p.tube((0, 0.028, 0.09), (0, 0.036, -0.09), 0.008, 0.008, "gold", sides=4)  # Knuckle bow
+    wrap(p, -0.09, 0.08, 0.014, "cloth_red", bands=3)
+    p.ball((0, 0, -0.11), 0.024, "gold")
+    return p
+
+
+def scimitar():
+    p = hb.Part("wpn_scimitar")
+    pts = [(0.0, 0.08), (0.04, 0.26), (0.09, 0.48), (0.12, 0.72), (0.08, 0.90),
+           (0.03, 0.86), (0.05, 0.68), (0.02, 0.46), (-0.02, 0.26), (-0.03, 0.08)]
+    p.prism(pts, 0.012, "steel")
+    edge_strip(p, [(0.04, 0.26), (0.09, 0.48), (0.12, 0.72), (0.08, 0.90)], width=0.010, depth=0.014)
+    p.box((0, 0, 0.08), (0.18, 0.028, 0.026), "bronze")
+    wrap(p, -0.10, 0.07, 0.017, "leather_dark", bands=3)
+    p.ball((0, 0, -0.12), 0.026, "bronze")
+    return p
+
+
+def flail():
+    p = hb.Part("wpn_flail")
+    p.tube((0, 0, -0.12), (0, 0, 0.50), 0.018, 0.016, "wood_dark", sides=6)
+    wrap(p, -0.10, 0.08, 0.021, "leather", bands=3)
+    p.tube((0, 0, 0.48), (0, 0, 0.55), 0.026, 0.024, "iron_dark", sides=6)
+    # Rigid connected chain links (zero floating gaps!)
+    p.tube((0, 0, 0.53), (0.06, 0, 0.66), 0.014, 0.014, "iron", sides=6)
+    p.tube((0.06, 0, 0.64), (0.12, 0, 0.78), 0.014, 0.014, "iron", sides=6)
+    p.ball((0.14, 0, 0.80), 0.075, "iron_dark", detail=1)
+    for ax, ay, az in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)):
+        p.tube((0.14, 0, 0.80), (0.14 + ax * 0.13, ay * 0.13, 0.80 + az * 0.13), 0.020, 0.0, "steel", sides=4)
+    return p
+
+
+def claymore():
+    p = hb.Part("wpn_claymore")
+    p.box((0, 0, 0.76), (0.078, 0.014, 1.32), "steel", taper=0.62)
+    p.prism([(-0.024, 1.41), (0.024, 1.41), (0, 1.50)], 0.014, "steel_light")
+    p.box((0, 0, 0.68), (0.018, 0.016, 1.05), "steel_light")
+    for s in (-1, 1):
+        p.box((s * 0.11, 0, 0.14), (0.24, 0.032, 0.028), "iron_dark", rot=(0, s * -0.35, 0))
+        p.ball((s * 0.21, 0, 0.19), 0.026, "bronze")
+    wrap(p, -0.28, 0.09, 0.020, "leather_dark", bands=5)
+    p.ball((0, 0, -0.31), 0.038, "bronze", scale=(1.0, 0.8, 1.0))
+    return p
+
+
+def battleaxe():
+    p = hb.Part("wpn_battleaxe")
+    p.tube((0, 0, -0.14), (0, 0, 0.72), 0.020, 0.018, "wood_dark", sides=6)
+    wrap(p, -0.12, 0.08, 0.023, "leather", bands=3)
+    p.tube((0, 0, 0.50), (0, 0, 0.72), 0.032, 0.030, "bronze", sides=6)
+    for s in (1, -1):
+        pts = [(0.025, 0.52), (0.12, 0.48), (0.20, 0.42), (0.23, 0.54), (0.23, 0.66), (0.19, 0.76), (0.11, 0.70), (0.025, 0.68)]
+        pts = [(s * x, z) for x, z in pts]
+        if s < 0:
+            pts.reverse()
+        p.prism(pts, 0.014, "steel")
+        edge_strip(p, [(s * 0.20, 0.42), (s * 0.23, 0.54), (s * 0.23, 0.66), (s * 0.19, 0.76)], depth=0.016)
+    p.tube((0, 0, 0.71), (0, 0, 0.84), 0.022, 0.0, "iron_dark", sides=4)
+    return p
+
+
+def glaive():
+    p = hb.Part("wpn_glaive")
+    p.tube((0, 0, -0.92), (0, 0, 0.92), 0.019, 0.018, "wood_dark", sides=6)
+    p.tube((0, 0, -0.96), (0, 0, -0.88), 0.008, 0.024, "iron_dark", sides=4)
+    wrap(p, -0.48, -0.32, 0.023, "cloth_crimson", bands=3)
+    wrap(p, -0.08, 0.08, 0.023, "cloth_crimson", bands=3)
+    p.tube((0, 0, 0.82), (0, 0, 0.98), 0.028, 0.026, "gold", sides=6)
+    pts = [(-0.02, 0.94), (0.03, 0.94), (0.09, 1.12), (0.11, 1.32), (0.06, 1.50), (0.0, 1.56), (-0.02, 1.36)]
+    p.prism(pts, 0.014, "steel")
+    edge_strip(p, [(0.03, 0.94), (0.09, 1.12), (0.11, 1.32), (0.06, 1.50), (0.0, 1.56)], depth=0.016)
+    return p
+
+
+def twin_claws():
+    p = hb.Part("wpn_twin_claws")
+    p.box((0, 0, 0.0), (0.075, 0.075, 0.14), "leather_dark")
+    p.box((0, 0, 0.075), (0.095, 0.042, 0.036), "iron_dark")
+    for x in (-0.032, 0.0, 0.032):
+        p.prism([(x - 0.009, 0.07), (x + 0.009, 0.07), (x + 0.005, 0.28), (x, 0.36), (x - 0.005, 0.28)],
+                0.010, "steel_light")
+    return p
+
+
+def aurelia_scepter():
+    p = hb.Part("wpn_aurelia_scepter")
+    p.tube((0, 0, -0.14), (0, 0, 0.56), 0.018, 0.022, "gold", sides=6)
+    wrap(p, -0.10, 0.08, 0.022, "cloth_purple", bands=3)
+    p.tube((0, 0, 0.52), (0, 0, 0.62), 0.046, 0.056, "gold_light", sides=6)
+    for k in range(4):
+        a = k * math.pi / 2
+        p.tube((math.cos(a) * 0.045, math.sin(a) * 0.045, 0.60),
+               (math.cos(a) * 0.068, math.sin(a) * 0.068, 0.72), 0.012, 0.006, "gold", sides=4)
+    p.ball((0, 0, 0.70), 0.068, "soul", scale=(0.75, 0.75, 1.35))
+    return p
+
+
+def hollow_tome():
+    p = hb.Part("wpn_hollow_tome")
+    p.box((0, 0, 0.08), (0.20, 0.068, 0.28), "cloth_purple")
+    p.box((0, 0, 0.08), (0.18, 0.052, 0.25), "parchment")
+    p.box((-0.098, 0, 0.08), (0.022, 0.074, 0.286), "iron_dark")  # Spine
+    p.ball((0.01, -0.036, 0.09), 0.036, "curse", scale=(0.9, 0.45, 1.2))
+    p.box((0.095, 0, 0.08), (0.022, 0.062, 0.042), "gold")  # Clasp
     return p
 
 
 WEAPONS = {
-    "wpn_axe": axe, "wpn_greataxe": greataxe, "wpn_greatsword": greatsword, "wpn_daggers": daggers,
-    "wpn_staff": staff, "wpn_wand": wand, "wpn_mace": mace, "wpn_warhammer": warhammer, "wpn_halberd": halberd,
-    "wpn_spear": spear, "wpn_shield_wooden": shield_wooden, "wpn_shield_tower": shield_tower,
+    "wpn_sword": sword, "wpn_axe": axe, "wpn_greataxe": greataxe, "wpn_greatsword": greatsword,
+    "wpn_daggers": daggers, "wpn_staff": staff, "wpn_wand": wand, "wpn_mace": mace,
+    "wpn_warhammer": warhammer, "wpn_halberd": halberd, "wpn_spear": spear,
+    "wpn_rapier": rapier, "wpn_scimitar": scimitar, "wpn_flail": flail, "wpn_claymore": claymore,
+    "wpn_battleaxe": battleaxe, "wpn_glaive": glaive, "wpn_twin_claws": twin_claws,
+    "wpn_aurelia_scepter": aurelia_scepter, "wpn_hollow_tome": hollow_tome,
+    "wpn_shield": shield_kite, "wpn_shield_wooden": shield_wooden, "wpn_shield_tower": shield_tower,
+    "wpn_shield_buckler": shield_buckler, "wpn_shield_aurelia": shield_aurelia,
+    "wpn_shield_iron_round": shield_iron_round,
 }
 
 built = []

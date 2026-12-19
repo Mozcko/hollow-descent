@@ -10,9 +10,9 @@ Use it from a model script run by `blender -b --python`, after building the part
     rig.skin(greaves, arm, bones=["thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"])
     rig.export(OUT_GLB, [helm, greaves], arm)
 
-Bone names (Quaternius universal rig): root, pelvis, spine_01, spine_02, spine_03, neck_01, Head,
+Bone names (universal humanoid rig): root, pelvis, spine_01, spine_02, spine_03, neck_01, Head,
 clavicle_l/r, upperarm_l/r, lowerarm_l/r, hand_l/r, thigh_l/r, calf_l/r, foot_l/r, ball_l/r (+ fingers).
-The character stands at the origin, feet on z = 0, facing -Y, about 1.8 m tall, in an A-pose.
+The character stands at the origin, feet on z = 0, facing -Y, about 1.8 m tall, in a T-pose.
 Joint positions: run `dump_reference(path)` to list them.
 """
 
@@ -25,7 +25,7 @@ from mathutils import Vector
 from mathutils.geometry import intersect_point_line
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-BODY = os.path.join(ROOT, "assets", "placeholder", "body_elf_male.gltf")  # Only its skeleton is used
+BODY = os.path.join(ROOT, "tools", "blender", "universal_rig.glb")  # Standalone rig source (65 bones)
 REFERENCE = os.path.join(ROOT, "assets", "game", "characters", "body_human_male.glb")
 
 BODY_BONES = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head",
@@ -104,9 +104,10 @@ def skin(obj, arm, rigid=None, bones=None, blend=2, falloff=2.0):
             near = sorted((_distance(p, s), n) for n, s in segs.items())[:blend]
             ws = [1.0 / max(d, 1e-4) ** falloff for d, _ in near]
             total = sum(ws)
-            for (d, n), w in zip(near, ws):
-                if w / total > 0.02:
-                    groups.setdefault(n, []).append((v.index, w / total))
+            kept = [(n, w / total) for (_, n), w in zip(near, ws) if w / total > 0.02]
+            kept_total = sum(w for _, w in kept)
+            for n, w in kept:
+                groups.setdefault(n, []).append((v.index, w / kept_total))
     for name, items in groups.items():
         if arm.data.bones.get(name) is None:
             raise ValueError(f"no bone named {name!r} (see the list at the top of rig_helper.py)")

@@ -91,14 +91,14 @@ def floor(act, alt):
                 for end in (-1, 1):
                     p.box((cx, cy + end * (h / 2 - 0.08), 0.042), (0.03, 0.03, 0.01), a["metal"])
         return [p.object()]
-    if act == 4 and alt:  # Cracked black stone with Aurelia crystals breaking through
+    if act == 4 and alt:  # Cracked black stone with low Aurelia crystal clusters near edges
         flagstones(p, act, rng, lo=0.5, hi=1.0)
-        for _ in range(5):
-            x, y = rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5)
+        for _ in range(4):
+            x, y = rng.choice([-1.5, 1.5]) * rng.uniform(0.85, 1.0), rng.uniform(-1.5, 1.5)
             for k in range(3):
                 a = rng.uniform(0, 2 * math.pi)
-                tip = (x + math.cos(a) * 0.15, y + math.sin(a) * 0.15, rng.uniform(0.25, 0.55))
-                p.tube((x, y, 0.0), tip, rng.uniform(0.05, 0.08), 0.0, rng.choice(["gold_light", "gold"]), sides=5)
+                tip = (x + math.cos(a) * 0.12, y + math.sin(a) * 0.12, rng.uniform(0.08, 0.14))
+                p.tube((x, y, 0.0), tip, rng.uniform(0.04, 0.06), 0.0, rng.choice(["gold_light", "gold"]), sides=5)
         return [p.object()]
     if act == 2 and alt:  # Packed earth with sunken stones and moss
         p.box((0, 0, -0.04), (4.0, 4.0, 0.12), "dirt")
@@ -127,7 +127,7 @@ def floor(act, alt):
             d = (math.cos(t) * 0.18, math.sin(t) * 0.18, 0)
             p.tube((x - d[0], y - d[1], 0.06), (x + d[0], y + d[1], 0.06), 0.022, 0.018, a["accent"], sides=5)
         p.ball((-0.9, 1.2, 0.09), 0.08, a["accent"], scale=(1.0, 1.15, 0.9))  # A skull
-        p.box((-0.9, 1.115, 0.09), (0.05, 0.01, 0.025), "eye_dark")
+        p.box((-0.9, 1.12, 0.09), (0.05, 0.03, 0.025), "eye_dark")
         if a["growth"]:
             p.box((0.8, -1.0, 0.05), (1.0, 0.6, 0.02), a["growth"], rot=(0, 0, 0.4))
     return [p.object()]
@@ -179,13 +179,14 @@ def wall(act, cracked):
             p.box((mx, -0.5 - (k % 2) * 0.004, mz), (0.04, 0.02, math.hypot(nx - x, nz - z)), a["dark"],
                   rot=(0, ang, 0))
             x, z = nx, nz
-        for _ in range(6):  # Rubble at its foot
-            p.ball((rng.uniform(-1.6, 1.6), rng.uniform(-0.62, -0.52), 0.08), rng.uniform(0.07, 0.14),
-                   rng.choice(a["stones"]), scale=(1.3, 0.8, 0.7))
+        for _ in range(6):  # Rubble grounded cleanly at its foot
+            p.ball((rng.uniform(-1.55, 1.55), rng.uniform(-0.62, -0.52), 0.06), rng.uniform(0.06, 0.11),
+                   rng.choice(a["stones"]), scale=(1.3, 0.8, 0.55))
     if a["growth"]:
-        for k in range(6):  # Moss creeping from the floor (each patch at its own depth: they overlap)
-            p.box((rng.uniform(-1.7, 1.7), -0.51 - k * 0.003, rng.uniform(0.2, 0.7)),  # Fronts clear of the plinth
-                  (rng.uniform(0.4, 0.9), 0.02, 0.3), a["growth"])
+        for k in range(6):  # Moss clamped strictly inside [-1.95, +1.95] tile boundary
+            mw = rng.uniform(0.35, 0.72)
+            mx = rng.uniform(-1.90 + mw * 0.5, 1.90 - mw * 0.5)
+            p.box((mx, -0.51 - k * 0.003, rng.uniform(0.2, 0.7)), (mw, 0.02, 0.3), a["growth"])
     if act == 3:
         for x in (-1.2, 1.2):  # Iron tie plates
             p.box((x, -0.51, 2.6), (0.18, 0.02, 0.18), "iron")
@@ -253,8 +254,8 @@ def column(act):
     p.tube((0, 0, 0.9), (0, 0, 1.25), 0.27, 0.265, a["stones"][1], sides=10)
     p.box((0.08, 0.0, 1.3), (0.4, 0.42, 0.16), a["stones"][1], rot=(0.35, 0.2, 0.0))  # The broken top
     p.box((-0.12, 0.05, 1.36), (0.22, 0.3, 0.1), a["stones"][0], rot=(0.0, -0.5, 0.2))
-    p.tube((0.42, -0.25, 0.06), (0.62, 0.05, 0.08), 0.06, 0.05, a["stones"][0], sides=6)  # Fallen pieces
-    p.ball((-0.3, -0.32, 0.05), 0.06, a["stones"][1], scale=(1.3, 1.0, 0.7))
+    p.tube((0.20, -0.18, 0.06), (0.30, 0.05, 0.06), 0.06, 0.05, a["stones"][0], sides=6)  # Compact fallen piece
+    p.ball((-0.24, -0.24, 0.045), 0.055, a["stones"][1], scale=(1.2, 1.0, 0.65))
     if a["growth"]:
         p.box((0, -0.28, 0.35), (0.32, 0.03, 0.35), a["growth"])
     return [p.object()]

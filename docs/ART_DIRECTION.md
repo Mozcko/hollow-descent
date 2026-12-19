@@ -3,14 +3,10 @@
 The one rule: **everything in the game looks like it was made by the same hand.** Low poly, faceted, a fixed
 palette, readable silhouettes. Mood comes from light, fog and post-processing – not from texture detail.
 
-**Models are made from scratch**, in Blender, by Claude (headless scripts here, or interactively through Blender MCP).
-Third-party packs are **reference only** (shapes, ideas, proportions) – with one exception: the Quaternius universal
-humanoid rig and its Universal Animation Library (CC0), which our own character meshes are skinned to, so every
-humanoid shares one skeleton and hundreds of clips. KayKit is being phased out.
-
-**Placeholders.** While our models are made, Quaternius bodies, outfits, monsters and props stand in
-(`assets/placeholder/`, prepared by `tools/placeholders/prepare.py`). They are on the same rig, so replacing one is a
-data change, not a code change. Don't build new content on them.
+**Models are made from scratch**, in Blender scripts (`assets-src/custom/`). Obsolete KayKit, Quaternius placeholder
+bodies (`assets/placeholder/`), and `qwen-art/` drafts have been removed. Humanoids share the standalone 65-bone
+skeleton (`tools/blender/universal_rig.glb`) and `tools/blender/body_metrics.py` single-source-of-truth dimensions,
+animated by the Universal Animation Library (`assets/anim/`). Verify all models with `tools/audit_models.py`.
 
 ## Look
 

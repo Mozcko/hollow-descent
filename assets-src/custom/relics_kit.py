@@ -38,23 +38,23 @@ def ring_of(p, z, r, colour, n=10, thick=0.008):
 
 # --- Common -------------------------------------------------------------------------------------------------------
 def ember_heart(p):
-    base(p, "bronze", 0.06)
-    p.ball((0, 0, 0.12), 0.08, "ember", scale=(1.0, 0.8, 1.1))
-    p.ball((0.025, -0.03, 0.14), 0.03, "flame")
+    base(p, "bronze", 0.08, 0.025)
+    p.ball((0, 0, 0.12), 0.082, "ember", scale=(1.0, 0.8, 1.1))
+    p.ball((0.025, -0.03, 0.14), 0.032, "flame")
     for k in range(4):
         a = k * math.pi / 2 + math.pi / 4
-        x, y = math.cos(a) * 0.085, math.sin(a) * 0.07
-        p.tube((x, y, 0.02), (x * 1.1, y * 1.1, 0.12), 0.006, 0.006, "iron_dark", sides=4)
-        p.tube((x * 1.1, y * 1.1, 0.12), (0, 0, 0.215), 0.006, 0.006, "iron_dark", sides=4)
-    p.tube((0, 0, 0.21), (0, 0, 0.235), 0.02, 0.02, "iron_dark", sides=6)
+        x, y = math.cos(a) * 0.068, math.sin(a) * 0.062
+        p.tube((x, y, 0.015), (x * 1.25, y * 1.25, 0.12), 0.008, 0.008, "iron_dark", sides=4)
+        p.tube((x * 1.25, y * 1.25, 0.12), (0, 0, 0.215), 0.008, 0.008, "iron_dark", sides=4)
+    p.tube((0, 0, 0.205), (0, 0, 0.240), 0.022, 0.022, "iron_dark", sides=6)
 
 
 def whetstone(p):
-    base(p, "bronze", 0.1, 0.015)
-    p.box((0, 0, 0.03), (0.18, 0.08, 0.02), "leather", rot=(0, 0, 0.2))
-    p.box((0, 0, 0.065), (0.2, 0.05, 0.045), "stone_light", rot=(0, 0, 0.2))
+    base(p, "bronze", 0.10, 0.025)
+    p.box((0, 0, 0.04), (0.18, 0.085, 0.035), "leather", rot=(0, 0, 0.2))
+    p.box((0, 0, 0.085), (0.20, 0.055, 0.065), "stone_light", rot=(0, 0, 0.2))
     for s in (-1, 1):
-        p.box((s * 0.115 * math.cos(0.2), s * 0.115 * math.sin(0.2), 0.062), (0.04, 0.045, 0.035), "stone_light",
+        p.box((s * 0.115 * math.cos(0.2), s * 0.115 * math.sin(0.2), 0.082), (0.04, 0.045, 0.042), "stone_light",
               rot=(0, s * 0.5, 0.2), taper=0.5)
 
 
@@ -68,20 +68,28 @@ def iron_skin(p):
 
 
 def swift_boots(p):
-    p.tube((0, 0.02, 0.02), (0, 0.025, 0.2), 0.048, 0.05, "leather", sides=8)
-    p.box((0, -0.03, 0.035), (0.09, 0.16, 0.07), "leather", taper=0.85)
-    p.box((0, -0.02, 0.008), (0.095, 0.17, 0.016), "leather_dark")
-    p.box((0, -0.03, 0.15), (0.03, 0.012, 0.025), "bronze")
-    p.prism([(0.04, 0.17), (0.07, 0.2), (0.1, 0.3), (0.07, 0.28), (0.045, 0.2)], 0.006, "cloth_white", y=0.04)
+    for s in (-1, 1):
+        ox = s * 0.065
+        p.tube((ox, 0.02, 0.02), (ox, 0.025, 0.20), 0.044, 0.046, "leather", sides=8)
+        p.box((ox, -0.03, 0.035), (0.082, 0.155, 0.070), "leather", taper=0.85)
+        p.box((ox, -0.02, 0.008), (0.088, 0.165, 0.016), "leather_dark")
+        p.box((ox, -0.03, 0.15), (0.028, 0.014, 0.025), "bronze")
+        p.prism([(ox + s * 0.032, 0.17), (ox + s * 0.065, 0.20), (ox + s * 0.095, 0.30),
+                 (ox + s * 0.062, 0.28), (ox + s * 0.038, 0.20)], 0.008, "cloth_white", y=0.04)
 
 
 def deep_flask(p):
-    base(p, "bronze", 0.06, 0.012)
-    p.ball((0, 0, 0.1), 0.085, "glass", detail=2)
-    p.ball((0, 0, 0.09), 0.07, "flame", detail=1)
-    p.tube((0, 0, 0.17), (0, 0, 0.25), 0.025, 0.022, "glass", sides=8)
-    p.tube((0, 0, 0.2), (0, 0, 0.215), 0.028, 0.028, "bronze", sides=8)
-    p.tube((0, 0, 0.245), (0, 0, 0.28), 0.02, 0.018, "wood", sides=6)
+    base(p, "bronze", 0.068, 0.025)
+    p.ball((0, 0, 0.10), 0.085, "ember", detail=2)  # Glowing amber elixir directly visible!
+    for k in range(4):
+        a = k * math.pi / 2
+        p.tube((math.cos(a) * 0.062, math.sin(a) * 0.062, 0.02),
+               (math.cos(a) * 0.086, math.sin(a) * 0.086, 0.10), 0.008, 0.008, "bronze", sides=4)
+        p.tube((math.cos(a) * 0.086, math.sin(a) * 0.086, 0.10),
+               (math.cos(a) * 0.024, math.sin(a) * 0.024, 0.18), 0.008, 0.008, "bronze", sides=4)
+    p.tube((0, 0, 0.17), (0, 0, 0.25), 0.026, 0.022, "flame", sides=8)
+    p.tube((0, 0, 0.20), (0, 0, 0.22), 0.030, 0.030, "bronze", sides=8)
+    p.tube((0, 0, 0.245), (0, 0, 0.28), 0.020, 0.018, "wood", sides=6)
 
 
 def soul_siphon(p):
@@ -185,36 +193,33 @@ def assassins_mark(p):
 
 def second_wind(p):
     for z in (0.0, 0.26):
-        p.tube((0, 0, z), (0, 0, z + 0.02), 0.07, 0.07, "gold", sides=10)
+        p.tube((0, 0, z), (0, 0, z + 0.02), 0.072, 0.072, "gold", sides=10)
     for k in range(3):
         a = k * 2 * math.pi / 3
-        p.tube((math.cos(a) * 0.06, math.sin(a) * 0.06, 0.02), (math.cos(a) * 0.06, math.sin(a) * 0.06, 0.26), 0.007,
-               0.007, "wood_dark", sides=4)
-    p.tube((0, 0, 0.02), (0, 0, 0.14), 0.05, 0.008, "glass", sides=8)
-    p.tube((0, 0, 0.14), (0, 0, 0.26), 0.008, 0.05, "glass", sides=8)
-    p.tube((0, 0, 0.02), (0, 0, 0.05), 0.045, 0.03, "parchment", sides=8)
+        p.tube((math.cos(a) * 0.06, math.sin(a) * 0.06, 0.02), (math.cos(a) * 0.06, math.sin(a) * 0.06, 0.26), 0.008,
+               0.008, "wood_dark", sides=4)
+    p.tube((0, 0, 0.02), (0, 0, 0.14), 0.052, 0.010, "parchment", sides=8)  # Sand clearly visible!
+    p.tube((0, 0, 0.14), (0, 0, 0.26), 0.010, 0.052, "glass", sides=8)
 
 
 def berserker_brand(p):
-    p.ball((0, 0, 0.02), 0.1, "stone", scale=(1.2, 0.8, 0.3))
-    p.tube((-0.12, 0, 0.06), (0.06, 0, 0.11), 0.009, 0.009, "iron_dark", sides=5)
-    p.tube((-0.2, 0, 0.04), (-0.12, 0, 0.06), 0.018, 0.016, "wood", sides=6)
-    p.tube((-0.125, 0, 0.058), (-0.115, 0, 0.061), 0.02, 0.02, "gold", sides=6)
-    p.prism([(0.05, 0.09), (0.11, 0.09), (0.11, 0.15), (0.08, 0.12), (0.05, 0.15)], 0.015, "glow_red")
+    p.ball((0, 0, 0.03), 0.11, "stone", scale=(1.1, 0.9, 0.35))
+    p.tube((0.0, 0, 0.04), (0.0, 0, 0.20), 0.012, 0.012, "iron_dark", sides=5)  # Anchored upright into stone
+    p.tube((-0.02, 0, 0.04), (-0.08, 0, 0.14), 0.018, 0.014, "wood", sides=6)
+    p.prism([(-0.045, 0.16), (0.045, 0.16), (0.045, 0.26), (0.0, 0.21), (-0.045, 0.26)], 0.018, "glow_red")
 
 
 # --- Cursed ---------------------------------------------------------------------------------------------------------
 def glass_soul(p):
-    base(p, "bone_old", 0.06, 0.02)
-    p.ball((0, 0, 0.1), 0.012, "curse")
+    base(p, "bone_old", 0.07, 0.025)
+    p.tube((0, 0, 0.02), (0, 0, 0.14), 0.014, 0.014, "curse", sides=6)
     for k in range(4):
         a = k * math.pi / 2
-        p.tube((math.cos(a) * 0.05, math.sin(a) * 0.05, 0.02), (math.cos(a) * 0.07, math.sin(a) * 0.07, 0.11), 0.008,
-               0.004, "bone_old", sides=4)
-    p.ball((0, 0, 0.03), 0.025, "curse")
-    p.ball((0, 0, 0.14), 0.08, "glass", detail=1)
-    p.ball((0, 0, 0.13), 0.04, "soul", scale=(1.0, 1.0, 1.5))
-    p.box((0.03, -0.075, 0.16), (0.004, 0.004, 0.06), "ink", rot=(0, 0.4, 0))  # A crack
+        p.tube((math.cos(a) * 0.055, math.sin(a) * 0.055, 0.02), (math.cos(a) * 0.08, math.sin(a) * 0.08, 0.14), 0.009,
+               0.006, "bone_old", sides=4)
+        p.tube((math.cos(a) * 0.08, math.sin(a) * 0.08, 0.14), (0, 0, 0.24), 0.008, 0.006, "bone_old", sides=4)
+    p.ball((0, 0, 0.14), 0.068, "soul", scale=(0.9, 0.9, 1.35))
+    p.box((0.02, -0.058, 0.16), (0.006, 0.010, 0.065), "ink", rot=(0, 0.4, 0))  # Flush crack
 
 
 def vampire_pact(p):
@@ -242,6 +247,93 @@ def hollow_crown(p):
         p.ball((math.cos(a) * r * 1.1, math.sin(a) * r * 1.1, 0.06 + math.cos(a) * 0.02), 0.014, "curse")
 
 
+# --- 13 New Relics ---------------------------------------------------------------------------------------------------
+def arcane_lens(p):
+    base(p, "bronze", 0.065, 0.025)
+    p.tube((0, 0, 0.015), (0, 0, 0.16), 0.014, 0.014, "gold", sides=6)
+    p.tube((0, -0.016, 0.21), (0, 0.016, 0.21), 0.085, 0.085, "gold", sides=10)
+    p.tube((0, -0.022, 0.21), (0, 0.022, 0.21), 0.062, 0.062, "soul", sides=10)
+
+
+def quick_hand(p):
+    base(p, "iron", 0.065, 0.03)
+    p.box((0, 0, 0.10), (0.072, 0.042, 0.17), "leather")
+    for k in range(4):
+        p.box((-0.024 + k * 0.016, 0, 0.21), (0.014, 0.024, 0.08), "steel_light")
+
+
+def guard_ring(p):
+    base(p, "iron_dark", 0.075, 0.035)
+    p.tube((0, 0, 0.02), (0, 0, 0.18), 0.075, 0.075, "steel", sides=10)
+    p.tube((0, 0, 0.08), (0, 0, 0.125), 0.082, 0.082, "bronze", sides=10)
+
+
+def miser_coin(p):
+    base(p, "bronze", 0.075, 0.03)
+    p.tube((0, -0.022, 0.11), (0, 0.022, 0.11), 0.095, 0.095, "gold", sides=12)
+    p.ball((0, -0.026, 0.11), 0.04, "gold_light", scale=(1.0, 0.4, 1.0))
+
+
+def stone_heart(p):
+    base(p, "iron", 0.075, 0.035)
+    p.ball((0, 0, 0.115), 0.092, "stone", scale=(1.0, 0.78, 1.15), detail=1)
+    p.box((0, -0.070, 0.115), (0.026, 0.024, 0.12), "bronze")
+
+
+def spell_echo(p):
+    base(p, "gold", 0.065, 0.025)
+    p.tube((0, 0, 0.015), (0, 0, 0.26), 0.018, 0.016, "gold", sides=6)
+    p.ball((0, 0, 0.22), 0.062, "soul_deep", scale=(1.0, 0.7, 1.2))
+    p.ball((0.052, 0, 0.16), 0.040, "soul")
+
+
+def poise_breaker(p):
+    base(p, "iron_dark", 0.08, 0.025)
+    p.tube((0, 0, 0.015), (0, 0, 0.24), 0.022, 0.018, "wood_dark", sides=6)
+    p.box((0, 0, 0.24), (0.16, 0.09, 0.09), "steel")
+
+
+def shadow_cloak(p):
+    base(p, "iron", 0.065, 0.03)
+    p.prism([(-0.09, 0.02), (0.09, 0.02), (0.05, 0.26), (0.0, 0.29), (-0.05, 0.26)], 0.045, "cloth_black")
+    p.ball((0, -0.026, 0.22), 0.026, "gold")
+
+
+def phoenix_ash(p):
+    base(p, "gold", 0.075, 0.025)
+    p.tube((0, 0, 0.015), (0, 0, 0.16), 0.062, 0.082, "iron_dark", sides=8)
+    p.ball((0, 0, 0.17), 0.062, "ember")
+    p.tube((0, 0, 0.18), (0, 0, 0.30), 0.045, 0.0, "flame", sides=6)
+
+
+def soul_forge(p):
+    base(p, "gold", 0.08, 0.035)
+    p.box((0, 0, 0.075), (0.18, 0.09, 0.10), "iron_dark", taper=0.8)
+    p.box((0, 0, 0.145), (0.22, 0.08, 0.05), "steel")
+    p.ball((0, 0, 0.195), 0.045, "soul")
+
+
+def blood_oath(p):
+    base(p, "bone_old", 0.07, 0.025)
+    p.tube((0, 0, 0.015), (0, 0, 0.26), 0.022, 0.004, "blood", sides=5)
+    p.box((0, 0, 0.09), (0.12, 0.024, 0.024), "bone_old")
+
+
+def abyssal_eye(p):
+    base(p, "iron_dark", 0.075, 0.035)
+    p.tube((0, 0, 0.02), (0, 0, 0.095), 0.028, 0.022, "iron_dark", sides=6)
+    p.ball((0, 0, 0.145), 0.085, "bone", detail=1)
+    p.ball((0, -0.065, 0.145), 0.045, "curse", scale=(0.9, 0.5, 1.0))
+    p.box((0, -0.088, 0.145), (0.014, 0.016, 0.055), "ink")
+
+
+def lead_shackles(p):
+    p.tube((-0.07, 0, 0.0), (-0.07, 0, 0.06), 0.06, 0.06, "iron_dark", sides=8)
+    p.tube((0.07, 0, 0.0), (0.07, 0, 0.06), 0.06, 0.06, "iron_dark", sides=8)
+    p.tube((-0.04, 0, 0.03), (0.04, 0, 0.03), 0.016, 0.016, "iron", sides=6)
+    p.box((0, 0, 0.11), (0.04, 0.04, 0.14), "iron")
+
+
 RELICS = {
     "ember_heart": ember_heart, "whetstone": whetstone, "iron_skin": iron_skin, "swift_boots": swift_boots,
     "deep_flask": deep_flask, "soul_siphon": soul_siphon, "stamina_leech": stamina_leech,
@@ -249,6 +341,10 @@ RELICS = {
     "echo_strike": echo_strike, "thorn_guard": thorn_guard, "assassins_mark": assassins_mark,
     "second_wind": second_wind, "berserker_brand": berserker_brand, "glass_soul": glass_soul,
     "vampire_pact": vampire_pact, "hollow_crown": hollow_crown,
+    "arcane_lens": arcane_lens, "quick_hand": quick_hand, "guard_ring": guard_ring, "miser_coin": miser_coin,
+    "stone_heart": stone_heart, "spell_echo": spell_echo, "poise_breaker": poise_breaker,
+    "shadow_cloak": shadow_cloak, "phoenix_ash": phoenix_ash, "soul_forge": soul_forge,
+    "blood_oath": blood_oath, "abyssal_eye": abyssal_eye, "lead_shackles": lead_shackles,
 }
 
 built = []
@@ -259,6 +355,10 @@ for name, build in RELICS.items():
     p = hb.Part("prop_relic_" + name)
     build(p)
     ob = p.object()
+    z_min = min((ob.matrix_world @ v.co).z for v in ob.data.vertices)
+    if abs(z_min) > 1e-5:
+        for v in ob.data.vertices:
+            v.co.z -= z_min
     path = os.path.join(OUT, "prop_relic_" + name + ".glb")
     hb.export_glb(path)
     print("wrote", path, "triangles", hb.triangles([ob]))

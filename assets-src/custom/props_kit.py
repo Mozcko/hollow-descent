@@ -49,9 +49,10 @@ def candles():
 
 def barrel():
     p = hb.Part("prop_barrel")
-    p.tube((0, 0, 0.0), (0, 0, 0.45), 0.29, 0.34, "wood", sides=12)
-    p.tube((0, 0, 0.45), (0, 0, 0.9), 0.34, 0.29, "wood", sides=12)
-    p.tube((0, 0, 0.86), (0, 0, 0.885), 0.27, 0.27, "wood_dark", sides=12)  # Lid, sunk under the rim
+    p.tube((0, 0, 0.0), (0, 0, 0.45), 0.29, 0.34, "wood", sides=12, caps=False)
+    p.tube((0, 0, 0.45), (0, 0, 0.9), 0.34, 0.29, "wood", sides=12, caps=False)
+    p.tube((0, 0, 0.0), (0, 0, 0.04), 0.29, 0.29, "wood_dark", sides=12)  # Bottom disc
+    p.tube((0, 0, 0.84), (0, 0, 0.87), 0.285, 0.285, "wood_dark", sides=12)  # Recessed lid clearly visible!
     for z, r in ((0.08, 0.3), (0.3, 0.33), (0.6, 0.33), (0.82, 0.3)):
         p.tube((0, 0, z - 0.03), (0, 0, z + 0.03), r + 0.012, r + 0.012, "iron_dark", sides=12)
     return [p.object()]
@@ -71,7 +72,7 @@ def crate():
         p.box((0, s * 0.425, 0.44), (0.07, 0.03, 1.0), "wood", rot=(0, math.atan2(0.72, 0.74), 0))
         p.box((s * 0.405, 0, 0.44), (0.03, 0.07, 1.0), "wood", rot=(math.atan2(0.76, 0.74), 0, 0))
     for s in (-1, 1):
-        p.box((s * 0.25, 0, 0.885), (0.08, 0.7, 0.01), "wood_dark")  # Lid planks gaps
+        p.box((s * 0.25, 0, 0.855), (0.08, 0.7, 0.015), "wood_dark")  # Flush lid seams
     return [p.object()]
 
 
@@ -128,10 +129,10 @@ def banner(variant):
                 y=y - 0.017)
         p.box((0, y - 0.025, 2.0), (0.1, 0.006, 0.16), "cloth_black")
     elif variant == "b":
-        p.ball((0, y - 0.02, 2.3), 0.15, emblem, scale=(1.0, 0.1, 1.1))
+        p.ball((0, y - 0.02, 2.3), 0.15, emblem, scale=(1.0, 0.18, 1.1))
         for s in (-1, 1):
-            p.box((s * 0.05, y - 0.04, 2.3), (0.05, 0.006, 0.05), "cloth_black")
-        p.box((0, y - 0.02, 2.1), (0.14, 0.01, 0.08), emblem)
+            p.box((s * 0.05, y - 0.038, 2.3), (0.05, 0.018, 0.05), "cloth_black")
+        p.box((0, y - 0.02, 2.1), (0.14, 0.016, 0.08), emblem)
     else:
         for s in (-1, 1):
             p.box((0, y - 0.02, 2.2), (0.08, 0.01, 0.8), emblem, rot=(0, s * 0.6, 0))
@@ -139,15 +140,15 @@ def banner(variant):
 
 
 def bonfire():
-    """Native frame: the game raises it 0.15 m and scales it 0.8, so the ground is at z -0.19."""
+    """Grounded cleanly at z = 0.000 (the game places prop_bonfire at y = 0)."""
     rng = random.Random(11)
-    g = -0.19
+    g = 0.0
     p = hb.Part("prop_bonfire")
     for k in range(9):
         a = k * 2 * math.pi / 9 + rng.uniform(-0.1, 0.1)
-        p.ball((math.cos(a) * 0.68, math.sin(a) * 0.68, g + 0.06), rng.uniform(0.12, 0.16),
-               rng.choice(["stone", "stone_dark", "stone"]), scale=(1.2, 1.0, 0.65))
-    p.ball((0, 0, g), 0.5, "ash", scale=(1.0, 1.0, 0.22))
+        p.ball((math.cos(a) * 0.56, math.sin(a) * 0.56, g + 0.06), rng.uniform(0.14, 0.18),
+               rng.choice(["stone", "stone_dark", "stone"]), scale=(1.25, 1.05, 0.65))
+    p.ball((0, 0, g + 0.04), 0.56, "ash", scale=(1.0, 1.0, 0.22))
     for k in range(5):  # Charred logs leaning into the middle
         a = k * 2 * math.pi / 5 + 0.3
         out = (math.cos(a) * 0.48, math.sin(a) * 0.48, g + 0.04)
@@ -155,7 +156,7 @@ def bonfire():
         p.tube(out, mid, 0.06, 0.045, "wood_dark", sides=6)
         p.ball(out, 0.06, "ash", scale=(1.0, 1.0, 0.8))
     for _ in range(6):
-        p.box((rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), g + 0.1), (0.06, 0.05, 0.04), "ember",
+        p.box((rng.uniform(-0.22, 0.22), rng.uniform(-0.22, 0.22), g + 0.11), (0.06, 0.05, 0.05), "ember",
               rot=(0, 0, rng.uniform(0, math.pi)))
     # The broken spear standing in the ashes, leaning a little
     lean = math.radians(10)
@@ -257,19 +258,21 @@ def item_ash_ward():
 
 
 def item_soul_lure():
-    """A little iron cage on a chain with a captive soul: what draws the others."""
+    """A little iron cage on a chain with a captive soul: connected seamlessly (zero floating gaps)."""
     p = hb.Part("prop_item_soul_lure")
     p.ball((0, 0, -0.01), 0.05, "soul", detail=1)  # The soul
     p.tube((0, 0, -0.1), (0, 0, -0.085), 0.07, 0.07, "iron_dark", sides=6)  # Base plate
+    p.tube((0, 0, -0.09), (0, 0, -0.03), 0.016, 0.016, "iron_dark", sides=5)  # Support pedestal
     p.tube((0, 0, 0.065), (0, 0, 0.09), 0.07, 0.03, "iron_dark", sides=6)  # Cap
     for k in range(6):  # Bars
         a = k * math.pi / 3
         x, y = math.cos(a) * 0.066, math.sin(a) * 0.066
-        p.tube((x, y, -0.085), (x, y, 0.065), 0.007, 0.007, "iron", sides=4)
-    for k in range(3):  # Chain links up to a ring
-        z = 0.1 + k * 0.035
-        p.tube((-0.012, 0, z), (0.012, 0, z + 0.01), 0.008, 0.008, "iron", sides=4)
-    p.tube((0, 0, 0.215), (0, 0, 0.23), 0.025, 0.025, "bronze", sides=6)
+        p.tube((x, y, -0.085), (x, y, 0.068), 0.007, 0.007, "iron", sides=4)
+    p.tube((0, 0, 0.08), (0, 0, 0.215), 0.008, 0.008, "iron_dark", sides=4)  # Chain core
+    for k in range(3):
+        z = 0.095 + k * 0.038
+        p.tube((0, 0, z), (0, 0, z + 0.024), 0.014, 0.014, "iron", sides=4, twist=0.4 * k)
+    p.tube((0, 0, 0.205), (0, 0, 0.228), 0.026, 0.026, "bronze", sides=6)
     return [p.object()]
 
 
@@ -341,7 +344,14 @@ def chest(gold):
     bm.from_mesh(lid_obj.data)
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, hb_ + 0.001),
                            plane_no=(0, 0, 1), clear_inner=True)
-    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary])
+    new_faces = bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary])
+    uv_layer = bm.loops.layers.uv.active
+    if uv_layer and new_faces.get("faces"):
+        import palette as _pal
+        u, v = _pal.cell_uv(_pal.index_of("wood_dark"))
+        for f in new_faces["faces"]:
+            for loop in f.loops:
+                loop[uv_layer].uv = (u, v)
     bm.to_mesh(lid_obj.data)
     bm.free()
     # The rig, like the placeholder's
@@ -434,11 +444,13 @@ def grindstone():
     for s in (-1, 1):  # Rails between the frames
         p.box((cx + s * 0.62, 0, 0.12), (0.08, 1.2, 0.08), "wood_dark")
     p.box((cx, 0, 0.05), (1.2, 0.1, 0.06), "wood")  # Treadle
-    p.tube((cx, 0.75, cz), (cx, 0.95, cz), 0.03, 0.03, "iron_dark", sides=6)  # Crank
-    p.tube((cx, 0.95, cz), (cx, 1.05, cz - 0.3), 0.025, 0.025, "iron_dark", sides=6)
-    p.tube((cx, 1.05, cz - 0.3), (cx, 1.05, cz - 0.6), 0.02, 0.02, "wood", sides=6)
-    p.tube((-0.55, 0, 0.0), (-0.55, 0, 0.36), 0.16, 0.18, "wood_dark", sides=8)  # A water tub
-    p.tube((-0.55, 0, 0.33), (-0.55, 0, 0.34), 0.15, 0.15, "water", sides=8)
+    p.tube((cx, 0.65, cz), (cx, 0.78, cz), 0.03, 0.03, "iron_dark", sides=6)  # Compact crank inside 1.6m box
+    p.tube((cx, 0.78, cz), (cx, 0.80, cz - 0.25), 0.025, 0.025, "iron_dark", sides=6)
+    p.tube((cx, 0.80, cz - 0.25), (cx, 0.80, cz - 0.50), 0.02, 0.02, "wood", sides=6)
+    p.tube((-0.55, 0, 0.0), (-0.55, 0, 0.36), 0.16, 0.18, "wood_dark", sides=8, caps=False)  # Open water tub!
+    p.tube((-0.55, 0, 0.0), (-0.55, 0, 0.04), 0.16, 0.16, "wood_dark", sides=8)
+    p.tube((-0.55, 0, 0.28), (-0.55, 0, 0.32), 0.168, 0.172, "water", sides=8)
+    p.box((-0.28, 0, 0.12), (0.55, 0.08, 0.08), "wood_dark")  # Connects tub cleanly to frame
     return [p.object()]
 
 
@@ -478,9 +490,10 @@ def logs():
             for y in (y0 - 0.005, y1 + 0.005):  # Pale cut ends with rings
                 p.tube((x, y, z + 0.14), (x, y + (0.01 if y < 0 else -0.01), z + 0.14), r * 0.8, r * 0.8,
                        "wood_light", sides=7)
-    for s in (-1, 1):  # Stakes
-        p.box((s * 0.82, -0.45, 0.6), (0.07, 0.07, 1.2), "wood_dark")
-        p.box((s * 0.82, 0.45, 0.6), (0.07, 0.07, 1.2), "wood_dark")
+    for s in (-1, 1):  # Stakes anchored snugly into the log stack
+        p.box((s * 0.68, -0.45, 0.6), (0.07, 0.07, 1.2), "wood_dark")
+        p.box((s * 0.68, 0.45, 0.6), (0.07, 0.07, 1.2), "wood_dark")
+        p.box((0.0, s * 0.45, 0.04), (1.42, 0.08, 0.08), "wood_dark")  # Ground sleeper beams
     p.box((0.35, -0.2, 1.38), (0.05, 0.05, 0.25), "wood_dark", rot=(0, 0.6, 0))  # An axe left in the top log
     p.prism([(0.38, 1.47), (0.5, 1.43), (0.5, 1.55), (0.38, 1.52)], 0.014, "iron", y=-0.2)
     return [p.object()]
@@ -491,16 +504,16 @@ def stone_chunks():
     rng = random.Random(23)
     p = hb.Part("prop_stone_chunks")
     blocks = [((-0.3, -0.15, 0.22), (0.7, 0.55, 0.44)), ((0.35, 0.2, 0.2), (0.6, 0.6, 0.4)),
-              ((0.0, 0.05, 0.66), (0.62, 0.5, 0.42)), ((0.45, -0.4, 0.14), (0.35, 0.3, 0.28))]
+              ((0.0, 0.05, 0.60), (0.62, 0.5, 0.42)), ((0.40, -0.32, 0.14), (0.35, 0.3, 0.28))]
     for (x, y, z), size in blocks:
         p.box((x, y, z), size, rng.choice(["stone", "stone_light"]), rot=(0, 0, rng.uniform(-0.3, 0.3)),
               taper=0.9)
     for _ in range(9):
         a = rng.uniform(0, 2 * math.pi)
-        d = rng.uniform(0.5, 0.7)
-        p.ball((math.cos(a) * d, math.sin(a) * d * 0.85, 0.06), rng.uniform(0.06, 0.12), "stone_dark",
+        d = rng.uniform(0.45, 0.62)
+        p.ball((math.cos(a) * d, math.sin(a) * d * 0.82, 0.06), rng.uniform(0.08, 0.13), "stone_dark",
                scale=(1.2, 1.0, 0.7))
-    p.box((-0.1, 0.1, 0.89), (0.5, 0.05, 0.03), "ink")  # A chisel line on the top block
+    p.box((-0.1, 0.1, 0.81), (0.5, 0.05, 0.025), "ink")  # Flush chisel line on top block
     return [p.object()]
 
 
@@ -511,19 +524,19 @@ def textiles():
     p.box((0, 0, 0.05), (1.6, 1.6, 0.1), "wood_dark")
     colours = ["cloth_red", "cloth_blue", "cloth_teal", "cloth_white", "cloth_purple", "cloth_green",
                "cloth_crimson"]
-    for i in range(5):  # A layer of bolts
+    for i in range(5):  # Lower bolts seated snugly onto platform (z=0.10)
         x = (i - 2) * 0.3
         c = colours[i % len(colours)]
-        p.tube((x, -0.7, 0.24), (x, 0.7, 0.24), 0.14, 0.14, c, sides=8)
-        p.tube((x, -0.71, 0.24), (x, 0.71, 0.24), 0.04, 0.04, "wood", sides=6)
-    for i in range(3):  # Bolts lying across on top
+        p.tube((x, -0.7, 0.23), (x, 0.7, 0.23), 0.145, 0.145, c, sides=8)
+        p.tube((x, -0.71, 0.23), (x, 0.71, 0.23), 0.04, 0.04, "wood", sides=6)
+    for i in range(3):  # Upper bolts resting squarely on lower layer
         y = (i - 1) * 0.3
         c = colours[(i + 3) % len(colours)]
-        p.tube((-0.6, y, 0.51), (0.6, y, 0.51), 0.13, 0.13, c, sides=8)
+        p.tube((-0.6, y, 0.47), (0.6, y, 0.47), 0.135, 0.135, c, sides=8)
     for k in range(3):  # Folded sheets
-        p.box((0.1 + rng.uniform(-0.05, 0.05), 0.0, 0.69 + k * 0.07), (0.7, 0.5, 0.07), colours[(k + 1) * 2 % 7],
+        p.box((0.1 + rng.uniform(-0.05, 0.05), 0.0, 0.62 + k * 0.068), (0.7, 0.5, 0.072), colours[(k + 1) * 2 % 7],
               rot=(0, 0, rng.uniform(-0.15, 0.15)))
-    p.box((-0.3, -0.5, 0.15), (0.6, 0.05, 0.02), "rope")
+    p.box((-0.3, -0.5, 0.11), (0.6, 0.05, 0.025), "rope")
     return [p.object()]
 
 
@@ -599,6 +612,83 @@ def merchant_goods():
         p.tube((x, 0.05, 0.62), (x, 0.05, 0.38), 0.008, 0.008, "rope", sides=3)
         p.ball((x, 0.05, 0.32), 0.08 - 0.015 * k, "iron_dark", detail=1)
     p.tube((-0.55, -0.35, 0.09), (0.2, -0.45, 0.09), 0.09, 0.09, "cloth_purple", sides=7)  # A rolled rug
+    p.box((-0.25, -0.18, 0.03), (0.55, 0.45, 0.06), "cloth_teal")  # Ground mat connecting rug to crate
+    return [p.object()]
+
+
+# --- New Lore Tablet + 5 Consumables + 2 Floor Items ---------------------------------------------------------------
+def lore_tablet():
+    """Carved stone stele on a stepped plinth with glowing Aurelia rune veins (~1.38 m tall, front -Y)."""
+    p = hb.Part("prop_lore_tablet")
+    p.box((0, 0, 0.06), (0.94, 0.56, 0.12), "stone_dark")
+    p.box((0, 0, 0.16), (0.78, 0.44, 0.08), "stone")
+    p.box((0, 0, 0.72), (0.64, 0.24, 1.06), "slate", taper=0.88)
+    p.box((0, 0, 1.28), (0.52, 0.20, 0.16), "stone_light", taper=0.45)
+    # Recessed inscribed rune panel & Pact triple emblem on front (-Y)
+    p.box((0, -0.125, 0.72), (0.44, 0.025, 0.80), "stone_dark")
+    for k in range(4):
+        p.box((0, -0.138, 0.50 + k * 0.15), (0.30 - (k % 2) * 0.08, 0.012, 0.026), "soul")
+    p.ball((0, -0.140, 1.05), 0.055, "gold", scale=(1.0, 0.45, 1.0))
+    return [p.object()]
+
+
+def item_frost_flask():
+    p = hb.Part("prop_item_frost_flask")
+    p.ball((0, 0, 0), 0.095, "soul", detail=1)
+    p.tube((0, 0, 0.07), (0, 0, 0.12), 0.036, 0.026, "glass", sides=6)
+    p.tube((0, 0, 0.12), (0, 0, 0.15), 0.028, 0.024, "steel_light", sides=6)
+    p.tube((0, 0, -0.02), (0, 0, 0.02), 0.098, 0.098, "iron", sides=8)
+    return [p.object()]
+
+
+def item_iron_elixir():
+    p = hb.Part("prop_item_iron_elixir")
+    p.tube((0, 0, -0.10), (0, 0, 0.06), 0.055, 0.050, "iron", sides=8)
+    p.tube((0, 0, 0.06), (0, 0, 0.11), 0.028, 0.024, "steel_light", sides=6)
+    p.tube((0, 0, 0.11), (0, 0, 0.14), 0.030, 0.030, "bronze", sides=6)
+    p.tube((0, 0, -0.03), (0, 0, 0.00), 0.060, 0.060, "steel_light", sides=8)
+    return [p.object()]
+
+
+def item_arcane_tonic():
+    p = hb.Part("prop_item_arcane_tonic")
+    p.tube((0, 0, -0.11), (0, 0, 0.05), 0.048, 0.032, "curse", sides=8)
+    p.tube((0, 0, 0.05), (0, 0, 0.10), 0.020, 0.018, "glass", sides=6)
+    p.tube((0, 0, 0.10), (0, 0, 0.13), 0.024, 0.022, "gold", sides=6)
+    p.ball((0, 0, -0.04), 0.054, "soul_deep", scale=(1.0, 1.0, 0.65))
+    return [p.object()]
+
+
+def item_soul_shard():
+    p = hb.Part("prop_item_soul_shard")
+    p.tube((0, 0, -0.12), (0, 0, 0.0), 0.0, 0.055, "soul_deep", sides=5)
+    p.tube((0, 0, 0.0), (0, 0, 0.14), 0.055, 0.0, "soul", sides=5)
+    p.tube((0, 0, -0.015), (0, 0, 0.015), 0.062, 0.062, "gold", sides=5)
+    return [p.object()]
+
+
+def item_venom_dart():
+    p = hb.Part("prop_item_venom_dart")
+    p.tube((0, 0, -0.10), (0, 0, 0.08), 0.010, 0.010, "wood_dark", sides=5)
+    p.tube((0, 0, 0.08), (0, 0, 0.18), 0.016, 0.0, "poison", sides=4)
+    p.box((0, 0, -0.08), (0.045, 0.008, 0.055), "leaf")
+    return [p.object()]
+
+
+def item_wayfinder_bell():
+    p = hb.Part("prop_item_wayfinder_bell")
+    p.tube((0, 0, 0.02), (0, 0, 0.22), 0.12, 0.065, "gold", sides=10)
+    p.tube((0, 0, 0.0), (0, 0, 0.04), 0.135, 0.125, "gold_light", sides=10)
+    p.tube((0, 0, 0.22), (0, 0, 0.34), 0.024, 0.020, "wood_dark", sides=6)
+    p.ball((0, 0, 0.02), 0.036, "iron_dark")
+    return [p.object()]
+
+
+def item_pact_signet():
+    p = hb.Part("prop_item_pact_signet")
+    p.tube((0, 0, 0.0), (0, 0, 0.08), 0.085, 0.085, "gold", sides=10)
+    p.box((0, -0.08, 0.05), (0.09, 0.045, 0.09), "cloth_crimson")
+    p.ball((0, -0.105, 0.05), 0.028, "gold_light", scale=(1.0, 0.5, 1.0))
     return [p.object()]
 
 
@@ -615,6 +705,8 @@ PROPS = {
     "prop_item_map": item_map,
     "prop_item_compass": item_compass,
     "prop_item_lantern": item_lantern,
+    "prop_item_wayfinder_bell": item_wayfinder_bell,
+    "prop_item_pact_signet": item_pact_signet,
     "prop_souls": souls,
     "prop_item_ember_oil": item_ember_oil,
     "prop_item_ash_ward": item_ash_ward,
@@ -622,6 +714,12 @@ PROPS = {
     "prop_item_clear_draught": item_clear_draught,
     "prop_item_firebomb": item_firebomb,
     "prop_item_throwing_knife": item_throwing_knife,
+    "prop_item_frost_flask": item_frost_flask,
+    "prop_item_iron_elixir": item_iron_elixir,
+    "prop_item_arcane_tonic": item_arcane_tonic,
+    "prop_item_soul_shard": item_soul_shard,
+    "prop_item_venom_dart": item_venom_dart,
+    "prop_lore_tablet": lore_tablet,
     "prop_chest": lambda: chest(False),
     "prop_chest_gold": lambda: chest(True),
     "prop_anvil": anvil,
@@ -641,6 +739,14 @@ for name, build in PROPS.items():
         continue
     hb.reset()
     objects = build()
+    # Ground grounded static props cleanly at z = 0.000
+    if not name.startswith(("prop_item_", "prop_torch_", "prop_banner_", "prop_souls")):
+        z_min = min((o.matrix_world @ v.co).z for o in objects if o.type == "MESH" for v in o.data.vertices)
+        if abs(z_min) > 1e-5:
+            for o in objects:
+                if o.type == "MESH":
+                    for v in o.data.vertices:
+                        v.co.z -= z_min
     path = os.path.join(OUT, name + ".glb")
     if name.startswith("prop_chest"):
         os.makedirs(OUT, exist_ok=True)

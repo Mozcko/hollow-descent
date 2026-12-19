@@ -66,7 +66,10 @@ class Part:
     def tube(self, a, b, ra, rb, colour, sides=6, squash=(1.0, 1.0), caps=True, twist=0.0):
         """A tapered prism from point a (radius ra) to b (radius rb); squash scales the section (x, y)."""
         a, b = Vector(a), Vector(b)
-        axis = (b - a).normalized()
+        delta = b - a
+        if delta.length < 1e-6:
+            return []
+        axis = delta.normalized()
         ref = Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((1, 0, 0))
         u = axis.cross(ref).normalized()
         w = axis.cross(u).normalized()
@@ -150,7 +153,17 @@ def triangles(objects):
 
 def export_glb(path, objects=None):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=True)
+    if objects is not None:
+        for o in bpy.context.scene.objects:
+            o.select_set(False)
+        for o in objects:
+            o.select_set(True)
+        if objects:
+            bpy.context.view_layer.objects.active = objects[0]
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
+                                  use_selection=True, export_apply=True)
+    else:
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=True)
 
 
 def preview(path, views=((0.55, -0.8), (-0.9, -0.35)), size=(720, 480)):

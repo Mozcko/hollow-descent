@@ -39,36 +39,31 @@ def rubble(p, rng, n, spread, colours, size=(0.05, 0.11)):
 
 def chain(p, a, b, links, colour="iron_dark"):
     for k in range(links):
-        t0, t1 = k / links, (k + 0.8) / links
+        t0, t1 = max(0.0, (k - 0.08) / links), min(1.0, (k + 1.08) / links)
         p0 = tuple(a[i] + (b[i] - a[i]) * t0 for i in range(3))
         p1 = tuple(a[i] + (b[i] - a[i]) * t1 for i in range(3))
-        p.tube(p0, p1, 0.025, 0.025, colour, sides=4, twist=0.5 * (k % 2))
+        p.tube(p0, p1, 0.026, 0.026, colour, sides=4, twist=0.5 * (k % 2))
 
 
 # --- a2: the Containment Galleries ---------------------------------------------------------------------------------
 def cage_broken():
-    """A creature cage, its door torn off and two bars bent outward; chains from the top."""
+    """A creature cage compactly inside the 1.6m corner box, bent bars and torn door on the floor."""
     p = hb.Part("prop_logs_a2")
-    p.box((0, 0, 0.05), (1.4, 1.4, 0.1), "iron_dark")
-    p.box((0, 0, 1.38), (1.4, 1.4, 0.08), "iron_dark")
+    p.box((0, 0, 0.05), (1.16, 1.16, 0.1), "iron_dark")
+    p.box((0, 0, 1.38), (1.16, 1.16, 0.08), "iron_dark")
     for k in range(16):
         side, t = divmod(k, 4)
-        u = -0.6 + t * 0.4
-        x, y = [(u, -0.65), (0.65, u), (-u, 0.65), (-0.65, -u)][side]
-        if side == 0 and t in (1, 2):  # The bent ones on the front
-            mid = (x * 1.5, -1.0, 0.7)
+        u = -0.48 + t * 0.32
+        x, y = [(u, -0.52), (0.52, u), (-u, 0.52), (-0.52, -u)][side]
+        if side == 0 and t in (1, 2):  # Bent outward on the front (stays inside -0.82)
+            mid = (x * 1.4, -0.78, 0.7)
             p.tube((x, y, 0.1), mid, 0.025, 0.025, "rust", sides=5)
             p.tube(mid, (x, y, 1.34), 0.025, 0.025, "rust", sides=5)
         else:
             p.tube((x, y, 0.1), (x, y, 1.34), 0.025, 0.025, "iron", sides=5)
-    door = [(0.75, -0.95), (1.25, -0.6)]  # Torn door on the floor
-    p.box((1.0, -0.78, 0.04), (0.65, 0.5, 0.05), "iron_dark", rot=(0, 0, 0.6))
-    for k in range(3):
-        p.box((door[0][0] + 0.1 + k * 0.15, door[0][1] + 0.12 + k * 0.1, 0.08), (0.03, 0.5, 0.03), "iron",
-              rot=(0, 0, 0.6))
-    chain(p, (0.2, 0.1, 1.34), (0.1, 0.2, 0.3), 9)
-    p.ball((0.1, 0.2, 0.25), 0.07, "iron_dark")  # A broken shackle
-    p.ball((-0.3, 0.2, 0.08), 0.14, "bone_old", scale=(1.3, 0.8, 0.5))  # Something it left behind
+    chain(p, (0.2, 0.1, 1.34), (0.1, 0.2, 0.25), 9)
+    p.ball((0.1, 0.2, 0.22), 0.07, "iron_dark")
+    p.ball((-0.25, 0.18, 0.08), 0.14, "bone_old", scale=(1.3, 0.8, 0.5))
     return p
 
 
@@ -94,22 +89,20 @@ def egg_clutch():
     """A clutch of pale eggs in a nest of webbing, one hatched, a sickly glow between them."""
     rng = random.Random(43)
     p = hb.Part("prop_textiles_a2")
-    p.ball((0, 0, 0.0), 0.75, "ash", scale=(1.0, 1.0, 0.22), detail=1)
+    p.ball((0, 0, 0.02), 0.78, "ash", scale=(1.0, 1.0, 0.28), detail=1)
     eggs = [(-0.3, -0.2, 0.42), (0.25, -0.25, 0.38), (0.0, 0.25, 0.48), (-0.35, 0.35, 0.33), (0.4, 0.3, 0.36)]
     for i, (x, y, h) in enumerate(eggs):
-        if i == 1:  # Hatched: the broken bottom half and shell shards
-            p.tube((x, y, 0.08), (x, y, 0.28), 0.14, 0.18, "bone_old", sides=8)
-            p.ball((x, y, 0.2), 0.12, "poison", scale=(1.0, 1.0, 0.3))
-            for k in range(3):
-                p.prism([(0, 0), (0.08, 0.02), (0.05, 0.1)], 0.01, "bone_old", y=y - 0.3 - k * 0.05)
+        if i == 1:  # Hatched: open rimmed shell
+            p.tube((x, y, 0.02), (x, y, 0.26), 0.14, 0.18, "bone_old", sides=8, caps=False)
+            p.ball((x, y, 0.14), 0.14, "poison", scale=(1.0, 1.0, 0.4))
             continue
-        p.ball((x, y, h * 0.55), h * 0.45, "bone_old", scale=(0.75, 0.75, 1.15))
-        p.ball((x + 0.05, y - 0.08, h * 0.6), 0.04, "soul_deep")  # A vein
-    for _ in range(8):  # Web strands
+        p.ball((x, y, h * 0.34), h * 0.45, "bone_old", scale=(0.75, 0.75, 1.15))
+        p.ball((x + 0.03, y - 0.05, h * 0.40), 0.055, "soul_deep")
+    for _ in range(8):  # Web strands rooted from nest rim onto egg tops
         a = rng.uniform(0, 2 * math.pi)
-        p.tube((math.cos(a) * 0.7, math.sin(a) * 0.7, 0.05), (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.5), 0.008,
+        p.tube((math.cos(a) * 0.55, math.sin(a) * 0.55, 0.06), (0.0, 0.0, 0.28), 0.010,
                0.008, "stone_pale", sides=3)
-    p.ball((0, 0, 0.15), 0.08, "poison")
+    p.ball((0, 0, 0.14), 0.09, "poison")
     return p
 
 
@@ -120,14 +113,14 @@ def husks():
     for k in range(4):
         a = k * 1.6 + 0.3
         x, y = math.cos(a) * 0.35, math.sin(a) * 0.3
-        p.ball((x, y, 0.12), 0.32 - k * 0.03, rng.choice(["iron_dark", "slate"]), scale=(1.3, 0.9, 0.45))
-        p.ball((x, y - 0.02, 0.17), 0.22 - k * 0.03, "ink", scale=(1.25, 0.85, 0.3))  # The hollow inside
-    p.ball((0.05, 0.05, 0.55), 0.26, "slate", scale=(1.0, 0.85, 0.75))  # Head shell on top
+        p.ball((x, y, 0.08), 0.32 - k * 0.03, rng.choice(["iron_dark", "slate"]), scale=(1.3, 0.9, 0.45))
+        p.ball((x, y - 0.02, 0.12), 0.22 - k * 0.03, "ink", scale=(1.25, 0.85, 0.42))
+    p.ball((0.05, 0.05, 0.48), 0.26, "slate", scale=(1.0, 0.85, 0.75))  # Head shell seated cleanly
     for s in (-1, 1):
-        p.ball((0.05 + s * 0.1, -0.15, 0.6), 0.05, "ink")
-        p.tube((0.05 + s * 0.12, 0.1, 0.75), (0.05 + s * 0.3, 0.25, 1.25), 0.04, 0.0, "slate", sides=5)  # Horns
-    pts = [(0.6, -0.4, 0.05), (0.75, -0.35, 0.35), (0.6, -0.5, 0.55), (0.45, -0.6, 0.45)]
-    for a, b in zip(pts, pts[1:]):  # A curled leg
+        p.ball((0.05 + s * 0.1, -0.14, 0.54), 0.05, "ink")
+        p.tube((0.05 + s * 0.10, 0.08, 0.60), (0.05 + s * 0.28, 0.22, 1.15), 0.042, 0.0, "slate", sides=5)
+    pts = [(0.52, -0.35, 0.06), (0.68, -0.32, 0.34), (0.52, -0.45, 0.52), (0.38, -0.52, 0.42)]
+    for a, b in zip(pts, pts[1:]):
         p.tube(a, b, 0.04, 0.03, "iron_dark", sides=5)
     return p
 
@@ -175,36 +168,36 @@ def fallen_statue():
     p.box((0.35, 0.35, 0.25), (0.7, 0.7, 0.5), "stone_light", taper=0.9)  # Plinth
     p.box((0.35, 0.35, 0.53), (0.8, 0.8, 0.07), "stone_pale")
     p.box((0.35, 0.35, 0.7), (0.35, 0.3, 0.3), "bronze")  # The feet left standing
-    # The head, on its side
-    p.ball((-0.35, -0.2, 0.34), 0.34, "gold", scale=(0.85, 1.0, 1.0), detail=1)
-    p.box((-0.35, -0.54, 0.36), (0.1, 0.08, 0.16), "gold", taper=0.6)  # Nose
+    # The head, seated cleanly with flush nose/eyes
+    p.ball((-0.35, -0.20, 0.34), 0.34, "gold", scale=(0.85, 1.0, 1.0), detail=1)
+    p.box((-0.35, -0.50, 0.36), (0.10, 0.09, 0.16), "gold", taper=0.6)  # Flush nose
     for s in (-1, 1):
-        p.box((-0.35 + s * 0.12, -0.5, 0.46), (0.1, 0.04, 0.035), "ink")  # Closed eyes
-    p.ball((-0.15, -0.3, 0.55), 0.12, "bronze", scale=(1.2, 1.0, 0.4))  # Peeled leaf
-    p.tube((-0.35, -0.2, 0.68), (-0.35, -0.2, 0.74), 0.2, 0.22, "gold_light", sides=8)  # Crown band
-    # The hand, palm up
-    p.box((0.45, -0.45, 0.1), (0.4, 0.32, 0.18), "gold")
+        p.box((-0.35 + s * 0.12, -0.46, 0.45), (0.10, 0.06, 0.035), "ink")  # Flush closed eyes
+    p.ball((-0.15, -0.30, 0.55), 0.12, "bronze", scale=(1.2, 1.0, 0.4))
+    p.tube((-0.35, -0.20, 0.65), (-0.35, -0.20, 0.72), 0.20, 0.22, "gold_light", sides=8)
+    # The hand, palm up (thumb rooted inside palm)
+    p.box((0.40, -0.45, 0.10), (0.40, 0.32, 0.18), "gold")
     for k in range(4):
-        p.tube((0.3 + k * 0.1, -0.55, 0.15), (0.3 + k * 0.1, -0.78, 0.25), 0.04, 0.035, "gold", sides=5)
-    p.tube((0.7, -0.4, 0.15), (0.82, -0.6, 0.3), 0.045, 0.04, "gold", sides=5)
+        p.tube((0.25 + k * 0.1, -0.55, 0.12), (0.25 + k * 0.1, -0.78, 0.22), 0.04, 0.035, "gold", sides=5)
+    p.tube((0.56, -0.42, 0.12), (0.72, -0.58, 0.26), 0.045, 0.04, "gold", sides=5)
     return p
 
 
 def moulds_gears():
-    """Ingot moulds stacked askew, a broken cog wheel and a few gold ingots."""
+    """Ingot moulds stacked askew, a broken cog wheel (teeth welded into rim!) and gold ingots."""
     p = hb.Part("prop_parts_a3")
     for k in range(3):
-        p.box((-0.25 + k * 0.03, -0.2, 0.08 + k * 0.15), (0.8, 0.35, 0.14), "iron_dark", rot=(0, 0, k * 0.15))
-        p.box((-0.25 + k * 0.03, -0.2, 0.155 + k * 0.15), (0.7, 0.25, 0.01), "ink", rot=(0, 0, k * 0.15))
-    c, r = (0.3, 0.35, 0.6), 0.5  # The cog, standing
+        p.box((-0.25 + k * 0.03, -0.2, 0.08 + k * 0.14), (0.74, 0.35, 0.14), "iron_dark", rot=(0, 0, k * 0.15))
+        p.box((-0.25 + k * 0.03, -0.2, 0.155 + k * 0.14), (0.64, 0.25, 0.01), "ink", rot=(0, 0, k * 0.15))
+    c, r = (0.24, 0.32, 0.56), 0.44  # Compact cog inside corner box
     p.tube((c[0], c[1] - 0.06, c[2]), (c[0], c[1] + 0.06, c[2]), r, r, "bronze", sides=12)
     p.tube((c[0], c[1] - 0.08, c[2]), (c[0], c[1] + 0.08, c[2]), 0.12, 0.12, "iron", sides=8)
     for k in range(10):
         if k in (3, 4):
-            continue  # Broken teeth
+            continue
         a = k * 2 * math.pi / 12
-        p.box((c[0] + math.cos(a) * (r + 0.06), c[1], c[2] + math.sin(a) * (r + 0.06)), (0.12, 0.1, 0.1), "bronze",
-              rot=(0, -a, 0))
+        p.box((c[0] + math.cos(a) * (r + 0.02), c[1], c[2] + math.sin(a) * (r + 0.02)),
+              (0.14, 0.10, 0.10), "bronze", rot=(0, -a, 0))
     for k in range(4):
         p.box((-0.4 + k * 0.2, 0.45, 0.04), (0.16, 0.08, 0.06), "gold", taper=0.8)
     return p
@@ -298,6 +291,14 @@ for name, build in DECOR.items():
     hb.reset()
     ob = build().object()
     ob.name = name
+    # Flatten any buried underside directly to floor z=0 so scatter/eggs stay grounded (never lift the prop!)
+    for v in ob.data.vertices:
+        if v.co.z < 0.0:
+            v.co.z = 0.0
+    z_min = min(v.co.z for v in ob.data.vertices)
+    if z_min > 1e-5:
+        for v in ob.data.vertices:
+            v.co.z -= z_min
     path = os.path.join(OUT, name + ".glb")
     hb.export_glb(path)
     print("wrote", path, "triangles", hb.triangles([ob]))
