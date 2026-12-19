@@ -2,7 +2,7 @@
 
 | File | What it does |
 |---|---|
-| `Actor.h/.cpp` | One animated character: a body on the universal rig, outfit layers that follow its skeleton, rigid attachments on joints (weapons, shields), crossfades between clips, the hit flash. |
+| `Actor.h/.cpp` | One animated character: a body on the universal rig, outfit layers that follow its skeleton, rigid attachments on joints (weapons, shields), crossfades between clips (eased; a change mid-crossfade starts from the pose on screen), an upper-body layer (`playUpper`: from the spine up, softened at the waist) over the main clip, the hit flash. |
 | `AnimLibrary.h/.cpp` | The shared clips (`assets/anim/`: the Universal Animation Library and our own `HD_` clips), retargeted to each skeleton by joint name, relative to the rest pose. |
 | `AppAnimation.cpp` | Every frame, picks each character's clip and time from the rules' state; draws bodies between the 60 Hz steps; matches walking / jogging / sprinting to the real ground speed. |
 

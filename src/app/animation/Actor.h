@@ -37,8 +37,13 @@ namespace hd {
 
         int clip(std::string_view name) const; // -1 if there is no such clip
         float duration(int clip) const;
-        // The clip to show and its time in seconds; a new clip crossfades from the previous one
+        // The clip to show and its time in seconds; a new clip crossfades from the previous one (eased; a
+        // change in the middle of a crossfade starts from the pose on screen, so nothing jumps)
         void play(int clip, float time, bool loop, float fade = 0.15f);
+        // A clip for the upper body only (from the spine up, eased in at the waist) over the main clip, which
+        // keeps the legs: drinking or raising the shield while walking, a flinch while running. `weight` is
+        // where the layer heads (0 = off); it moves there over `fade` seconds. clip < 0 keeps the last one
+        void playUpper(int clip, float time, bool loop, float weight, float fade = 0.15f);
         // Places the root and computes the pose (call once per frame, before TransformSystem::update)
         void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                     float scale = 1.0f) {
@@ -80,6 +85,15 @@ namespace hd {
         bool m_previousLoop = true;
         float m_fade = 0.0f, m_fadeDuration = 0.0f;
         mge::Pose m_previousPose;
+        bool m_frozenFrom = false; // The crossfade starts from m_shown (a change during a crossfade)
+        mge::Pose m_shown;         // The pose of the last update
+        // The upper-body layer
+        int m_upperClip = -1;
+        float m_upperTime = 0.0f;
+        bool m_upperLoop = false;
+        float m_upperTarget = 0.0f, m_upperWeight = 0.0f, m_upperRate = 6.0f;
+        std::vector<float> m_upperMask; // Per joint of the body: 0 legs and hips .. 1 chest, arms, head
+        mge::Pose m_upperPose;
     };
 
 } // namespace hd

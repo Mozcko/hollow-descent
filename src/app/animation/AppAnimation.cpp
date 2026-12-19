@@ -117,47 +117,66 @@ namespace hd::app {
         auto normalized = [&](int clip, float t, float duration) {
             p.play(clip, std::clamp(t / duration, 0.0f, 1.0f) * p.duration(clip), false, 0.08f);
         };
+        // The legs: walk, jog, sprint, strafe or backpedal by the hero's ground velocity (false when
+        // standing)
+        auto locomote = [&]() -> bool {
+            if (!(speed > 0.6f && glm::length(velocity) > 0.1f)) return false;
+            // Forward: walk, jog or sprint by speed, at the rate that keeps the feet on the ground.
+            // Facing a target (lock-on, shield up) the hero also moves sideways and backwards: the strafe
+            // and backpedal clips (jog-paced: HD_ clips built from the jog), slow backing off plays the
+            // walk in reverse
+            const float yaw = pose.yaw;
+            const glm::vec2 fwd(std::sin(yaw), std::cos(yaw)), right(-std::cos(yaw), std::sin(yaw));
+            const glm::vec2 dir = glm::normalize(velocity);
+            const float build = raceBuild(m_game->player().race()).y;
+            Gait gait = gaitFor(speed, build);
+            const bool backwards = glm::dot(dir, fwd) < -0.5f;
+            const bool sideways = !backwards && std::abs(glm::dot(dir, right)) > 0.7f;
+            int clip = p.clip(gait.clip);
+            if (sideways && gait.clip == std::string_view("Sprint_Loop")) {
+                gait = {"Jog_Fwd_Loop", std::clamp(speed / (kJogClipSpeed * build), 0.55f, 1.3f)};
+                clip = p.clip(gait.clip);
+            }
+            const float jogRate = std::clamp(speed / (kJogClipSpeed * build), 0.45f, 1.3f);
+            bool reverse = backwards;
+            if (sideways) {
+                clip = glm::dot(dir, right) > 0.0f ? c.strafeRight : c.strafeLeft;
+                gait.rate = jogRate;
+            } else if (backwards && speed >= 2.0f * build) {
+                clip = c.backpedal;
+                gait.rate = jogRate;
+                reverse = false; // The clip already runs backwards
+            }
+            const float before = m_runTime;
+            m_runTime += (reverse ? -dt : dt) * gait.rate / std::max(p.duration(clip), 0.1f);
+            playGait(p, clip, m_runTime, 0.15f);
+            // Footfalls: where each clip's feet touch down, in cycles (measured on the clips)
+            const bool walking = clip == p.clip("Walk_Loop");
+            const std::array<float, 2> feet = walking               ? std::array<float, 2>{0.47f, 0.97f}
+                                              : clip == c.backpedal ? std::array<float, 2>{0.32f, 0.82f}
+                                                                    : std::array<float, 2>{0.0f, 0.5f};
+            const float lo = std::min(before, m_runTime), hi = std::max(before, m_runTime);
+            for (const float f : feet)
+                if (f + std::floor(hi - f) > lo) footstep(speed);
+            return true;
+        };
+        // The upper body over the legs: a flinch when struck without being stunned (blocking, or armoured
+        // through an attack), else whatever the action asks below (or nothing)
+        const bool struck = m_game->player().health() < m_playerLastHealth;
+        if (struck && m_game->player().action() != PlayerAction::Hit) m_heroFlinch = 0.35f;
+        m_heroFlinch = std::max(0.0f, m_heroFlinch - dt);
+        const int flinchClip = p.clip("Hit_Chest");
+        bool upper = false;
+        auto playUpper = [&](int clip, float time, bool loop) {
+            p.playUpper(clip, time, loop, 1.0f, 0.12f);
+            upper = true;
+        };
         const float t = m_game->player().actionTime();
         switch (m_game->player().action()) {
         case PlayerAction::Move:
-            if (speed > 0.6f && glm::length(velocity) > 0.1f) {
-                // Forward: walk, jog or sprint by speed, at the rate that keeps the feet on the ground.
-                // Facing a target (lock-on, shield up) the hero also moves sideways and backwards: the strafe
-                // and backpedal clips (jog-paced: HD_ clips built from the jog), slow backing off plays the
-                // walk in reverse
-                const float yaw = pose.yaw;
-                const glm::vec2 fwd(std::sin(yaw), std::cos(yaw)), right(-std::cos(yaw), std::sin(yaw));
-                const glm::vec2 dir = glm::normalize(velocity);
-                const float build = raceBuild(m_game->player().race()).y;
-                Gait gait = gaitFor(speed, build);
-                const bool backwards = glm::dot(dir, fwd) < -0.5f;
-                const bool sideways = !backwards && std::abs(glm::dot(dir, right)) > 0.7f;
-                int clip = p.clip(gait.clip);
-                if (sideways && gait.clip == std::string_view("Sprint_Loop")) {
-                    gait = {"Jog_Fwd_Loop", std::clamp(speed / (kJogClipSpeed * build), 0.55f, 1.3f)};
-                    clip = p.clip(gait.clip);
-                }
-                const float jogRate = std::clamp(speed / (kJogClipSpeed * build), 0.45f, 1.3f);
-                bool reverse = backwards;
-                if (sideways) {
-                    clip = glm::dot(dir, right) > 0.0f ? c.strafeRight : c.strafeLeft;
-                    gait.rate = jogRate;
-                } else if (backwards && speed >= 2.0f * build) {
-                    clip = c.backpedal;
-                    gait.rate = jogRate;
-                    reverse = false; // The clip already runs backwards
-                }
-                const float before = m_runTime;
-                m_runTime += (reverse ? -dt : dt) * gait.rate / std::max(p.duration(clip), 0.1f);
-                playGait(p, clip, m_runTime, 0.15f);
-                // Footfalls: where each clip's feet touch down, in cycles (measured on the clips)
-                const bool walking = clip == p.clip("Walk_Loop");
-                const std::array<float, 2> feet = walking               ? std::array<float, 2>{0.47f, 0.97f}
-                                                  : clip == c.backpedal ? std::array<float, 2>{0.32f, 0.82f}
-                                                                        : std::array<float, 2>{0.0f, 0.5f};
-                const float lo = std::min(before, m_runTime), hi = std::max(before, m_runTime);
-                for (const float f : feet)
-                    if (f + std::floor(hi - f) > lo) footstep(speed);
+            if (locomote()) {
+                // Moving with the shield up: the guard on the arms, the legs keep walking
+                if (m_game->player().blocking()) playUpper(g.block, m_clock, true);
             } else {
                 p.play(m_game->player().blocking() ? g.block : g.idle, m_clock, true, 0.2f);
             }
@@ -186,10 +205,26 @@ namespace hd::app {
         case PlayerAction::Riposte: normalized(g.riposte, t, pr.riposteTime); break;
         case PlayerAction::Hit: normalized(c.hit, t, pr.hitStunTime); break;
         case PlayerAction::GuardBreak: normalized(c.blockHit, t, pr.guardBreakTime * 0.6f); break;
-        case PlayerAction::Flask: normalized(c.drink, t, pr.flaskTime); break;
-        case PlayerAction::UseItem: normalized(c.drink, t, m_game->rules.items.useTime); break;
+        // Drinking walks slowly (the rules allow it): the legs walk, the arms drink
+        case PlayerAction::Flask:
+        case PlayerAction::UseItem: {
+            const float length =
+                m_game->player().action() == PlayerAction::Flask ? pr.flaskTime : m_game->rules.items.useTime;
+            const float drinkTime = std::clamp(t / length, 0.0f, 1.0f) * p.duration(c.drink);
+            if (locomote())
+                playUpper(c.drink, drinkTime, false);
+            else
+                p.play(c.drink, drinkTime, false, 0.08f);
+            break;
+        }
         case PlayerAction::Throw: normalized(c.throwing, t, m_game->rules.items.throwTime); break;
         case PlayerAction::Dead: p.play(c.death, m_deathTimer, false, 0.1f); break;
+        }
+        if (!upper) {
+            if (m_heroFlinch > 0.0f && flinchClip >= 0)
+                p.playUpper(flinchClip, (0.35f - m_heroFlinch) * 1.4f, false, 0.6f, 0.06f);
+            else
+                p.playUpper(-1, 0.0f, false, 0.0f, 0.15f);
         }
         if (m_game->player().health() < m_playerLastHealth) m_playerFlash = 1.0f;
         m_playerLastHealth = m_game->player().health();
@@ -203,8 +238,17 @@ namespace hd::app {
             const hd::EnemyStats& stats = rules.stats(e.kind);
             EnemyView& v = m_enemyViews[i];
             hd::Actor& a = v.actor;
-            if (e.health < v.lastHealth) v.flash = 1.0f;
+            if (e.health < v.lastHealth) {
+                v.flash = 1.0f;
+                if (e.state != EnemyState::Stagger && e.alive()) v.flinch = 0.35f; // Struck but not staggered
+            }
             v.lastHealth = e.health;
+            v.flinch = std::max(0.0f, v.flinch - dt);
+            if (const int flinch = a.clip("Hit_Chest"); v.flinch > 0.0f && flinch >= 0)
+                // Through its own attack only a little, so the tell stays readable
+                a.playUpper(flinch, (0.35f - v.flinch) * 1.4f, false, e.attacking() ? 0.3f : 0.65f, 0.06f);
+            else
+                a.playUpper(-1, 0.0f, false, 0.0f, 0.15f);
             v.flash = std::max(0.0f, v.flash - dt * kFlashFade);
             a.setFlash(m_registry, glm::vec4(1.0f, 1.0f, 1.0f, kFlashStrength * v.flash));
             const int attack = attackClip(a, e, v.zombie);

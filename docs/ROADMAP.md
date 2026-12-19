@@ -40,8 +40,9 @@
 
 ## Known issues
 - Animations: drawn between the 60 Hz steps, walk / jog / sprint at the speed that keeps the feet on the ground,
-  our own strafe and backpedal clips (`HD_Strafe_L/R`, `HD_Backpedal`, built from the jog). Still missing:
-  blending upper and lower body, hit reactions.
+  our own strafe and backpedal clips (`HD_Strafe_L/R`, `HD_Backpedal`, built from the jog), an upper-body layer
+  (guard raised while walking, drinking on the move, a flinch when struck without being stunned, hero and
+  creatures), eased crossfades that never jump. Still to judge in play: clip timings.
 - Sounds were all remade (2026-12-19: 26 layered sounds, one per kind of event, stone reverb, pitch variation,
   panning), then footsteps per surface (stone, earth, planks, iron, crystal; mail under heavy armour) and an
   ambience per stratum (a looping bed and distant sounds), creature voices (beast, spirit, construct: alert, hurt,
@@ -55,7 +56,7 @@
 
 ## Next steps (in order unless the owner says otherwise)
 1. Sounds: tune from the owner's listen.
-2. Animations: clip timing, upper/lower body blending, hit reactions, smoother crossfades.
+2. Animations: clip timings from the owner's play.
 3. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
 4. Floors: play-test the 12–18 rooms (the owner may want 24) and the gentler creatures deep down; tune rosters,
    threat costs and the per-floor growth from that.

@@ -1,6 +1,7 @@
 #include "app/animation/Actor.h"
 
 #include <mge/core/anim/AnimationClip.h>
+#include <mge/core/anim/AnimatorPose.h>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -10,7 +11,29 @@ namespace hd {
 
     namespace {
         const std::vector<mge::AnimationClip> kNoClips;
-    }
+
+        // Eases a crossfade: slow out of the old pose, slow into the new one
+        float ease(float t) {
+            t = std::clamp(t, 0.0f, 1.0f);
+            return t * t * (3.0f - 2.0f * t);
+        }
+        // out = a → b by each joint's weight (translation and scale lerped, rotation slerped)
+        void blendMasked(const mge::Pose& a, const mge::Pose& b, const std::vector<float>& weights,
+                         float scale, mge::Pose& out) {
+            for (std::size_t j = 0; j < out.local.size() && j < weights.size(); ++j) {
+                const float w = weights[j] * scale;
+                if (w <= 0.0f) {
+                    out.local[j] = a.local[j];
+                    continue;
+                }
+                const mge::Transform& x = a.local[j];
+                const mge::Transform& y = b.local[j];
+                out.local[j].position = glm::mix(x.position, y.position, w);
+                out.local[j].scale = glm::mix(x.scale, y.scale, w);
+                out.local[j].rotation = glm::slerp(x.rotation, y.rotation, w);
+            }
+        }
+    } // namespace
 
     // Creates the entities of one model (body or outfit piece) under the actor's root
     Actor::Layer Actor::instantiate(mge::Registry& registry, const mge::GpuModel& model,
@@ -54,7 +77,20 @@ namespace hd {
         m_body = instantiate(registry, body, hidden);
         m_clips = clips;
         m_layers.clear();
-        m_clip = m_previousClip = -1;
+        m_clip = m_previousClip = m_upperClip = -1;
+        m_upperWeight = m_upperTarget = 0.0f;
+        m_upperMask.clear();
+        if (const mge::Skeleton* skeleton = m_body.skeleton) {
+            // The upper body: spine_01 and everything above it, half at spine_01 and most at spine_02 so the
+            // waist turns with the legs
+            m_upperMask = mge::maskFromJoint(*skeleton, skeleton->find("spine_01"));
+            const auto soften = [&](const char* joint, float w) {
+                const int j = skeleton->find(joint);
+                if (j >= 0 && std::size_t(j) < m_upperMask.size()) m_upperMask[std::size_t(j)] = w;
+            };
+            soften("spine_01", 0.5f);
+            soften("spine_02", 0.8f);
+        }
     }
 
     // Adds clothes or armour skinned to the same rig: its joints follow the body's skeleton
@@ -153,6 +189,9 @@ namespace hd {
     void Actor::play(int clip, float time, bool loop, float fade) {
         if (clip != m_clip) {
             if (m_clip >= 0 && fade > 0.0f) {
+                // Already crossfading: start from what is on screen, not from the clip that was fading in
+                m_frozenFrom = m_previousClip >= 0 && !m_shown.local.empty();
+                if (m_frozenFrom) m_previousPose = m_shown;
                 m_previousClip = m_clip;
                 m_previousTime = m_time;
                 m_previousLoop = m_loop;
@@ -160,11 +199,22 @@ namespace hd {
                 m_fadeDuration = fade;
             } else {
                 m_previousClip = -1;
+                m_frozenFrom = false;
             }
             m_clip = clip;
         }
         m_time = time;
         m_loop = loop;
+    }
+
+    void Actor::playUpper(int clip, float time, bool loop, float weight, float fade) {
+        if (clip >= 0) {
+            m_upperClip = clip;
+            m_upperTime = time;
+            m_upperLoop = loop;
+        }
+        m_upperTarget = m_upperClip >= 0 ? std::clamp(weight, 0.0f, 1.0f) : 0.0f;
+        m_upperRate = 1.0f / std::max(fade, 0.01f);
     }
 
     // Poses the skeleton (blending during a crossfade) and places the character in the world
@@ -188,13 +238,26 @@ namespace hd {
             if (m_previousLoop) m_previousTime += dt;
             if (m_fade >= m_fadeDuration || std::size_t(m_previousClip) >= all.size()) {
                 m_previousClip = -1;
+                m_frozenFrom = false;
             } else {
-                m_previousPose = skeleton.restPose();
-                mge::samplePose(all[std::size_t(m_previousClip)], m_previousTime, m_previousLoop,
-                                m_previousPose);
-                mge::blendPoses(m_previousPose, pose, m_fade / m_fadeDuration, pose);
+                if (!m_frozenFrom) {
+                    m_previousPose = skeleton.restPose();
+                    mge::samplePose(all[std::size_t(m_previousClip)], m_previousTime, m_previousLoop,
+                                    m_previousPose);
+                }
+                mge::blendPoses(m_previousPose, pose, ease(m_fade / m_fadeDuration), pose);
             }
         }
+        // The upper body over it, by the mask
+        const float step = dt * m_upperRate;
+        m_upperWeight += std::clamp(m_upperTarget - m_upperWeight, -step, step);
+        if (m_upperWeight > 0.001f && m_upperClip >= 0 && std::size_t(m_upperClip) < all.size() &&
+            m_upperMask.size() == pose.local.size()) {
+            m_upperPose = pose; // Joints the clip doesn't animate keep the main pose
+            mge::samplePose(all[std::size_t(m_upperClip)], m_upperTime, m_upperLoop, m_upperPose);
+            blendMasked(pose, m_upperPose, m_upperMask, ease(m_upperWeight), pose);
+        }
+        m_shown = pose;
         // Joint entities follow the pose (whatever hangs from a bone moves with it); the skins follow too
         for (std::size_t j = 0; j < m_body.jointEntities.size(); ++j)
             if (registry.valid(m_body.jointEntities[j]))

@@ -102,6 +102,7 @@ namespace hd::app {
         bool aura = false;
         hd::EnemyState heard = hd::EnemyState::Idle; // The state its voice last answered (alert, hurt)
         float voiceTimer = 6.0f;                     // Seconds to its next idle sound
+        float flinch = 0.0f;                         // Seconds left of its upper-body flinch
         mge::ParticleEmitter auraEmitter;
     };
 
@@ -696,7 +697,8 @@ namespace hd::app {
         float m_victoryTimer = 0.0f;
         float m_shake = 0.0f;
         float m_playerFlash = 0.0f, m_playerLastHealth = -1.0f;
-        float m_slowTimer = 0.0f; // Real seconds of slow motion left (parry, boss felled, death)
+        float m_heroFlinch = 0.0f; // Seconds left of the hero's upper-body flinch
+        float m_slowTimer = 0.0f;  // Real seconds of slow motion left (parry, boss felled, death)
         float m_slowScale = 1.0f;
         GhostBar m_playerGhost, m_bossGhost;
         std::vector<GhostBar> m_enemyGhosts;
