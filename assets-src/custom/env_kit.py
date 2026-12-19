@@ -58,10 +58,17 @@ def rows(rng, length, lo, hi, gap):
 
 
 # --- Floors -------------------------------------------------------------------------------------------------------
-def flagstones(p, act, rng, skip=None, lo=0.7, hi=1.4):
-    """A 4 x 4 slab with irregular flagstones on top; skip(x, y) leaves a stone out (holes, pits)."""
+def flagstones(p, act, rng, skip=None, lo=0.7, hi=1.4, hole=0.0):
+    """A 4 x 4 slab with irregular flagstones on top; skip(x, y) leaves a stone out (holes, pits).
+    hole > 0 leaves a square opening of that half-size in the slab (a pit under it)."""
     a = ACTS[act]
-    p.box((0, 0, -0.05), (4.0, 4.0, 0.1), a["mortar"])
+    if hole > 0.0:  # The slab as a frame around the opening
+        band = 2.0 - hole
+        for s in (-1, 1):
+            p.box((0, s * (hole + band / 2), -0.05), (4.0, band, 0.1), a["mortar"])
+            p.box((s * (hole + band / 2), 0, -0.05), (band, 2 * hole, 0.1), a["mortar"])
+    else:
+        p.box((0, 0, -0.05), (4.0, 4.0, 0.1), a["mortar"])
     for y0, h in rows(rng, 4.0, lo, hi, 0.05):
         for x0, w in rows(rng, 4.0, lo, hi * 1.2, 0.05):
             cx, cy = x0 + w / 2 - 2, y0 + h / 2 - 2
@@ -95,13 +102,16 @@ def floor(act, alt):
         return [p.object()]
     if act == 2 and alt:  # Packed earth with sunken stones and moss
         p.box((0, 0, -0.04), (4.0, 4.0, 0.12), "dirt")
-        for _ in range(9):
+        # Every stone and moss patch at its own height: overlapping pieces with level tops would flicker
+        for k in range(9):
             x, y = rng.uniform(-1.7, 1.7), rng.uniform(-1.7, 1.7)
-            p.box((x, y, 0.02), (rng.uniform(0.35, 0.8), rng.uniform(0.3, 0.7), 0.05), rng.choice(a["stones"]),
-                  rot=(0, 0, rng.uniform(0, math.pi)))
-        for _ in range(5):
+            top = 0.04 + k * 0.006
+            p.box((x, y, top / 2 - 0.005), (rng.uniform(0.35, 0.8), rng.uniform(0.3, 0.7), top + 0.01),
+                  rng.choice(a["stones"]), rot=(0, 0, rng.uniform(0, math.pi)))
+        for k in range(5):
             x, y = rng.uniform(-1.6, 1.6), rng.uniform(-1.6, 1.6)
-            p.box((x, y, 0.025), (rng.uniform(0.4, 0.9), rng.uniform(0.3, 0.6), 0.03), "moss",
+            top = 0.012 + k * 0.005
+            p.box((x, y, top / 2 - 0.005), (rng.uniform(0.4, 0.9), rng.uniform(0.3, 0.6), top + 0.01), "moss",
                   rot=(0, 0, rng.uniform(0, math.pi)))
         for _ in range(4):
             x, y = rng.uniform(-1.7, 1.7), rng.uniform(-1.7, 1.7)
@@ -162,19 +172,20 @@ def wall(act, cracked):
         for mx, mz in missing:  # Dark sockets where blocks fell out
             p.box((mx, -0.44, mz), (0.6, 0.04, 0.4), a["dark"])
         x, z = rng.uniform(-0.8, 0.2), 0.3
-        for _ in range(7):  # A crack climbing the wall
+        for k in range(7):  # A crack climbing the wall (each segment a hair deeper, so the joints don't flicker)
             nx, nz = x + rng.uniform(-0.35, 0.35), z + rng.uniform(0.35, 0.5)
             mx, mz = (x + nx) / 2, (z + nz) / 2
             ang = math.atan2(nx - x, nz - z)
-            p.box((mx, -0.5, mz), (0.04, 0.02, math.hypot(nx - x, nz - z)), a["dark"], rot=(0, ang, 0))
+            p.box((mx, -0.5 - (k % 2) * 0.004, mz), (0.04, 0.02, math.hypot(nx - x, nz - z)), a["dark"],
+                  rot=(0, ang, 0))
             x, z = nx, nz
         for _ in range(6):  # Rubble at its foot
             p.ball((rng.uniform(-1.6, 1.6), rng.uniform(-0.62, -0.52), 0.08), rng.uniform(0.07, 0.14),
                    rng.choice(a["stones"]), scale=(1.3, 0.8, 0.7))
     if a["growth"]:
-        for _ in range(6):  # Moss creeping from the floor
-            p.box((rng.uniform(-1.7, 1.7), -0.51, rng.uniform(0.2, 0.7)), (rng.uniform(0.4, 0.9), 0.02, 0.3),
-                  a["growth"])
+        for k in range(6):  # Moss creeping from the floor (each patch at its own depth: they overlap)
+            p.box((rng.uniform(-1.7, 1.7), -0.51 - k * 0.003, rng.uniform(0.2, 0.7)),  # Fronts clear of the plinth
+                  (rng.uniform(0.4, 0.9), 0.02, 0.3), a["growth"])
     if act == 3:
         for x in (-1.2, 1.2):  # Iron tie plates
             p.box((x, -0.51, 2.6), (0.18, 0.02, 0.18), "iron")
@@ -254,14 +265,14 @@ def grate(act, open_):
     rng = random.Random(400 + act)
     a = ACTS[act]
     p = hb.Part("grate")
-    flagstones(p, act, rng, skip=lambda cx, cy, w, h: abs(cx) < 1.0 + w / 2 and abs(cy) < 1.0 + h / 2)
+    flagstones(p, act, rng, skip=lambda cx, cy, w, h: abs(cx) < 1.0 + w / 2 and abs(cy) < 1.0 + h / 2, hole=1.0)
     # Rim around the 2 x 2 hole and the pit under it
     for s in (-1, 1):
-        p.box((0, s * 1.08, 0.015), (2.32, 0.16, 0.05), a["trim"])
-        p.box((s * 1.08, 0, 0.015), (0.16, 2.0, 0.05), a["trim"])
+        p.box((0, s * 1.075, 0.015), (2.32, 0.17, 0.05), a["trim"])  # Inner edge 1 cm proud of the slab's
+        p.box((s * 1.075, 0, 0.015), (0.17, 1.98, 0.05), a["trim"])
     for s in (-1, 1):  # Pit walls
-        p.box((0, s * 1.0, -0.5), (2.0, 0.04, 1.0), a["dark"])
-        p.box((s * 1.0, 0, -0.5), (0.04, 2.0, 1.0), a["dark"])
+        p.box((0, s * 1.0, -0.51), (2.0, 0.04, 0.98), a["dark"])  # Their tops under the rim, not level with it
+        p.box((s * 1.0, 0, -0.51), (0.04, 2.0, 0.98), a["dark"])
     p.box((0, 0, -0.98), (2.0, 2.0, 0.04), "ink" if open_ else a["dark"])
     if open_:  # The grate swung up against one side of the rim
         p.box((0, 1.1, 0.5), (2.0, 0.05, 0.05), a["metal"])
@@ -282,10 +293,10 @@ def spikes(act):
     a = ACTS[act]
     tile = hb.Part("tile")
     flagstones(tile, act, rng, skip=lambda cx, cy, w, h: abs(cx) < 1.1 + w / 2 and abs(cy) < 1.1 + h / 2)
-    tile.box((0, 0, -0.02), (2.3, 2.3, 0.04), "iron_dark")  # The holed plate
+    tile.box((0, 0, -0.015), (2.3, 2.3, 0.05), "iron_dark")  # The holed plate, its top 1 cm over the slab
     for i in range(6):
         for j in range(6):
-            tile.box((-0.9 + i * 0.36, -0.9 + j * 0.36, 0.002), (0.12, 0.12, 0.004), "ink")
+            tile.box((-0.9 + i * 0.36, -0.9 + j * 0.36, 0.012), (0.12, 0.12, 0.008), "ink")
     for s in (-1, 1):
         tile.box((0, s * 1.18, 0.015), (2.5, 0.12, 0.05), a["trim"])
         tile.box((s * 1.18, 0, 0.015), (0.12, 2.24, 0.05), a["trim"])

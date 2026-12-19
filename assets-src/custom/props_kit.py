@@ -239,7 +239,7 @@ def chest(gold):
         base.box((s * w * 0.3, 0, hb_ / 2), (0.08, d + 0.02, hb_ + 0.01), metal)
         for t in (-1, 1):
             base.box((s * (w / 2 - 0.03), t * (d / 2 - 0.03), hb_ / 2), (0.08, 0.08, hb_ + 0.01), metal)
-            base.box((s * (w / 2 - 0.06), t * (d / 2 - 0.06), 0.02), (0.12, 0.12, 0.04), metal)
+            base.box((s * (w / 2 - 0.055), t * (d / 2 - 0.055), 0.02), (0.12, 0.12, 0.04), metal)  # Proud of the sides
     base.box((0, -d / 2 - 0.015, hb_ - 0.08), (0.18, 0.03, 0.18), lock)  # Lock plate
     base.box((0, -d / 2 - 0.032, hb_ - 0.1), (0.03, 0.006, 0.07), "eye_dark")  # Keyhole
     if gold:
