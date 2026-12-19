@@ -94,7 +94,7 @@ with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=of
 | Path | What |
 |---|---|
 | `src/game/` | The rules (`hd_logic`, no window or GPU): dungeon, combat, AI, run, progress |
-| `src/app/` | The game: `Kit` (models by name), `Actor` (animated characters), `Main.cpp` (view, HUD, menus) |
+| `src/app/` | The game: `Kit` (models by name), `Actor` (animated characters), `App*.cpp` (view, HUD, menus, by area) |
 | `tests/` | doctest unit tests for the rules |
 | `assets/game/` | Our own models (characters, creatures, weapons, props, dungeon pieces), built by `assets-src/custom/` |
 

@@ -34,7 +34,7 @@
   flicker as pieces come in and out of view. Fixed in the engine (miniGameEngine #452 / PR #453,
   `batchQueue(..., cellSize)`); once released (v1.3.1), bump the game and pass `12.0f`.
 - Animations still feel crude (the owner's play test): timing, blending between clips, hit reactions.
-- Sounds feel out of place (all of them): `sfx_kit.py` takes and the synth presets in `Main.cpp`.
+- Sounds feel out of place (all of them): `sfx_kit.py` takes and the synth presets in `App.cpp` (`makeSounds`).
 - The camera crowds the character against walls in small rooms.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes. The engine's `build-ci` also trips GCC 16's `-Wdangling-reference` in
