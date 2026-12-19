@@ -8,6 +8,7 @@ using namespace hd;
 
 namespace {
     constexpr float kPi = 3.14159265f;
+    const ConsumableRules kItems{}; // The defaults the game plays with
     void run(Game& g, float seconds, const Input& input = {}) {
         for (int i = 0; i < int(seconds / Game::kStep); ++i) g.step(input);
     }
@@ -24,6 +25,24 @@ namespace {
     }
     glm::vec3 ahead(const Game& g, float metres) {
         return g.playerPosition() + glm::vec3(0, 0, -metres);
+    }
+    // Turns the player towards a direction with nothing in the way for `metres` (for thrown things)
+    glm::vec3 clearAhead(Game& g, float metres) {
+        for (int k = 0; k < 16; ++k) {
+            const float yaw = float(k) * kPi / 8.0f;
+            const glm::vec3 dir(std::sin(yaw), 0.0f, std::cos(yaw));
+            const glm::vec3 p = g.playerPosition();
+            if (g.dungeon().lineOfSight(p, p + dir * (metres + 1.5f)) &&
+                g.dungeon().lineOfSight(p + glm::vec3(dir.z, 0, -dir.x),
+                                        p + dir * metres + glm::vec3(dir.z, 0, -dir.x)) &&
+                g.dungeon().lineOfSight(p - glm::vec3(dir.z, 0, -dir.x),
+                                        p + dir * metres - glm::vec3(dir.z, 0, -dir.x))) {
+                g.setPlayer(p, yaw);
+                return dir;
+            }
+        }
+        FAIL("no clear direction");
+        return {};
     }
     Input press(bool Input::* button) {
         Input in;
@@ -363,7 +382,7 @@ TEST_CASE("Chests sometimes offer a free +1 on the weapon in hand, never past th
         g.offerRelicChoice(RelicSource::Chest);
         const std::array<Offer, 3> choice = g.relicChoice();
         CHECK(choice[0].kind == OfferKind::Relic);
-        CHECK(choice[1].kind == OfferKind::Relic);
+        CHECK(choice[1].kind != OfferKind::WeaponUpgrade);
         if (choice[2].kind == OfferKind::WeaponUpgrade) {
             ++offered;
             const int before = g.weaponLevel();
@@ -388,6 +407,141 @@ TEST_CASE("Chests sometimes offer a free +1 on the weapon in hand, never past th
         for (const Offer& o : h.relicChoice()) CHECK(o.kind == OfferKind::Relic);
         h.chooseRelic(-1);
     }
+}
+
+TEST_CASE("Consumables: the button uses the selected one, the next kind follows, nothing selected says so") {
+    Game g = quiet();
+    g.step(press(&Input::item));
+    CHECK(hasEvent(g, EventKind::NoConsumable));
+    g.giveConsumable(Consumable::ClearDraught, 1);
+    g.giveConsumable(Consumable::EmberOil, 20);
+    CHECK(g.consumables(Consumable::EmberOil) == kMaxConsumables);
+    CHECK(g.selectedConsumable() == Consumable::ClearDraught); // The first one taken
+    g.setStamina(1.0f);
+    g.step(press(&Input::item));
+    CHECK(g.action() == PlayerAction::UseItem);
+    run(g, kItems.useTime);
+    CHECK(g.stamina() == doctest::Approx(g.maxStamina()).epsilon(0.02));
+    CHECK(g.draughtLeft() > 0.0f);
+    CHECK(g.consumables(Consumable::ClearDraught) == 0);
+    CHECK(g.selectedConsumable() == Consumable::EmberOil); // Ran out: the next kind
+    g.selectConsumable(Consumable::AshWard);               // Not in the bag: ignored
+    CHECK(g.selectedConsumable() == Consumable::EmberOil);
+}
+
+TEST_CASE("Buffs: oil adds damage, the ward cuts it, the lure doubles souls until the next floor") {
+    Game g = quiet();
+    const float base = g.damageMultiplier(DamageType::Physical);
+    g.giveConsumable(Consumable::EmberOil);
+    g.step(press(&Input::item));
+    run(g, kItems.useTime);
+    CHECK(g.damageMultiplier(DamageType::Physical) == doctest::Approx(base * kItems.oilDamage));
+    run(g, kItems.oilTime);
+    CHECK(g.damageMultiplier(DamageType::Physical) == doctest::Approx(base)); // Worn off
+
+    // The ward: the same blow hurts less
+    auto blow = [](bool ward) {
+        Game h = quiet();
+        if (ward) {
+            h.giveConsumable(Consumable::AshWard);
+            h.step(press(&Input::item));
+            run(h, kItems.useTime);
+        }
+        h.addEnemy(EnemyKind::Minion, ahead(h, 1.5f), 0.0f);
+        h.enemy(0).state = EnemyState::Windup;
+        const float before = h.health();
+        run(h, 1.5f);
+        return before - h.health();
+    };
+    const float plain = blow(false), warded = blow(true);
+    REQUIRE(plain > 0.0f);
+    CHECK(warded == doctest::Approx(plain * kItems.wardTaken).epsilon(0.05));
+
+    // The lure: double souls for a kill, until the floor ends
+    auto souls = [](bool lure) {
+        Game h = quiet();
+        if (lure) {
+            h.giveConsumable(Consumable::SoulLure);
+            h.step(press(&Input::item));
+            run(h, kItems.useTime);
+        }
+        h.addEnemy(EnemyKind::Minion, ahead(h, 1.2f), 0.0f);
+        h.enemy(0).health = 1.0f;
+        const int before = h.souls();
+        for (int i = 0; i < 4 && h.enemy(0).alive(); ++i) {
+            h.step(press(&Input::light));
+            run(h, 0.8f);
+        }
+        CHECK_FALSE(h.enemy(0).alive());
+        return h.souls() - before;
+    };
+    CHECK(souls(true) == 2 * souls(false));
+    Game h = quiet();
+    h.giveConsumable(Consumable::SoulLure);
+    h.step(press(&Input::item));
+    run(h, kItems.useTime);
+    CHECK(h.soulLure());
+    h.startFloor(2);
+    CHECK_FALSE(h.soulLure());
+}
+
+TEST_CASE("Thrown: a knife flies straight into a foe; a firebomb bursts in an area and leaves fire") {
+    Game g = quiet();
+    const glm::vec3 dir = clearAhead(g, 7.0f);
+    g.addEnemy(EnemyKind::Brute, g.playerPosition() + dir * 6.0f, 0.0f);
+    g.enemy(0).state = EnemyState::Idle;
+    const float full = g.enemy(0).health;
+    g.giveConsumable(Consumable::ThrowingKnife);
+    g.step(press(&Input::item));
+    CHECK(g.action() == PlayerAction::Throw);
+    run(g, 1.0f);
+    CHECK(g.enemy(0).health < full);
+    CHECK(g.health() == doctest::Approx(g.maxHealth()));
+
+    Game b = quiet();
+    const glm::vec3 d = clearAhead(b, 7.0f), side(d.z, 0.0f, -d.x);
+    b.addEnemy(EnemyKind::Brute, b.playerPosition() + d * 6.0f + side * 0.9f, 0.0f);
+    b.addEnemy(EnemyKind::Brute, b.playerPosition() + d * 6.0f - side * 0.9f, 0.0f);
+    for (std::size_t i = 0; i < 2; ++i) b.enemy(i).state = EnemyState::Idle;
+    b.giveConsumable(Consumable::Firebomb);
+    b.step(press(&Input::item));
+    bool flew = false, burst = false;
+    for (int i = 0; i < int(2.0f / Game::kStep) && !burst; ++i) {
+        b.step({});
+        for (const Bolt& bolt : b.bolts())
+            if (bolt.kind == BoltKind::Firebomb && bolt.position.y > 1.55f)
+                flew = true; // Rises above the hand
+        burst = hasEvent(b, EventKind::Explosion);
+        b.events().clear();
+    }
+    CHECK(flew);
+    REQUIRE(burst);
+    CHECK(b.enemy(0).health < b.enemy(0).maxHealth); // Both, by the area
+    CHECK(b.enemy(1).health < b.enemy(1).maxHealth);
+    CHECK_FALSE(b.hazards().empty());
+    for (const Hazard& h : b.hazards()) CHECK_FALSE(h.hurtsPlayer);
+    CHECK(b.health() == doctest::Approx(b.maxHealth()));
+}
+
+TEST_CASE("Chests sometimes offer a few consumables") {
+    Game g = quiet();
+    int offered = 0;
+    for (int k = 0; k < 100; ++k) {
+        g.offerRelicChoice(RelicSource::Chest);
+        const Offer o = g.relicChoice()[1];
+        if (o.kind == OfferKind::Consumable) {
+            ++offered;
+            CHECK(o.count >= 2);
+            CHECK(o.count <= 3);
+            const int before = g.consumables(o.item);
+            g.chooseRelic(1);
+            CHECK(g.consumables(o.item) == std::min(kMaxConsumables, before + o.count));
+        } else {
+            g.chooseRelic(-1);
+        }
+    }
+    CHECK(offered > 15);
+    CHECK(offered < 60);
 }
 
 TEST_CASE("Second Wind stacks: each copy saves one more lethal hit per floor") {

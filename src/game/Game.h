@@ -30,6 +30,8 @@ namespace hd {
         GuardBreak,
         Parry, // Block + light: deflects a blow in its window, else open until it ends
         Flask,
+        UseItem, // Drinking or rubbing a consumable
+        Throw,   // A firebomb or a knife
         Dead
     };
 
@@ -78,6 +80,7 @@ namespace hd {
         bool interact = false;
         bool flask = false;
         bool swap = false;  // Switch weapon slots
+        bool item = false;  // Use the selected consumable
         bool block = false; // Held; a light pressed while blocking parries
         // Locked on: the player faces lockYaw (strafing) and attacks towards it
         bool lockOn = false;
@@ -123,12 +126,18 @@ namespace hd {
         glm::vec3 forward() const { return {std::sin(yaw), 0.0f, std::cos(yaw)}; }
     };
 
+    enum class BoltKind : std::uint8_t {
+        Magic,
+        Knife,   // Thrown, straight
+        Firebomb // Thrown in an arc; bursts where it lands
+    };
     struct Bolt {
         glm::vec3 position{0.0f};
         glm::vec3 velocity{0.0f};
         float damage = 0.0f;
         float life = 0.0f;
         bool fromPlayer = false;
+        BoltKind kind = BoltKind::Magic;
     };
 
     // Fire on the ground: embers from rolls (hurt enemies) or burning elites (hurt the player)
@@ -228,8 +237,11 @@ namespace hd {
         NotEnoughStamina,
         NeedBoss, // Tried the trapdoor while it is shut
         ForgeOpened,
-        WeaponUpgraded, // value = the new level
-        ItemTaken       // value = ItemKind
+        WeaponUpgraded,  // value = the new level
+        ItemTaken,       // value = ItemKind
+        ConsumableTaken, // value = Consumable
+        ConsumableUsed,  // value = Consumable (thrown ones: when they leave the hand)
+        NoConsumable     // The button with nothing selected
     };
     struct Event {
         EventKind kind;
@@ -271,6 +283,16 @@ namespace hd {
         const std::array<Offer, 3>& relicChoice() const { return m_choices.front(); }
         int relicChoiceCount() const { return int(m_choices.size()); }
         void chooseRelic(int index); // 0..2; -1 = skip
+
+        // Consumables: counts in the bag, the one the button uses, and the effects running
+        int consumables(Consumable c) const { return m_consumables[std::size_t(c)]; }
+        Consumable selectedConsumable() const { return m_selected; } // Count = none
+        void selectConsumable(Consumable c);
+        void addConsumable(Consumable c, int count); // Up to kMaxConsumables; selects it if nothing is
+        float oilLeft() const { return m_oilTimer; }
+        float wardLeft() const { return m_wardTimer; }
+        float draughtLeft() const { return m_draughtTimer; }
+        bool soulLure() const { return m_soulLure; }
 
         // --- Weapons ---
         WeaponId weapon() const { return m_weapons[std::size_t(m_slot)]; }
@@ -384,6 +406,7 @@ namespace hd {
         void setHealth(float health) { m_health = health; }
         void setSouls(int souls) { m_souls = souls; }
         void giveRelic(Relic r) { addRelic(r); }
+        void giveConsumable(Consumable c, int count = 1) { addConsumable(c, count); }
         void offerRelicChoice(RelicSource source) { offerRelics(source, 0); }
         void giveWeapon(WeaponId w) { m_weapons[std::size_t(m_slot)] = w; }
         void giveArmor(ArmorId a) { m_storedArmor.push_back(a); }
@@ -416,6 +439,8 @@ namespace hd {
         void interact();
         void offerRelics(RelicSource source, int salt);
         void addRelic(Relic r);
+        void applyConsumable(Consumable c); // UseItem's effect, or Throw's projectile
+        void burst(const Bolt& bomb);
         // A random armour piece: lighter sets early, plate more likely deeper down
         ArmorId randomArmor(std::uint32_t seed) const;
         void spawnSummons(const Enemy& caster);
@@ -459,6 +484,12 @@ namespace hd {
         int m_boss = -1;
         bool m_bossFight = false;
         int m_secondWindsUsed = 0; // This floor
+        std::array<std::uint8_t, kConsumableCount> m_consumables{};
+        Consumable m_selected = Consumable::Count;
+        Consumable m_using = Consumable::Count; // During UseItem / Throw
+        bool m_itemDone = false;                // The effect started, or the item left the hand
+        float m_oilTimer = 0.0f, m_wardTimer = 0.0f, m_draughtTimer = 0.0f;
+        bool m_soulLure = false; // Until the floor ends
         float m_time = 0.0f;
         float m_hitstop = 0.0f;
         Input m_buffered; // Presses during hitstop or a relic choice, applied on the next step

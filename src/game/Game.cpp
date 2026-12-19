@@ -77,6 +77,7 @@ namespace hd {
         const float race = type == DamageType::Magic ? raceDef().magicDamage : raceDef().physicalDamage;
         float m = race;
         m *= 1.0f + 0.15f * relicScale(Relic::Whetstone);
+        if (m_oilTimer > 0.0f) m *= rules.items.oilDamage;
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
         if (hasRelic(Relic::BerserkerBrand))
@@ -324,6 +325,7 @@ namespace hd {
         m_rested = false;
         m_bossFight = false;
         m_secondWindsUsed = 0;
+        m_soulLure = false;
         m_position = m_dungeon.playerStart();
         m_yaw = kPi;
         m_verticalSpeed = 0.0f;
@@ -415,6 +417,13 @@ namespace hd {
                                                                : 0.0f;
         if (weaponLevel() < kMaxWeaponLevel && rng.nextFloat01() < temper)
             choice[2] = {OfferKind::WeaponUpgrade};
+        // …and sometimes a few consumables instead of the second
+        if ((source == RelicSource::Chest || source == RelicSource::Treasure) &&
+            rng.nextFloat01() < Rules::kChestConsumableChance) {
+            choice[1] = {OfferKind::Consumable};
+            choice[1].item = Consumable(rng.nextBounded(std::uint32_t(kConsumableCount)));
+            choice[1].count = 2 + int(rng.nextBounded(2));
+        }
         m_choices.push_back(choice);
     }
 
@@ -427,6 +436,7 @@ namespace hd {
         switch (offer.kind) {
         case OfferKind::Souls: m_souls += 80 * m_depth; break;
         case OfferKind::Relic: addRelic(offer.relic); break;
+        case OfferKind::Consumable: addConsumable(offer.item, offer.count); return;
         case OfferKind::WeaponUpgrade: {
             int& level = m_weaponLevels[std::size_t(m_slot)];
             if (level < kMaxWeaponLevel) ++level;
@@ -435,6 +445,54 @@ namespace hd {
         }
         }
         m_events.push_back({EventKind::RelicChosen, m_position, int(offer.relic)});
+    }
+
+    void Game::selectConsumable(Consumable c) {
+        if (c == Consumable::Count || consumables(c) > 0) m_selected = c;
+    }
+
+    void Game::addConsumable(Consumable c, int count) {
+        if (c == Consumable::Count || count <= 0) return;
+        std::uint8_t& n = m_consumables[std::size_t(c)];
+        n = std::uint8_t(std::min(kMaxConsumables, int(n) + count));
+        if (m_selected == Consumable::Count || consumables(m_selected) == 0) m_selected = c;
+        m_events.push_back({EventKind::ConsumableTaken, m_position, int(c)});
+    }
+
+    void Game::applyConsumable(Consumable c) {
+        const ConsumableRules& ir = rules.items;
+        const float depthScale = 1.0f + ir.perDepth * float(m_depth - 1);
+        const glm::vec3 forward(std::sin(m_yaw), 0.0f, std::cos(m_yaw));
+        const glm::vec3 hand = m_position + forward * 0.5f + glm::vec3(0.0f, 1.4f, 0.0f);
+        switch (c) {
+        case Consumable::EmberOil: m_oilTimer = ir.oilTime; break;
+        case Consumable::AshWard: m_wardTimer = ir.wardTime; break;
+        case Consumable::SoulLure: m_soulLure = true; break;
+        case Consumable::ClearDraught:
+            m_stamina = maxStamina();
+            m_draughtTimer = ir.draughtTime;
+            break;
+        case Consumable::Firebomb:
+            m_bolts.push_back({hand, forward * ir.bombSpeed + glm::vec3(0.0f, ir.bombLift, 0.0f),
+                               ir.bombDamage * depthScale * damageMultiplier(DamageType::Magic), 3.0f, true,
+                               BoltKind::Firebomb});
+            break;
+        case Consumable::ThrowingKnife:
+            m_bolts.push_back({hand, forward * ir.knifeSpeed,
+                               ir.knifeDamage * depthScale * damageMultiplier(DamageType::Physical), 1.5f,
+                               true, BoltKind::Knife});
+            break;
+        case Consumable::Count: return;
+        }
+        m_events.push_back({EventKind::ConsumableUsed, m_position, int(c)});
+    }
+
+    void Game::burst(const Bolt& bomb) {
+        const ConsumableRules& ir = rules.items;
+        glm::vec3 at = bomb.position;
+        at.y = m_position.y; // Flames on the floor (the floors are flat)
+        explode(at, ir.bombRadius, bomb.damage, false);
+        m_hazards.push_back({at, ir.bombFireRadius, ir.bombFireTime, false});
     }
 
     void Game::addRelic(Relic r) {
@@ -483,6 +541,7 @@ namespace hd {
         if (invulnerable() || dead()) return;
         const PlayerRules& pr = rules.player;
         damage *= 1.0f - 0.15f * relicScale(Relic::IronSkin);
+        if (m_wardTimer > 0.0f) damage *= rules.items.wardTaken;
         damage *= 1.0f - std::clamp(defence(), 0.0f, 0.8f);
         const bool facing = inReach(m_position, m_yaw, from, 1000.0f, pr.blockConeDegrees);
         auto thorns = [&](float amount) {
@@ -652,6 +711,9 @@ namespace hd {
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
         m_poiseTimer += dt;
         if (m_poiseTimer >= pr.poiseRecovery) m_poiseDamage = 0.0f;
+        m_oilTimer = std::max(0.0f, m_oilTimer - dt);
+        m_wardTimer = std::max(0.0f, m_wardTimer - dt);
+        m_draughtTimer = std::max(0.0f, m_draughtTimer - dt);
         m_lockOn = input.lockOn;
         if (m_action == PlayerAction::Dead) return;
         const glm::vec2 move = glm::length(input.move) > 1.0f ? glm::normalize(input.move) : input.move;
@@ -727,6 +789,27 @@ namespace hd {
                 } else {
                     m_events.push_back({EventKind::FlaskEmpty, m_position});
                 }
+            } else if (input.item) {
+                if (m_selected == Consumable::Count || consumables(m_selected) == 0) {
+                    m_events.push_back({EventKind::NoConsumable, m_position});
+                } else {
+                    const bool thrown = consumableInfo(m_selected).thrown;
+                    m_action = thrown ? PlayerAction::Throw : PlayerAction::UseItem;
+                    m_actionTime = 0.0f;
+                    m_using = m_selected;
+                    m_itemDone = false;
+                    if (thrown) faceAttack();
+                    --m_consumables[std::size_t(m_selected)];
+                    if (consumables(m_selected) == 0) { // The next kind in the bag, if any
+                        for (int k = 1; k <= kConsumableCount; ++k) {
+                            const Consumable next = Consumable((int(m_selected) + k) % kConsumableCount);
+                            if (consumables(next) > 0) {
+                                m_selected = next;
+                                break;
+                            }
+                        }
+                    }
+                }
             } else if (input.swap && otherWeapon() != WeaponId::Count) {
                 m_slot = 1 - m_slot;
                 m_comboStep = 0;
@@ -748,7 +831,8 @@ namespace hd {
         // Regeneration after the action checks: an empty bar stays empty this step
         if ((m_action == PlayerAction::Move || m_action == PlayerAction::Flask) && m_staminaCooldown <= 0.0f)
             m_stamina = std::min(
-                maxStamina(), m_stamina + pr.staminaRegen * (m_blocking ? pr.blockRegenFactor : 1.0f) * dt);
+                maxStamina(), m_stamina + pr.staminaRegen * (m_blocking ? pr.blockRegenFactor : 1.0f) *
+                                              (m_draughtTimer > 0.0f ? rules.items.draughtRegen : 1.0f) * dt);
 
         glm::vec3 delta{0.0f};
         switch (m_action) {
@@ -793,6 +877,19 @@ namespace hd {
             }
             if (m_actionTime >= pr.flaskTime) m_action = PlayerAction::Move;
             break;
+        case PlayerAction::UseItem:
+        case PlayerAction::Throw: {
+            const ConsumableRules& ir = rules.items;
+            const bool thrown = m_action == PlayerAction::Throw;
+            if (!thrown && glm::length(move) > 0.05f)
+                delta = glm::vec3(move.x, 0.0f, move.y) * pr.blockSpeed * 0.6f * dt;
+            if (!m_itemDone && m_actionTime >= (thrown ? ir.throwAt : ir.useAt)) {
+                m_itemDone = true;
+                applyConsumable(m_using);
+            }
+            if (m_actionTime >= (thrown ? ir.throwTime : ir.useTime)) m_action = PlayerAction::Move;
+            break;
+        }
         case PlayerAction::Hit:
             if (m_actionTime >= pr.hitStunTime) m_action = PlayerAction::Move;
             break;
@@ -1002,6 +1099,7 @@ namespace hd {
         if (e.summoned) souls *= 0.3f;
         souls *= 1.0f + 0.5f * relicScale(Relic::SoulSiphon);
         if (hasRelic(Relic::HollowCrown)) souls *= 1.5f;
+        if (m_soulLure) souls *= rules.items.lureSouls;
         m_souls += int(souls);
         ++m_kills;
         if (hasRelic(Relic::VampirePact)) m_health = std::min(maxHealth(), m_health + maxHealth() * 0.1f);
@@ -1404,13 +1502,21 @@ namespace hd {
 
     void Game::updateBolts() {
         const float dt = kStep;
+        std::vector<Bolt> bursts; // Firebombs that landed (burst() may add hazards, not bolts)
         for (Bolt& b : m_bolts) {
+            if (b.kind == BoltKind::Firebomb) b.velocity.y -= rules.items.gravity * dt;
             const glm::vec3 step = b.velocity * dt;
             const float len = glm::length(step);
             b.life -= dt;
-            if (len > 0.0f && m_dungeon.collider().raycast(mge::Ray(b.position, step / len), len)) {
+            const bool landed = b.kind == BoltKind::Firebomb && b.position.y + step.y <= m_position.y;
+            if (landed ||
+                (len > 0.0f && m_dungeon.collider().raycast(mge::Ray(b.position, step / len), len)) ||
+                (b.life <= 0.0f && b.kind == BoltKind::Firebomb)) {
                 b.life = 0.0f;
-                m_events.push_back({EventKind::BoltFizzled, b.position});
+                if (b.kind == BoltKind::Firebomb)
+                    bursts.push_back(b);
+                else
+                    m_events.push_back({EventKind::BoltFizzled, b.position});
                 continue;
             }
             b.position += step;
@@ -1423,6 +1529,10 @@ namespace hd {
                             rules.boltRadius + rules.stats(e.kind).radius + 0.3f * scale)
                         continue;
                     b.life = 0.0f;
+                    if (b.kind == BoltKind::Firebomb) {
+                        bursts.push_back(b);
+                        break;
+                    }
                     damageEnemy(i, b.damage, false, b.position - b.velocity);
                     if (hasRelic(Relic::StaminaLeech))
                         m_stamina =
@@ -1444,6 +1554,7 @@ namespace hd {
         m_bolts.erase(
             std::remove_if(m_bolts.begin(), m_bolts.end(), [](const Bolt& b) { return b.life <= 0.0f; }),
             m_bolts.end());
+        for (const Bolt& b : bursts) burst(b);
     }
 
     void Game::updateHazards() {
@@ -1580,6 +1691,7 @@ namespace hd {
         m_buffered.interact |= pressed.interact;
         m_buffered.flask |= pressed.flask;
         m_buffered.swap |= pressed.swap;
+        m_buffered.item |= pressed.item;
         if (m_outcome == RunOutcome::Victory) return;
         if (choosingRelic()) {
             m_buffered = {};
@@ -1596,6 +1708,7 @@ namespace hd {
         input.interact = m_buffered.interact;
         input.flask = m_buffered.flask;
         input.swap = m_buffered.swap;
+        input.item = m_buffered.item;
         m_buffered = {};
         m_time += kStep;
         const int depthBefore = m_depth;

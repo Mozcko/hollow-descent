@@ -352,6 +352,40 @@ namespace hd {
         bool ranged = false; // Casts bolts from range instead of closing in
     };
 
+    struct ConsumableInfo {
+        std::string_view name;
+        std::string_view description;
+        bool thrown = false;
+        int price = 0; // Souls at an altar or a merchant, on the first floor (prices grow with the depth)
+    };
+    inline ConsumableInfo consumableInfo(Consumable c) {
+        switch (c) {
+        case Consumable::EmberOil: return {"Ember Oil", "+30% damage for 60 s", false, 120};
+        case Consumable::AshWard: return {"Ash Ward", "-40% damage taken for 30 s", false, 140};
+        case Consumable::SoulLure: return {"Soul Lure", "Double souls until the floor ends", false, 160};
+        case Consumable::ClearDraught:
+            return {"Clear Draught", "Full stamina; it returns twice as fast for 20 s", false, 90};
+        case Consumable::Firebomb: return {"Firebomb", "Thrown: bursts in flames that burn foes", true, 110};
+        case Consumable::ThrowingKnife: return {"Throwing Knife", "Thrown: fast and straight", true, 60};
+        default: return {"?", ""};
+        }
+    }
+
+    // What the consumables do
+    struct ConsumableRules {
+        float useTime = 0.7f, useAt = 0.35f;      // Drinking or rubbing: the effect starts at useAt
+        float throwTime = 0.55f, throwAt = 0.22f; // The item leaves the hand at throwAt
+        float oilTime = 60.0f, oilDamage = 1.3f;
+        float wardTime = 30.0f, wardTaken = 0.6f;
+        float lureSouls = 2.0f;
+        float draughtTime = 20.0f, draughtRegen = 2.0f;
+        // Thrown: damage at depth 1, +perDepth per floor below (so they keep up with the enemies)
+        float perDepth = 0.2f;
+        float bombDamage = 40.0f, bombRadius = 2.6f, bombSpeed = 8.0f, bombLift = 3.0f, gravity = 14.0f;
+        float bombFireRadius = 1.8f, bombFireTime = 4.0f;
+        float knifeDamage = 18.0f, knifeSpeed = 24.0f;
+    };
+
     struct Rules {
         PlayerRules player;
         std::array<EnemyStats, kEnemyKindCount> enemies{{
@@ -395,6 +429,9 @@ namespace hd {
         // How often a chest's third offer is a free +1 on the weapon in hand (while below the max)
         static constexpr float kChestUpgradeChance = 0.3f;
         static constexpr float kTreasureUpgradeChance = 0.5f;
+        // How often a chest's second offer is a few consumables (2..3)
+        static constexpr float kChestConsumableChance = 0.35f;
+        ConsumableRules items;
         static float forgeDamage(int level) { return 1.0f + 0.12f * float(level); }
     };
 

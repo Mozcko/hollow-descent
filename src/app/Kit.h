@@ -35,6 +35,13 @@ namespace hd {
             return model(names[std::size_t(kind)]);
         }
         const mge::GpuModel& souls() const { return model("prop_souls"); }
+        const mge::GpuModel& consumable(Consumable c) const {
+            static const char* names[] = {"prop_item_ember_oil", "prop_item_ash_ward",
+                                          "prop_item_soul_lure", "prop_item_clear_draught",
+                                          "prop_item_firebomb",  "prop_item_throwing_knife"};
+            static_assert(sizeof(names) / sizeof(names[0]) == kConsumableCount);
+            return model(names[std::size_t(c)]);
+        }
 
         // Any model by name; an empty model (and a warning) if it is missing
         const mge::GpuModel& placeholder(const std::string& name) const { return model(name); }

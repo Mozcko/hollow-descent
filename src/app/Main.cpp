@@ -130,7 +130,7 @@ namespace {
         int combo[3] = {-1, -1, -1};
     };
     struct HeroClips {
-        int run, walkBack, strafeLeft, strafeRight, roll, hit, blockHit, drink, death;
+        int run, walkBack, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing;
     };
 
     std::string actName(int depth) {
@@ -465,6 +465,7 @@ namespace {
                 m_pending.interact |= m_platform->wasActionPressed("Interact");
                 m_pending.flask |= m_platform->wasActionPressed("Flask");
                 m_pending.swap |= m_platform->wasActionPressed("Swap");
+                m_pending.item |= m_platform->wasActionPressed("Item");
                 if (m_platform->wasActionPressed("LockOn")) toggleLockOn();
                 if (m_platform->wasActionPressed("Map")) m_bigMap = !m_bigMap;
                 if (m_platform->wasActionPressed("Inventory")) openInventory(Screen::Game);
@@ -510,7 +511,10 @@ namespace {
             m_glint.update(simDt);
             m_dust.update(simDt);
             m_ring.update(simDt);
-            for (const hd::Bolt& b : m_game->bolts()) m_boltTrail.burst(2, b.position);
+            for (const hd::Bolt& b : m_game->bolts()) {
+                if (b.kind == hd::BoltKind::Magic) m_boltTrail.burst(2, b.position);
+                if (b.kind == hd::BoltKind::Firebomb) m_embers.burst(1, b.position);
+            }
             m_boltTrail.update(simDt);
             m_emberTick += simDt;
             if (m_emberTick > 0.05f) {
@@ -624,6 +628,8 @@ namespace {
             actions.bind("Flask", mge::GamepadButton::West);
             actions.bind("Interact", mge::Key::E);
             actions.bind("Interact", mge::GamepadButton::South);
+            actions.bind("Item", mge::Key::C);
+            actions.bind("Item", mge::GamepadButton::DpadDown);
             actions.bind("Swap", mge::Key::F);
             actions.bind("Swap", mge::GamepadButton::North);
             actions.bind("LockOn", mge::Key::Q);
@@ -737,6 +743,9 @@ namespace {
                                          ? hd::ArmorId::Count
                                          : hd::armorPiece(hd::ArmorSlot(s), std::min(std::atoi(set), 2)));
             if (const char* souls = std::getenv("HD_SOULS")) m_game->setSouls(std::atoi(souls));
+            if (const char* items = std::getenv("HD_ITEMS")) // n of every consumable
+                for (int i = 0; i < hd::kConsumableCount; ++i)
+                    m_game->giveConsumable(hd::Consumable(i), std::atoi(items));
             if (const char* relics = std::getenv("HD_RELICS")) // n copies of every relic but the cursed ones
                 for (int i = 0; i < hd::kRelicCount; ++i)
                     for (int n = 0; n < std::atoi(relics); ++n)
@@ -814,7 +823,8 @@ namespace {
             const hd::Actor& p = m_player;
             m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
                            p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
-                           p.clip("Idle_Shield_Break"), p.clip("Consume"),   p.clip("Death01")};
+                           p.clip("Idle_Shield_Break"), p.clip("Consume"),   p.clip("Death01"),
+                           p.clip("OverhandThrow")};
             m_gearWeapon = hd::WeaponId::Count;
         }
 
@@ -1284,6 +1294,21 @@ namespace {
                 if (m_demo) m_screen = Screen::Game;
                 break;
             case EventKind::FlaskUsed: play(m_sndDrink, 0.5f); break;
+            case EventKind::ConsumableTaken: {
+                const auto c = hd::Consumable(e.value);
+                showMessage(std::string(hd::consumableInfo(c).name) + " (" +
+                                std::to_string(m_game->consumables(c)) + ")  [C] to use",
+                            1.8f);
+                play(m_sndRest, 0.3f);
+                break;
+            }
+            case EventKind::ConsumableUsed:
+                if (hd::consumableInfo(hd::Consumable(e.value)).thrown)
+                    play(m_sndSwing, 0.4f);
+                else
+                    play(m_sndDrink, 0.5f);
+                break;
+            case EventKind::NoConsumable: showMessage("No consumable at hand", 1.2f); break;
             case EventKind::FlaskEmpty:
                 showMessage(m_game->maxFlasks() == 0 ? "The Pact forbids flasks" : "No flasks left", 1.5f);
                 break;
@@ -1611,6 +1636,8 @@ namespace {
             case PlayerAction::Hit: normalized(c.hit, t, pr.hitStunTime); break;
             case PlayerAction::GuardBreak: normalized(c.blockHit, t, pr.guardBreakTime * 0.6f); break;
             case PlayerAction::Flask: normalized(c.drink, t, pr.flaskTime); break;
+            case PlayerAction::UseItem: normalized(c.drink, t, m_game->rules.items.useTime); break;
+            case PlayerAction::Throw: normalized(c.throwing, t, m_game->rules.items.throwTime); break;
             case PlayerAction::Dead: p.play(c.death, m_deathTimer, false, 0.1f); break;
             }
             if (m_game->health() < m_playerLastHealth) m_playerFlash = 1.0f;
@@ -1950,9 +1977,10 @@ namespace {
                 lights.push_back(mge::LocalLight::point(dungeon.trapdoor() + glm::vec3(0.0f, 1.5f, 0.0f),
                                                         {0.4f, 0.8f, 1.0f}, 2.2f * flicker, 12.0f));
             for (const hd::Bolt& b : m_game->bolts())
-                lights.push_back(mge::LocalLight::point(
-                    b.position, b.fromPlayer ? glm::vec3(1.0f, 0.6f, 0.2f) : glm::vec3(0.6f, 0.4f, 1.0f),
-                    1.5f, 4.0f));
+                if (b.kind != hd::BoltKind::Knife)
+                    lights.push_back(mge::LocalLight::point(
+                        b.position, b.fromPlayer ? glm::vec3(1.0f, 0.6f, 0.2f) : glm::vec3(0.6f, 0.4f, 1.0f),
+                        b.kind == hd::BoltKind::Firebomb ? 0.9f : 1.5f, 4.0f));
             if (m_showcase) {
                 const glm::vec3 c = dungeon.trapdoor();
                 lights.push_back(mge::LocalLight::point(c + glm::vec3(-4.0f, 3.0f, -1.0f),
@@ -1967,9 +1995,25 @@ namespace {
                 m_renderer->setCamera(viewProj, eye);
                 m_renderer->submit(batches, *m_instances);
                 m_renderer->draw(m_bonfireMesh, glm::translate(glm::mat4(1.0f), bonfire));
-                for (const hd::Bolt& b : m_game->bolts())
-                    m_renderer->draw(b.fromPlayer ? m_playerBoltMesh : m_boltMesh,
-                                     glm::translate(glm::mat4(1.0f), b.position));
+                for (const hd::Bolt& b : m_game->bolts()) {
+                    if (b.kind == hd::BoltKind::Magic) {
+                        m_renderer->draw(b.fromPlayer ? m_playerBoltMesh : m_boltMesh,
+                                         glm::translate(glm::mat4(1.0f), b.position));
+                        continue;
+                    }
+                    // Thrown: the knife points along its flight and spins on it; the bomb tumbles
+                    const glm::vec3 dir = glm::normalize(b.velocity);
+                    glm::mat4 m = glm::translate(glm::mat4(1.0f), b.position);
+                    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+                    const glm::vec3 axis = glm::cross(up, dir);
+                    if (glm::length(axis) > 1e-4f)
+                        m = glm::rotate(m, std::acos(glm::clamp(glm::dot(up, dir), -1.0f, 1.0f)),
+                                        glm::normalize(axis));
+                    m = glm::rotate(m, m_clock * (b.kind == hd::BoltKind::Knife ? 30.0f : 9.0f), up);
+                    const hd::Consumable c = b.kind == hd::BoltKind::Knife ? hd::Consumable::ThrowingKnife
+                                                                           : hd::Consumable::Firebomb;
+                    drawModel(m_kit.consumable(c), glm::scale(m, glm::vec3(1.4f)));
+                }
                 for (const hd::Pickup& pk : m_game->pickups()) {
                     const float bob = 0.15f * std::sin(m_clock * 3.0f + pk.position.x);
                     const glm::mat4 at =
@@ -2205,7 +2249,7 @@ namespace {
                     m_ui.healthBar(*p, 1.0f, {px(8), px(8)}, {1.0f, 1.0f, 1.0f, 0.9f});
             }
 
-            beginMenu("bars", mge::ui::Anchor::TopLeft, {340, 0}, mge::ui::Axis::Column, {16, 16});
+            beginMenu("bars", mge::ui::Anchor::TopLeft, {380, 0}, mge::ui::Axis::Column, {16, 16});
             ghostBar(g.health() / g.maxHealth(), m_playerGhost.ghost,
                      "HP " + std::to_string(int(std::ceil(g.health()))), {0.75f, 0.15f, 0.12f, 1.0f});
             m_ui.progressBar(g.stamina() / g.maxStamina(), "STAMINA", {0.25f, 0.7f, 0.3f, 1.0f});
@@ -2220,6 +2264,22 @@ namespace {
                 weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name) +
                            level(g.otherWeaponLevel());
             m_ui.label(weapons, wrap);
+            // The consumable on the button, and what is running
+            if (const hd::Consumable c = g.selectedConsumable(); c != hd::Consumable::Count)
+                m_ui.label("[C] " + std::string(hd::consumableInfo(c).name) + " x" +
+                               std::to_string(g.consumables(c)),
+                           wrap);
+            std::string effects;
+            auto effect = [&](const char* name, float left) {
+                if (left > 0.0f)
+                    effects += std::string(effects.empty() ? "" : "  ") + name + " " +
+                               std::to_string(int(std::ceil(left))) + "s";
+            };
+            effect("Oil", g.oilLeft());
+            effect("Ward", g.wardLeft());
+            effect("Draught", g.draughtLeft());
+            if (g.soulLure()) effects += std::string(effects.empty() ? "" : "  ") + "Lure";
+            if (!effects.empty()) m_ui.label(effects, wrap);
             // The relics, count first (a long name is cut at its end); a long list ends in "+N more"
             const std::vector<hd::Relic> relics = g.relics();
             constexpr std::size_t kHudRelics = 10;
@@ -2553,7 +2613,13 @@ namespace {
                 const hd::Offer offer = choice[std::size_t(i)];
                 const hd::Relic r = offer.relic;
                 std::string label = "A pile of souls", description = amount(80 * g.depth()) + " souls";
-                if (offer.kind == hd::OfferKind::WeaponUpgrade) {
+                if (offer.kind == hd::OfferKind::Consumable) {
+                    const hd::ConsumableInfo info = hd::consumableInfo(offer.item);
+                    label = std::string(info.name) + " x" + std::to_string(offer.count);
+                    description = info.description;
+                    if (const int have = g.consumables(offer.item); have > 0)
+                        description += " (have " + std::to_string(have) + ")";
+                } else if (offer.kind == hd::OfferKind::WeaponUpgrade) {
                     const std::string weapon(g.weaponDef().name);
                     label = "Temper the " + weapon;
                     description =
@@ -2947,6 +3013,21 @@ namespace {
             }
             m_ui.endLayout();
             m_ui.beginColumn(mge::ui::Size::percent(0.5f));
+            m_ui.label("Consumables");
+            bool anyItem = false;
+            for (int i = 0; i < hd::kConsumableCount; ++i) {
+                const auto c = hd::Consumable(i);
+                if (g.consumables(c) == 0) continue;
+                anyItem = true;
+                m_ui.pushId("item" + std::to_string(i));
+                const bool marked = c == g.selectedConsumable();
+                if (m_ui.button((marked ? "> " : "") + std::string(hd::consumableInfo(c).name) + " x" +
+                                std::to_string(g.consumables(c))))
+                    g.selectConsumable(c); // Anywhere, not only at a bonfire
+                if (marked) note("[C] " + std::string(hd::consumableInfo(c).description));
+                m_ui.popId();
+            }
+            if (!anyItem) note("None");
             m_ui.label("Bag");
             m_ui.beginScroll("bag", 420.0f);
             if (g.storedWeapons().empty() && g.storedArmor().empty()) note("Empty");
@@ -3162,6 +3243,8 @@ namespace {
                                                glm::vec3(size));
                 if (offer.kind == hd::OfferKind::Souls)
                     drawModel(m_kit.souls(), glm::scale(m, glm::vec3(0.35f)));
+                else if (offer.kind == hd::OfferKind::Consumable)
+                    drawModel(m_kit.consumable(offer.item), m);
                 else if (offer.kind == hd::OfferKind::WeaponUpgrade) { // The weapon itself, around its middle
                     const mge::GpuModel& w = weaponModel(m_game->weapon());
                     drawModel(w, glm::translate(glm::scale(m, glm::vec3(0.42f)), -modelCentre(w)));
