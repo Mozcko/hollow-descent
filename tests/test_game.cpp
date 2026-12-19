@@ -22,18 +22,18 @@ namespace {
     Game quiet(PlayerClass c = PlayerClass::Knight) {
         Game g(5, {c, 0});
         g.clearEnemies();
-        g.setPlayer(g.playerPosition(), kPi);
+        g.setPlayer(g.player().position(), kPi);
         return g;
     }
     glm::vec3 ahead(const Game& g, float metres) {
-        return g.playerPosition() + glm::vec3(0, 0, -metres);
+        return g.player().position() + glm::vec3(0, 0, -metres);
     }
     // Turns the player towards a direction with nothing in the way for `metres` (for thrown things)
     glm::vec3 clearAhead(Game& g, float metres) {
         for (int k = 0; k < 16; ++k) {
             const float yaw = float(k) * kPi / 8.0f;
             const glm::vec3 dir(std::sin(yaw), 0.0f, std::cos(yaw));
-            const glm::vec3 p = g.playerPosition();
+            const glm::vec3 p = g.player().position();
             if (g.dungeon().lineOfSight(p, p + dir * (metres + 1.5f)) &&
                 g.dungeon().lineOfSight(p + glm::vec3(dir.z, 0, -dir.x),
                                         p + dir * metres + glm::vec3(dir.z, 0, -dir.x)) &&
@@ -57,44 +57,44 @@ TEST_CASE("Runs start on the first floor at the bonfire with the class's weapon"
     for (int c = 0; c < kClassCount; ++c) {
         Game g(5, {PlayerClass(c), 0});
         CHECK(g.depth() == 1);
-        CHECK(g.weapon() == classDef(PlayerClass(c)).weapon);
-        CHECK(g.otherWeapon() == WeaponId::Count);
-        CHECK(g.health() == doctest::Approx(g.maxHealth()));
+        CHECK(g.player().weapon() == classDef(PlayerClass(c)).weapon);
+        CHECK(g.player().otherWeapon() == WeaponId::Count);
+        CHECK(g.player().health() == doctest::Approx(g.player().maxHealth()));
         CHECK(g.interaction() == Game::Interaction::Bonfire);
         CHECK_FALSE(g.choosingRelic());
     }
-    CHECK(Game(5, {PlayerClass::Knight, 0}).canBlock());
-    CHECK_FALSE(Game(5, {PlayerClass::Barbarian, 0}).canBlock());
-    CHECK(Game(5, {PlayerClass::Rogue, 0}).canParry());
+    CHECK(Game(5, {PlayerClass::Knight, 0}).player().canBlock());
+    CHECK_FALSE(Game(5, {PlayerClass::Barbarian, 0}).player().canBlock());
+    CHECK(Game(5, {PlayerClass::Rogue, 0}).player().canParry());
 }
 
 TEST_CASE("A later starting act begins deeper, with relic picks and souls") {
     Game g(5, {PlayerClass::Knight, 1});
     CHECK(g.depth() == firstDepthOfAct(1));
     CHECK(g.relicChoiceCount() == 2);
-    CHECK(g.souls() > 0);
+    CHECK(g.player().souls() > 0);
     g.chooseRelic(0);
     g.chooseRelic(1);
-    CHECK(g.relics().size() == 2);
+    CHECK(g.player().relics().size() == 2);
 }
 
 TEST_CASE("Light attacks chain into a three-hit combo when buffered") {
     Game g = quiet();
     g.step(press(&Input::light));
-    CHECK(g.action() == PlayerAction::LightAttack);
-    CHECK(g.comboStep() == 0);
+    CHECK(g.player().action() == PlayerAction::LightAttack);
+    CHECK(g.player().comboStep() == 0);
     Input mash;
     mash.light = true;
     int maxStep = 0;
     for (int i = 0; i < 150; ++i) {
-        g.setStamina(g.maxStamina());
+        g.setStamina(g.player().maxStamina());
         g.step(mash);
-        maxStep = std::max(maxStep, g.comboStep());
+        maxStep = std::max(maxStep, g.player().comboStep());
     }
     CHECK(maxStep == 2);
     run(g, 2.0f);
-    CHECK(g.action() == PlayerAction::Move);
-    CHECK(g.comboStep() == 0);
+    CHECK(g.player().action() == PlayerAction::Move);
+    CHECK(g.player().comboStep() == 0);
 }
 
 TEST_CASE("Hits stagger, knock back and freeze the world for a moment") {
@@ -145,21 +145,21 @@ TEST_CASE("Block + light parries and opens the enemy to a riposte") {
     e.state = EnemyState::Windup;
     e.timer = 0.0f;
     parryJustBefore(g, e);
-    CHECK(g.action() == PlayerAction::Parry);
-    CHECK(g.stamina() < g.maxStamina());
+    CHECK(g.player().action() == PlayerAction::Parry);
+    CHECK(g.player().stamina() < g.player().maxStamina());
     Input block;
     block.block = true;
     run(g, 0.3f, block);
     CHECK(hasEvent(g, EventKind::Parried));
-    CHECK(g.health() == doctest::Approx(g.maxHealth()));
+    CHECK(g.player().health() == doctest::Approx(g.player().maxHealth()));
     CHECK(g.enemies()[0].state == EnemyState::Parried);
     run(g, 0.3f, block);
-    CHECK(g.action() == PlayerAction::Move); // A clean deflect recovers quickly
+    CHECK(g.player().action() == PlayerAction::Move); // A clean deflect recovers quickly
     // The riposte comes out of the same input, even with the guard still up
     g.events().clear();
     g.step(parryInput());
-    CHECK(g.action() == PlayerAction::Riposte);
-    CHECK(g.invulnerable());
+    CHECK(g.player().action() == PlayerAction::Riposte);
+    CHECK(g.player().invulnerable());
     run(g, 1.0f);
     CHECK(hasEvent(g, EventKind::Critical));
 }
@@ -187,7 +187,7 @@ TEST_CASE("Holding the shield blocks") {
     run(g, 1.3f, block);
     CHECK(hasEvent(g, EventKind::Blocked));
     CHECK_FALSE(hasEvent(g, EventKind::Parried));
-    CHECK(g.stamina() < g.maxStamina());
+    CHECK(g.player().stamina() < g.player().maxStamina());
 }
 
 TEST_CASE("A mistimed parry leaves the guard open: the blow lands in full") {
@@ -203,25 +203,25 @@ TEST_CASE("A mistimed parry leaves the guard open: the blow lands in full") {
     CHECK_FALSE(hasEvent(g, EventKind::Parried));
     CHECK_FALSE(hasEvent(g, EventKind::Blocked));
     CHECK(hasEvent(g, EventKind::PlayerHit));
-    CHECK(g.health() < g.maxHealth());
+    CHECK(g.player().health() < g.player().maxHealth());
 }
 
 TEST_CASE("The rogue parries bare-handed but has no guard") {
     Game g = quiet(PlayerClass::Rogue);
-    CHECK_FALSE(g.canBlock());
-    CHECK(g.canParry());
+    CHECK_FALSE(g.player().canBlock());
+    CHECK(g.player().canParry());
     g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
     Enemy& e = g.enemy(0);
     e.state = EnemyState::Windup;
     e.timer = 0.0f;
     parryJustBefore(g, e);
-    CHECK(g.action() == PlayerAction::Parry);
+    CHECK(g.player().action() == PlayerAction::Parry);
     run(g, 0.3f);
     CHECK(hasEvent(g, EventKind::Parried));
 
     Game h = quiet(PlayerClass::Barbarian); // No shield, no parry: block + light is a light attack
     h.step(parryInput());
-    CHECK(h.action() == PlayerAction::LightAttack);
+    CHECK(h.player().action() == PlayerAction::LightAttack);
 }
 
 TEST_CASE("Bolts can't be parried") {
@@ -236,10 +236,10 @@ TEST_CASE("Bolts can't be parried") {
         REQUIRE(g.bolts().size() == 1);
         run(g, offset * 0.05f);
         g.step(parryInput());
-        for (int i = 0; i < 60 && g.health() == g.maxHealth(); ++i) {
-            const bool window = g.parrying();
+        for (int i = 0; i < 60 && g.player().health() == g.player().maxHealth(); ++i) {
+            const bool window = g.player().parrying();
             g.step({});
-            if (g.health() < g.maxHealth()) hitInWindow |= window;
+            if (g.player().health() < g.player().maxHealth()) hitInWindow |= window;
         }
         CHECK_FALSE(hasEvent(g, EventKind::Parried));
     }
@@ -256,7 +256,7 @@ TEST_CASE("Rolling dodges a strike") {
     roll.move = {1.0f, 0.0f};
     g.step(roll);
     run(g, 0.3f);
-    CHECK(g.health() == doctest::Approx(g.maxHealth()));
+    CHECK(g.player().health() == doctest::Approx(g.player().maxHealth()));
 }
 
 TEST_CASE("Flasks heal and run out; the Vampire Pact takes them") {
@@ -264,26 +264,26 @@ TEST_CASE("Flasks heal and run out; the Vampire Pact takes them") {
     g.setHealth(20.0f);
     g.step(press(&Input::flask));
     run(g, 1.2f);
-    CHECK(g.health() > 20.0f);
-    CHECK(g.flasks() == 2);
+    CHECK(g.player().health() > 20.0f);
+    CHECK(g.player().flasks() == 2);
     Game v = quiet();
     v.giveRelic(Relic::VampirePact);
-    CHECK(v.maxFlasks() == 0);
+    CHECK(v.player().maxFlasks() == 0);
 }
 
 TEST_CASE("Levels are bought with souls at the bonfire only; resting heals once per floor") {
     Game g = quiet();
     CHECK_FALSE(g.levelUp(Stat::Vigor));
     g.setSouls(10000);
-    const float before = g.maxHealth();
+    const float before = g.player().maxHealth();
     CHECK(g.levelUp(Stat::Vigor));
-    CHECK(g.maxHealth() > before);
+    CHECK(g.player().maxHealth() > before);
     g.setHealth(10.0f);
     g.step(press(&Input::interact));
-    CHECK(g.health() == doctest::Approx(g.maxHealth()));
+    CHECK(g.player().health() == doctest::Approx(g.player().maxHealth()));
     g.setHealth(10.0f);
     g.step(press(&Input::interact));
-    CHECK(g.health() == doctest::Approx(10.0f).epsilon(0.05));
+    CHECK(g.player().health() == doctest::Approx(10.0f).epsilon(0.05));
     g.setPlayer(g.dungeon().trapdoor(), 0.0f);
     CHECK_FALSE(g.levelUp(Stat::Strength));
 }
@@ -297,14 +297,14 @@ TEST_CASE("Chests offer three relics to choose from; the world waits") {
     REQUIRE(g.choosingRelic());
     const auto choice = g.relicChoice();
     CHECK(choice[0] != choice[1]);
-    const glm::vec3 p = g.playerPosition();
+    const glm::vec3 p = g.player().position();
     Input walk;
     walk.move = {1.0f, 0.0f};
     run(g, 0.5f, walk);
-    CHECK(g.playerPosition() == p); // Frozen while choosing
+    CHECK(g.player().position() == p); // Frozen while choosing
     g.chooseRelic(1);
     CHECK_FALSE(g.choosingRelic());
-    if (choice[1].kind == OfferKind::Relic) CHECK(g.hasRelic(choice[1].relic));
+    if (choice[1].kind == OfferKind::Relic) CHECK(g.player().hasRelic(choice[1].relic));
 }
 
 TEST_CASE("Relic kinds: stacks add up, softcapped relics approach their cap, unique ones count once") {
@@ -330,23 +330,23 @@ TEST_CASE("Relic kinds: stacks add up, softcapped relics approach their cap, uni
     }
     // Copies change the numbers
     Game g = quiet();
-    const int flasks = g.maxFlasks();
+    const int flasks = g.player().maxFlasks();
     g.giveRelic(Relic::DeepFlask);
     g.giveRelic(Relic::DeepFlask);
-    CHECK(g.maxFlasks() == flasks + 2);
-    CHECK(g.relicCopies(Relic::DeepFlask) == 2);
-    const float base = g.damageMultiplier(DamageType::Physical);
+    CHECK(g.player().maxFlasks() == flasks + 2);
+    CHECK(g.player().relicCopies(Relic::DeepFlask) == 2);
+    const float base = g.player().damageMultiplier(DamageType::Physical);
     g.giveRelic(Relic::Whetstone);
-    const float one = g.damageMultiplier(DamageType::Physical);
+    const float one = g.player().damageMultiplier(DamageType::Physical);
     g.giveRelic(Relic::Whetstone);
-    const float two = g.damageMultiplier(DamageType::Physical);
+    const float two = g.player().damageMultiplier(DamageType::Physical);
     CHECK(one == doctest::Approx(base * 1.15f));
     CHECK(two > one);
     CHECK(two < base * 1.30f); // Diminishing: the second copy is worth less than the first
     g.giveRelic(Relic::HollowCrown);
     g.giveRelic(Relic::HollowCrown);
-    CHECK(g.relicCopies(Relic::HollowCrown) == 1); // Unique
-    CHECK(g.relics().size() == 3);
+    CHECK(g.player().relicCopies(Relic::HollowCrown) == 1); // Unique
+    CHECK(g.player().relics().size() == 3);
 }
 
 TEST_CASE("Relic choices never run dry: only unique relics run out, and never twice in one choice") {
@@ -372,7 +372,7 @@ TEST_CASE("Relic choices never run dry: only unique relics run out, and never tw
     }
     int copies = 0;
     for (int i = 0; i < kRelicCount; ++i)
-        if (relicInfo(Relic(i)).kind != RelicKind::Unique) copies += g.relicCopies(Relic(i));
+        if (relicInfo(Relic(i)).kind != RelicKind::Unique) copies += g.player().relicCopies(Relic(i));
     CHECK(copies == chosen);
     CHECK(chosen > 150);
 }
@@ -380,24 +380,24 @@ TEST_CASE("Relic choices never run dry: only unique relics run out, and never tw
 TEST_CASE("Chests sometimes offer a free +1 on the weapon in hand, never past the max; bosses never") {
     Game g = quiet();
     int offered = 0;
-    for (int k = 0; k < 200 && g.weaponLevel() < kMaxWeaponLevel; ++k) {
+    for (int k = 0; k < 200 && g.player().weaponLevel() < kMaxWeaponLevel; ++k) {
         g.offerRelicChoice(RelicSource::Chest);
         const std::array<Offer, 3> choice = g.relicChoice();
         CHECK(choice[0].kind == OfferKind::Relic);
         CHECK(choice[1].kind != OfferKind::WeaponUpgrade);
         if (choice[2].kind == OfferKind::WeaponUpgrade) {
             ++offered;
-            const int before = g.weaponLevel();
-            const int souls = g.souls();
+            const int before = g.player().weaponLevel();
+            const int souls = g.player().souls();
             g.chooseRelic(2);
-            CHECK(g.weaponLevel() == before + 1);
-            CHECK(g.souls() == souls); // Free
+            CHECK(g.player().weaponLevel() == before + 1);
+            CHECK(g.player().souls() == souls); // Free
         } else {
             g.chooseRelic(-1);
         }
     }
     CHECK(offered == kMaxWeaponLevel);
-    CHECK(g.weaponLevel() == kMaxWeaponLevel);
+    CHECK(g.player().weaponLevel() == kMaxWeaponLevel);
     for (int k = 0; k < 50; ++k) { // Maxed out: never offered again
         g.offerRelicChoice(RelicSource::Treasure);
         CHECK(g.relicChoice()[2].kind == OfferKind::Relic);
@@ -417,29 +417,29 @@ TEST_CASE("Consumables: the button uses the selected one, the next kind follows,
     CHECK(hasEvent(g, EventKind::NoConsumable));
     g.giveConsumable(Consumable::ClearDraught, 1);
     g.giveConsumable(Consumable::EmberOil, 20);
-    CHECK(g.consumables(Consumable::EmberOil) == kMaxConsumables);
-    CHECK(g.selectedConsumable() == Consumable::ClearDraught); // The first one taken
+    CHECK(g.player().consumables(Consumable::EmberOil) == kMaxConsumables);
+    CHECK(g.player().selectedConsumable() == Consumable::ClearDraught); // The first one taken
     g.setStamina(1.0f);
     g.step(press(&Input::item));
-    CHECK(g.action() == PlayerAction::UseItem);
+    CHECK(g.player().action() == PlayerAction::UseItem);
     run(g, kItems.useTime);
-    CHECK(g.stamina() == doctest::Approx(g.maxStamina()).epsilon(0.02));
-    CHECK(g.draughtLeft() > 0.0f);
-    CHECK(g.consumables(Consumable::ClearDraught) == 0);
-    CHECK(g.selectedConsumable() == Consumable::EmberOil); // Ran out: the next kind
-    g.selectConsumable(Consumable::AshWard);               // Not in the bag: ignored
-    CHECK(g.selectedConsumable() == Consumable::EmberOil);
+    CHECK(g.player().stamina() == doctest::Approx(g.player().maxStamina()).epsilon(0.02));
+    CHECK(g.player().draughtLeft() > 0.0f);
+    CHECK(g.player().consumables(Consumable::ClearDraught) == 0);
+    CHECK(g.player().selectedConsumable() == Consumable::EmberOil); // Ran out: the next kind
+    g.selectConsumable(Consumable::AshWard);                        // Not in the bag: ignored
+    CHECK(g.player().selectedConsumable() == Consumable::EmberOil);
 }
 
 TEST_CASE("Buffs: oil adds damage, the ward cuts it, the lure doubles souls until the next floor") {
     Game g = quiet();
-    const float base = g.damageMultiplier(DamageType::Physical);
+    const float base = g.player().damageMultiplier(DamageType::Physical);
     g.giveConsumable(Consumable::EmberOil);
     g.step(press(&Input::item));
     run(g, kItems.useTime);
-    CHECK(g.damageMultiplier(DamageType::Physical) == doctest::Approx(base * kItems.oilDamage));
+    CHECK(g.player().damageMultiplier(DamageType::Physical) == doctest::Approx(base * kItems.oilDamage));
     run(g, kItems.oilTime);
-    CHECK(g.damageMultiplier(DamageType::Physical) == doctest::Approx(base)); // Worn off
+    CHECK(g.player().damageMultiplier(DamageType::Physical) == doctest::Approx(base)); // Worn off
 
     // The ward: the same blow hurts less
     auto blow = [](bool ward) {
@@ -451,9 +451,9 @@ TEST_CASE("Buffs: oil adds damage, the ward cuts it, the lure doubles souls unti
         }
         h.addEnemy(EnemyKind::Minion, ahead(h, 1.5f), 0.0f);
         h.enemy(0).state = EnemyState::Windup;
-        const float before = h.health();
+        const float before = h.player().health();
         run(h, 1.5f);
-        return before - h.health();
+        return before - h.player().health();
     };
     const float plain = blow(false), warded = blow(true);
     REQUIRE(plain > 0.0f);
@@ -469,41 +469,41 @@ TEST_CASE("Buffs: oil adds damage, the ward cuts it, the lure doubles souls unti
         }
         h.addEnemy(EnemyKind::Minion, ahead(h, 1.2f), 0.0f);
         h.enemy(0).health = 1.0f;
-        const int before = h.souls();
+        const int before = h.player().souls();
         for (int i = 0; i < 4 && h.enemy(0).alive(); ++i) {
             h.step(press(&Input::light));
             run(h, 0.8f);
         }
         CHECK_FALSE(h.enemy(0).alive());
-        return h.souls() - before;
+        return h.player().souls() - before;
     };
     CHECK(souls(true) == 2 * souls(false));
     Game h = quiet();
     h.giveConsumable(Consumable::SoulLure);
     h.step(press(&Input::item));
     run(h, kItems.useTime);
-    CHECK(h.soulLure());
+    CHECK(h.player().soulLure());
     h.startFloor(2);
-    CHECK_FALSE(h.soulLure());
+    CHECK_FALSE(h.player().soulLure());
 }
 
 TEST_CASE("Thrown: a knife flies straight into a foe; a firebomb bursts in an area and leaves fire") {
     Game g = quiet();
     const glm::vec3 dir = clearAhead(g, 7.0f);
-    g.addEnemy(EnemyKind::Brute, g.playerPosition() + dir * 6.0f, 0.0f);
+    g.addEnemy(EnemyKind::Brute, g.player().position() + dir * 6.0f, 0.0f);
     g.enemy(0).state = EnemyState::Idle;
     const float full = g.enemy(0).health;
     g.giveConsumable(Consumable::ThrowingKnife);
     g.step(press(&Input::item));
-    CHECK(g.action() == PlayerAction::Throw);
+    CHECK(g.player().action() == PlayerAction::Throw);
     run(g, 1.0f);
     CHECK(g.enemy(0).health < full);
-    CHECK(g.health() == doctest::Approx(g.maxHealth()));
+    CHECK(g.player().health() == doctest::Approx(g.player().maxHealth()));
 
     Game b = quiet();
     const glm::vec3 d = clearAhead(b, 7.0f), side(d.z, 0.0f, -d.x);
-    b.addEnemy(EnemyKind::Brute, b.playerPosition() + d * 6.0f + side * 0.9f, 0.0f);
-    b.addEnemy(EnemyKind::Brute, b.playerPosition() + d * 6.0f - side * 0.9f, 0.0f);
+    b.addEnemy(EnemyKind::Brute, b.player().position() + d * 6.0f + side * 0.9f, 0.0f);
+    b.addEnemy(EnemyKind::Brute, b.player().position() + d * 6.0f - side * 0.9f, 0.0f);
     for (std::size_t i = 0; i < 2; ++i) b.enemy(i).state = EnemyState::Idle;
     b.giveConsumable(Consumable::Firebomb);
     b.step(press(&Input::item));
@@ -522,7 +522,7 @@ TEST_CASE("Thrown: a knife flies straight into a foe; a firebomb bursts in an ar
     CHECK(b.enemy(1).health < b.enemy(1).maxHealth);
     CHECK_FALSE(b.hazards().empty());
     for (const Hazard& h : b.hazards()) CHECK_FALSE(h.hurtsPlayer);
-    CHECK(b.health() == doctest::Approx(b.maxHealth()));
+    CHECK(b.player().health() == doctest::Approx(b.player().maxHealth()));
 }
 
 TEST_CASE("Chests sometimes offer a few consumables") {
@@ -535,9 +535,9 @@ TEST_CASE("Chests sometimes offer a few consumables") {
             ++offered;
             CHECK(o.count >= 2);
             CHECK(o.count <= 3);
-            const int before = g.consumables(o.item);
+            const int before = g.player().consumables(o.item);
             g.chooseRelic(1);
-            CHECK(g.consumables(o.item) == std::min(kMaxConsumables, before + o.count));
+            CHECK(g.player().consumables(o.item) == std::min(kMaxConsumables, before + o.count));
         } else {
             g.chooseRelic(-1);
         }
@@ -599,15 +599,15 @@ TEST_CASE("The soul altar sells two relics and a few consumables, each once, for
     CHECK_FALSE(g.buy(Shop::Altar, 0)); // Too poor
     g.setSouls(10000);
     const Relic r = stock[0].offer.relic;
-    const int copies = g.relicCopies(r);
+    const int copies = g.player().relicCopies(r);
     CHECK(g.buy(Shop::Altar, 0));
-    CHECK(g.souls() == 10000 - stock[0].price);
-    CHECK(g.relicCopies(r) == copies + 1);
+    CHECK(g.player().souls() == 10000 - stock[0].price);
+    CHECK(g.player().relicCopies(r) == copies + 1);
     CHECK(stock[0].sold);
     CHECK_FALSE(g.buy(Shop::Altar, 0)); // Once
     const Consumable c = stock[2].offer.item;
     CHECK(g.buy(Shop::Altar, 2));
-    CHECK(g.consumables(c) == stock[2].offer.count);
+    CHECK(g.player().consumables(c) == stock[2].offer.count);
     g.setPlayer(g.dungeon().playerStart(), 0.0f);
     CHECK_FALSE(g.buy(Shop::Altar, 1)); // Away from the altar
 }
@@ -630,7 +630,7 @@ TEST_CASE("The Peddler tempers the weapon again and again, for more than the for
         CHECK(cost > last);            // And dearer each time
         last = cost;
         CHECK(g.buy(Shop::Merchant, temper));
-        CHECK(g.weaponLevel() == level + 1);
+        CHECK(g.player().weaponLevel() == level + 1);
     }
     CHECK_FALSE(g.buy(Shop::Merchant, temper)); // Maxed out
 }
@@ -652,14 +652,14 @@ TEST_CASE("Second Wind stacks: each copy saves one more lethal hit per floor") {
         g.enemy(0).timer = 0.0f;
         g.enemy(0).struck = false;
         run(g, 2.0f);
-        CHECK_FALSE(g.dead());
+        CHECK_FALSE(g.player().dead());
     }
     g.setHealth(1.0f);
     g.enemy(0).state = EnemyState::Windup;
     g.enemy(0).timer = 0.0f;
     g.enemy(0).struck = false;
     run(g, 2.0f);
-    CHECK(g.dead());
+    CHECK(g.player().dead());
 }
 
 TEST_CASE("Weapons on the floor fill the empty hand, then go to the bag") {
@@ -671,12 +671,12 @@ TEST_CASE("Weapons on the floor fill the empty hand, then go to the bag") {
         g.setPlayer(g.weaponPickups()[0].position + glm::vec3(0.5f, 0, 0), 0.0f);
         REQUIRE(g.interaction() == Game::Interaction::Weapon);
         g.step(press(&Input::interact));
-        CHECK(g.weapon() == found);
-        CHECK(g.otherWeapon() == WeaponId::Sword);
+        CHECK(g.player().weapon() == found);
+        CHECK(g.player().otherWeapon() == WeaponId::Sword);
         CHECK(g.weaponPickups()[0].taken);
         g.step(press(&Input::swap));
-        CHECK(g.weapon() == WeaponId::Sword);
-        CHECK(g.storedWeapons().empty());
+        CHECK(g.player().weapon() == WeaponId::Sword);
+        CHECK(g.player().storedWeapons().empty());
         return;
     }
     FAIL("no floor with a weapon");
@@ -741,7 +741,7 @@ TEST_CASE("The boss room seals, the boss wakes, and the trapdoor opens when it d
     boss.health = 1.0f;
     boss.state = EnemyState::Stagger;
     g.setPlayer(boss.position + glm::vec3(0, 0, 2.2f), kPi);
-    g.setStamina(g.maxStamina());
+    g.setStamina(g.player().maxStamina());
     g.step(press(&Input::heavy));
     run(g, 1.5f);
     CHECK_FALSE(g.bossAlive());
@@ -752,7 +752,7 @@ TEST_CASE("The boss room seals, the boss wakes, and the trapdoor opens when it d
     run(g, 1.5f); // The rest of the swing
     g.setPlayer(center, 0.0f);
     CHECK(int(g.interaction()) == int(Game::Interaction::Descend));
-    CHECK(int(g.action()) == int(PlayerAction::Move));
+    CHECK(int(g.player().action()) == int(PlayerAction::Move));
     CHECK(g.hitstop() == 0.0f);
     CHECK_FALSE(g.choosingRelic());
     g.step(press(&Input::interact));
@@ -766,14 +766,14 @@ TEST_CASE("Death ends the run; Second Wind saves you once") {
     g.setHealth(1.0f);
     g.enemy(0).state = EnemyState::Windup;
     run(g, 2.0f);
-    CHECK_FALSE(g.dead());
+    CHECK_FALSE(g.player().dead());
     CHECK(hasEvent(g, EventKind::SecondWind));
     g.setHealth(1.0f);
     g.enemy(0).state = EnemyState::Windup;
     g.enemy(0).timer = 0.0f;
     g.enemy(0).struck = false;
     run(g, 2.0f);
-    CHECK(g.dead());
+    CHECK(g.player().dead());
     CHECK(g.outcome() == RunOutcome::Died);
 }
 
@@ -792,7 +792,7 @@ TEST_CASE("Mage bolts hit enemies; enemy bolts can be rolled through") {
     run(r, r.windupTime(r.enemies()[0]) + 0.05f);
     CHECK(r.bolts().size() == 1);
     run(r, 0.6f);
-    CHECK(r.health() < r.maxHealth());
+    CHECK(r.player().health() < r.player().maxHealth());
 }
 
 TEST_CASE("Spike traps cycle and hurt") {
@@ -802,14 +802,14 @@ TEST_CASE("Spike traps cycle and hurt") {
         g.clearEnemies();
         g.setPlayer(g.dungeon().traps()[0].center, 0.0f);
         bool sawDown = false, sawUp = false;
-        for (int i = 0; i < 200 && !g.dead(); ++i) {
+        for (int i = 0; i < 200 && !g.player().dead(); ++i) {
             g.step({});
             sawDown |= g.trapState(0) == 0;
             sawUp |= g.trapState(0) == 2;
         }
         CHECK(sawDown);
         CHECK(sawUp);
-        CHECK(g.health() < g.maxHealth());
+        CHECK(g.player().health() < g.player().maxHealth());
         return;
     }
     FAIL("no floor with traps");
@@ -817,13 +817,13 @@ TEST_CASE("Spike traps cycle and hurt") {
 
 TEST_CASE("Glass Soul doubles damage and any hit kills") {
     Game g = quiet();
-    const float base = g.damageMultiplier();
+    const float base = g.player().damageMultiplier();
     g.giveRelic(Relic::GlassSoul);
-    CHECK(g.damageMultiplier() == doctest::Approx(base * 2.0f));
+    CHECK(g.player().damageMultiplier() == doctest::Approx(base * 2.0f));
     g.addEnemy(EnemyKind::Minion, ahead(g, 1.5f), 0.0f);
     g.enemy(0).state = EnemyState::Windup;
     run(g, 1.5f);
-    CHECK(g.dead());
+    CHECK(g.player().dead());
 }
 
 TEST_CASE("The same seed and inputs give the same run") {
@@ -835,8 +835,8 @@ TEST_CASE("The same seed and inputs give the same run") {
         a.step(in);
         b.step(in);
     }
-    CHECK(a.playerPosition() == b.playerPosition());
-    CHECK(a.health() == b.health());
+    CHECK(a.player().position() == b.player().position());
+    CHECK(a.player().health() == b.player().health());
     for (std::size_t i = 0; i < a.enemies().size(); ++i)
         CHECK(a.enemies()[i].position == b.enemies()[i].position);
 }
@@ -847,17 +847,17 @@ TEST_CASE("The forge upgrades the weapon in hand with souls") {
         if (!g.dungeon().hasForge()) continue;
         g.clearEnemies();
         g.setSouls(100000);
-        const float before = g.currentAttack().damage;
+        const float before = g.player().currentAttack().damage;
         (void)before;
         g.setPlayer(g.dungeon().forge() + glm::vec3(0, 0, 1.8f), kPi);
         REQUIRE(g.interaction() == Game::Interaction::Forge);
-        CHECK(g.weaponLevel() == 0);
+        CHECK(g.player().weaponLevel() == 0);
         const int cost = g.upgradeCost();
         CHECK(g.upgradeWeapon());
-        CHECK(g.weaponLevel() == 1);
-        CHECK(g.souls() == 100000 - cost);
+        CHECK(g.player().weaponLevel() == 1);
+        CHECK(g.player().souls() == 100000 - cost);
         for (int i = 0; i < 10; ++i) g.upgradeWeapon();
-        CHECK(g.weaponLevel() == kMaxWeaponLevel);
+        CHECK(g.player().weaponLevel() == kMaxWeaponLevel);
         g.setPlayer(g.dungeon().bonfire(), 0.0f);
         CHECK_FALSE(g.upgradeWeapon());
         return;
@@ -885,19 +885,23 @@ TEST_CASE("Floor items reveal the map") {
 TEST_CASE("Races trade health and damage for speed; the human is the baseline") {
     auto make = [](Race r) { return Game(5, {PlayerClass::Knight, 0, r}); };
     const Game human = make(Race::Human), elf = make(Race::Elf), orc = make(Race::Orc);
-    CHECK(human.maxHealth() == doctest::Approx(100.0f)); // The knight's Vigor 3
-    CHECK(human.damageMultiplier(DamageType::Physical) == doctest::Approx(1.0f));
-    CHECK(human.damageMultiplier(DamageType::Magic) == doctest::Approx(1.0f));
-    CHECK(orc.maxHealth() > human.maxHealth());
+    CHECK(human.player().maxHealth() == doctest::Approx(100.0f)); // The knight's Vigor 3
+    CHECK(human.player().damageMultiplier(DamageType::Physical) == doctest::Approx(1.0f));
+    CHECK(human.player().damageMultiplier(DamageType::Magic) == doctest::Approx(1.0f));
+    CHECK(orc.player().maxHealth() > human.player().maxHealth());
     // Orcs hit harder with weapons, elves with magic; each is weaker at the other
-    CHECK(orc.damageMultiplier(DamageType::Physical) > human.damageMultiplier(DamageType::Physical));
-    CHECK(orc.damageMultiplier(DamageType::Magic) < human.damageMultiplier(DamageType::Magic));
-    CHECK(elf.damageMultiplier(DamageType::Magic) > human.damageMultiplier(DamageType::Magic));
-    CHECK(elf.damageMultiplier(DamageType::Physical) < human.damageMultiplier(DamageType::Physical));
-    CHECK(orc.moveSpeed() < human.moveSpeed());
-    CHECK(elf.maxHealth() < human.maxHealth());
-    CHECK(elf.moveSpeed() > human.moveSpeed());
-    CHECK(orc.health() == doctest::Approx(orc.maxHealth())); // Starts full
+    CHECK(orc.player().damageMultiplier(DamageType::Physical) >
+          human.player().damageMultiplier(DamageType::Physical));
+    CHECK(orc.player().damageMultiplier(DamageType::Magic) <
+          human.player().damageMultiplier(DamageType::Magic));
+    CHECK(elf.player().damageMultiplier(DamageType::Magic) >
+          human.player().damageMultiplier(DamageType::Magic));
+    CHECK(elf.player().damageMultiplier(DamageType::Physical) <
+          human.player().damageMultiplier(DamageType::Physical));
+    CHECK(orc.player().moveSpeed() < human.player().moveSpeed());
+    CHECK(elf.player().maxHealth() < human.player().maxHealth());
+    CHECK(elf.player().moveSpeed() > human.player().moveSpeed());
+    CHECK(orc.player().health() == doctest::Approx(orc.player().maxHealth())); // Starts full
 
     // Attack speed: the same light attack ends sooner for the elf, later for the orc
     auto attackSteps = [&](Race r) {
@@ -905,7 +909,7 @@ TEST_CASE("Races trade health and damage for speed; the human is the baseline") 
         g.clearEnemies();
         g.step(press(&Input::light));
         int steps = 1;
-        while (g.action() == PlayerAction::LightAttack && steps < 600) {
+        while (g.player().action() == PlayerAction::LightAttack && steps < 600) {
             g.step({});
             ++steps;
         }
@@ -920,8 +924,8 @@ TEST_CASE("Staffs deal magic damage: an elf mage's bolt hurts more than an orc's
     auto boltDamage = [](Race r) {
         Game g(5, {PlayerClass::Mage, 0, r});
         g.clearEnemies();
-        g.setPlayer(g.playerPosition(), kPi);
-        CHECK(g.weaponDamageType() == DamageType::Magic);
+        g.setPlayer(g.player().position(), kPi);
+        CHECK(g.player().weaponDamageType() == DamageType::Magic);
         g.addEnemy(EnemyKind::Warrior, ahead(g, 3.0f), 0.0f);
         const float hp = g.enemies()[0].health;
         g.step(press(&Input::light));
@@ -932,7 +936,7 @@ TEST_CASE("Staffs deal magic damage: an elf mage's bolt hurts more than an orc's
     CHECK(human > 0.0f);
     CHECK(elf > human);
     CHECK(orc < human);
-    CHECK(quiet().weaponDamageType() == DamageType::Physical); // The knight's sword
+    CHECK(quiet().player().weaponDamageType() == DamageType::Physical); // The knight's sword
 }
 
 namespace {
@@ -951,41 +955,41 @@ namespace {
 
 TEST_CASE("Classes start in their armour; the knight's is heavy, the mage's light") {
     const Game knight = quiet(PlayerClass::Knight), mage = quiet(PlayerClass::Mage);
-    CHECK(knight.armor(ArmorSlot::Helm) == ArmorId::PlateHelm);
-    CHECK(knight.armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
-    CHECK(mage.armor(ArmorSlot::Chest) == ArmorId::Count);
-    CHECK(knight.equipLoad() > mage.equipLoad());
-    CHECK(knight.defence() > mage.defence());
-    CHECK(knight.poise() > mage.poise());
+    CHECK(knight.player().armor(ArmorSlot::Helm) == ArmorId::PlateHelm);
+    CHECK(knight.player().armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
+    CHECK(mage.player().armor(ArmorSlot::Chest) == ArmorId::Count);
+    CHECK(knight.player().equipLoad() > mage.player().equipLoad());
+    CHECK(knight.player().defence() > mage.player().defence());
+    CHECK(knight.player().poise() > mage.player().poise());
 }
 
 TEST_CASE("Armour trades speed for defence: no armour moves and rolls faster but takes more damage") {
     Game armoured = quiet(), naked = bare();
-    CHECK(naked.moveSpeed() > armoured.moveSpeed());
-    CHECK(naked.rollSpeed() > armoured.rollSpeed());
-    CHECK(naked.defence() == doctest::Approx(0.0f));
+    CHECK(naked.player().moveSpeed() > armoured.player().moveSpeed());
+    CHECK(naked.player().rollSpeed() > armoured.player().rollSpeed());
+    CHECK(naked.player().defence() == doctest::Approx(0.0f));
     // The same blow from the same warrior
     auto blow = [](Game& g) {
         g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
         g.enemy(0).state = EnemyState::Windup;
         run(g, 1.3f);
-        return g.maxHealth() - g.health();
+        return g.player().maxHealth() - g.player().health();
     };
     const float a = blow(armoured), n = blow(naked);
     CHECK(a > 0.0f);
     CHECK(n > a);
-    CHECK(a == doctest::Approx(n * (1.0f - armoured.defence())).epsilon(0.02));
+    CHECK(a == doctest::Approx(n * (1.0f - armoured.player().defence())).epsilon(0.02));
     // And rolls cover more ground without armour
     auto rollDistance = [](Game& g) {
         g.clearEnemies();
         g.setPlayer(g.dungeon().bonfire() + glm::vec3(1.5f, 0.0f, 0.0f), 0.0f);
-        const glm::vec3 from = g.playerPosition();
+        const glm::vec3 from = g.player().position();
         Input in;
         in.roll = true;
         in.move = {1.0f, 0.0f}; // Away from the bonfire, across the room
         g.step(in);
         run(g, 0.7f);
-        return glm::length(g.playerPosition() - from);
+        return glm::length(g.player().position() - from);
     };
     Game r1 = quiet(), r2 = bare();
     CHECK(rollDistance(r2) > rollDistance(r1));
@@ -1006,11 +1010,11 @@ TEST_CASE("Poise soaks blows until it breaks; without armour every blow staggers
     bool flinched = false;
     for (int i = 0; i < 48 && !hasEvent(knight, EventKind::PoiseHeld); ++i) {
         knight.step({});
-        flinched |= knight.action() == PlayerAction::Hit;
+        flinched |= knight.player().action() == PlayerAction::Hit;
     }
     CHECK(hasEvent(knight, EventKind::PoiseHeld));
     CHECK_FALSE(flinched);
-    CHECK(knight.health() < knight.maxHealth()); // Still hurt, just not staggered
+    CHECK(knight.player().health() < knight.player().maxHealth()); // Still hurt, just not staggered
 }
 
 TEST_CASE("Gear changes only at a bonfire; what is taken off goes to the bag") {
@@ -1018,21 +1022,21 @@ TEST_CASE("Gear changes only at a bonfire; what is taken off goes to the bag") {
     g.setPlayer(g.dungeon().trapdoor() + glm::vec3(2.5f, 0.0f, 0.0f), 0.0f);
     REQUIRE_FALSE(g.nearBonfire());
     g.giveArmor(ArmorId::LeatherJerkin);
-    REQUIRE(g.storedArmor().size() == 1);
+    REQUIRE(g.player().storedArmor().size() == 1);
     CHECK_FALSE(g.equipArmor(0)); // Not at a bonfire
     CHECK_FALSE(g.unequipArmor(ArmorSlot::Helm));
-    CHECK(g.armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
+    CHECK(g.player().armor(ArmorSlot::Chest) == ArmorId::PlateCuirass);
 
     atBonfire(g);
-    const float speed = g.moveSpeed();
+    const float speed = g.player().moveSpeed();
     CHECK(g.equipArmor(0));
-    CHECK(g.armor(ArmorSlot::Chest) == ArmorId::LeatherJerkin);
-    REQUIRE(g.storedArmor().size() == 1);
-    CHECK(g.storedArmor()[0] == ArmorId::PlateCuirass); // Swapped into the bag
-    CHECK(g.moveSpeed() > speed);
+    CHECK(g.player().armor(ArmorSlot::Chest) == ArmorId::LeatherJerkin);
+    REQUIRE(g.player().storedArmor().size() == 1);
+    CHECK(g.player().storedArmor()[0] == ArmorId::PlateCuirass); // Swapped into the bag
+    CHECK(g.player().moveSpeed() > speed);
     CHECK(g.unequipArmor(ArmorSlot::Helm));
-    CHECK(g.armor(ArmorSlot::Helm) == ArmorId::Count);
-    CHECK(g.storedArmor().size() == 2);
+    CHECK(g.player().armor(ArmorSlot::Helm) == ArmorId::Count);
+    CHECK(g.player().storedArmor().size() == 2);
     CHECK(hasEvent(g, EventKind::GearChanged));
 }
 
@@ -1046,23 +1050,24 @@ TEST_CASE("Weapons in the bag: two in hand, the rest stored; one weapon always s
             if (g.interaction() != Game::Interaction::Weapon) break;
             g.step(press(&Input::interact));
         }
-        if (g.storedWeapons().size() != 1) continue; // Pickups too close together to take one at a time
-        const WeaponId stored = g.storedWeapons()[0].weapon;
-        CHECK(g.otherWeapon() != WeaponId::Count);
+        if (g.player().storedWeapons().size() != 1)
+            continue; // Pickups too close together to take one at a time
+        const WeaponId stored = g.player().storedWeapons()[0].weapon;
+        CHECK(g.player().otherWeapon() != WeaponId::Count);
         CHECK_FALSE(g.equipWeapon(0, 0)); // Not at a bonfire
 
         atBonfire(g);
         CHECK(g.storeWeapon(1)); // The second hand goes to the bag...
-        CHECK(g.storedWeapons().size() == 2);
-        CHECK(g.otherWeapon() == WeaponId::Count);
+        CHECK(g.player().storedWeapons().size() == 2);
+        CHECK(g.player().otherWeapon() == WeaponId::Count);
         CHECK_FALSE(g.storeWeapon(0)); // ...but the last weapon stays in hand
         CHECK_FALSE(g.storeWeapon(1));
-        CHECK(g.weapon() != WeaponId::Count);
+        CHECK(g.player().weapon() != WeaponId::Count);
         std::size_t index = 0;
-        while (g.storedWeapons()[index].weapon != stored) ++index;
+        while (g.player().storedWeapons()[index].weapon != stored) ++index;
         CHECK(g.equipWeapon(index, 1));
-        CHECK(g.storedWeapons().size() == 1);
-        CHECK(g.otherWeapon() == stored); // Into hand 1; hand 0 stays in use
+        CHECK(g.player().storedWeapons().size() == 1);
+        CHECK(g.player().otherWeapon() == stored); // Into hand 1; hand 0 stays in use
         return;
     }
     FAIL("no floor with two weapons");
@@ -1077,8 +1082,8 @@ TEST_CASE("Floors hold armour pieces to find; they go to the bag") {
         g.setPlayer(g.armorPickups()[0].position + glm::vec3(0.5f, 0, 0), 0.0f);
         REQUIRE(g.interaction() == Game::Interaction::Armor);
         g.step(press(&Input::interact));
-        REQUIRE(g.storedArmor().size() == 1);
-        CHECK(g.storedArmor()[0] == found);
+        REQUIRE(g.player().storedArmor().size() == 1);
+        CHECK(g.player().storedArmor()[0] == found);
         CHECK(g.armorPickups()[0].taken);
         CHECK(hasEvent(g, EventKind::ArmorTaken));
         return;
@@ -1088,45 +1093,48 @@ TEST_CASE("Floors hold armour pieces to find; they go to the bag") {
 
 TEST_CASE("Attributes: a weapon hits weaker below its requirements and scales with its own mix above them") {
     Game g = quiet(); // Knight: Strength 2, Dexterity 2, Intelligence 1; the sword asks 2 / 2 / 0
-    CHECK(g.level(Stat::Strength) == hd::classDef(PlayerClass::Knight).stats[std::size_t(Stat::Strength)]);
-    CHECK(g.meetsRequirements(WeaponId::Sword));
-    CHECK(g.attributeFactor(WeaponId::Sword) == doctest::Approx(1.0f));
+    CHECK(g.player().level(Stat::Strength) ==
+          hd::classDef(PlayerClass::Knight).stats[std::size_t(Stat::Strength)]);
+    CHECK(g.player().meetsRequirements(WeaponId::Sword));
+    CHECK(g.player().attributeFactor(WeaponId::Sword) == doctest::Approx(1.0f));
     // The greataxe asks for Strength 5: three points short
-    CHECK_FALSE(g.meetsRequirements(WeaponId::Greataxe));
-    CHECK(g.attributeFactor(WeaponId::Greataxe) ==
+    CHECK_FALSE(g.player().meetsRequirements(WeaponId::Greataxe));
+    CHECK(g.player().attributeFactor(WeaponId::Greataxe) ==
           doctest::Approx(1.0f - 3 * g.rules.player.penaltyPerMissing));
     // The staff asks for Intelligence 4: far short, but never below the floor
     g.setSouls(1000000);
-    CHECK(g.attributeFactor(WeaponId::Staff) >= g.rules.player.minRequirementFactor);
+    CHECK(g.player().attributeFactor(WeaponId::Staff) >= g.rules.player.minRequirementFactor);
 
     // Strength adds to the sword at half rate (a Strength / Dexterity mix), Intelligence adds nothing
     CHECK(g.levelUp(Stat::Strength));
-    CHECK(g.attributeFactor(WeaponId::Sword) == doctest::Approx(1.0f + 0.5f * g.rules.player.damagePerPoint));
-    const float sword = g.attributeFactor(WeaponId::Sword);
+    CHECK(g.player().attributeFactor(WeaponId::Sword) ==
+          doctest::Approx(1.0f + 0.5f * g.rules.player.damagePerPoint));
+    const float sword = g.player().attributeFactor(WeaponId::Sword);
     CHECK(g.levelUp(Stat::Intelligence));
-    CHECK(g.attributeFactor(WeaponId::Sword) == doctest::Approx(sword));
-    CHECK(g.attributeFactor(WeaponId::Staff) > g.rules.player.minRequirementFactor);
-    CHECK(g.levelsBought() == 2);
+    CHECK(g.player().attributeFactor(WeaponId::Sword) == doctest::Approx(sword));
+    CHECK(g.player().attributeFactor(WeaponId::Staff) > g.rules.player.minRequirementFactor);
+    CHECK(g.player().levelsBought() == 2);
 }
 
 TEST_CASE("Any class can grow into another build: a knight raises Intelligence and casts at full strength") {
     Game knight = quiet();
     knight.setSouls(1000000);
     knight.giveWeapon(WeaponId::Staff);
-    const float weak = knight.attributeFactor(WeaponId::Staff);
-    while (!knight.meetsRequirements(WeaponId::Staff)) REQUIRE(knight.levelUp(Stat::Intelligence));
-    CHECK(knight.attributeFactor(WeaponId::Staff) == doctest::Approx(1.0f));
-    CHECK(knight.attributeFactor(WeaponId::Staff) > weak);
-    CHECK(knight.weaponDamageType() == DamageType::Magic);
+    const float weak = knight.player().attributeFactor(WeaponId::Staff);
+    while (!knight.player().meetsRequirements(WeaponId::Staff)) REQUIRE(knight.levelUp(Stat::Intelligence));
+    CHECK(knight.player().attributeFactor(WeaponId::Staff) == doctest::Approx(1.0f));
+    CHECK(knight.player().attributeFactor(WeaponId::Staff) > weak);
+    CHECK(knight.player().weaponDamageType() == DamageType::Magic);
     // Same weapon, same attributes: the knight's staff hits like the mage's
     Game mage(5, {PlayerClass::Mage, 0});
-    CHECK(knight.attributeFactor(WeaponId::Staff) == doctest::Approx(mage.attributeFactor(WeaponId::Staff)));
+    CHECK(knight.player().attributeFactor(WeaponId::Staff) ==
+          doctest::Approx(mage.player().attributeFactor(WeaponId::Staff)));
     // Parrying bare-handed belongs to the daggers, not to the rogue
     knight.giveWeapon(WeaponId::Daggers);
-    CHECK(knight.canParry());
+    CHECK(knight.player().canParry());
     Game rogue(5, {PlayerClass::Rogue, 0});
     rogue.giveWeapon(WeaponId::Greataxe);
-    CHECK_FALSE(rogue.canParry());
+    CHECK_FALSE(rogue.player().canParry());
 }
 
 TEST_CASE("Each class keeps one small trait for the whole run") {
@@ -1140,13 +1148,13 @@ TEST_CASE("Each class keeps one small trait for the whole run") {
         bool blocked = false;
         for (int i = 0; i < 240 && !blocked; ++i) {
             g.events().clear();
-            const float before = g.stamina();
+            const float before = g.player().stamina();
             g.step(block);
             for (const Event& e : g.events())
                 if (e.kind == EventKind::Blocked) {
                     blocked = true;
                     const float expected = float(e.value) * shieldDef(ArmorId::KiteShield).stamina * 0.75f;
-                    CHECK(before - g.stamina() == doctest::Approx(expected).epsilon(0.08));
+                    CHECK(before - g.player().stamina() == doctest::Approx(expected).epsilon(0.08));
                 }
         }
         CHECK(blocked);
@@ -1154,14 +1162,15 @@ TEST_CASE("Each class keeps one small trait for the whole run") {
     // Barbarian: more poise from the same armour
     Game barbarian = quiet(PlayerClass::Barbarian), knight = quiet();
     for (int s = 0; s < hd::kArmorSlotCount; ++s)
-        barbarian.setArmor(ArmorSlot(s), knight.armor(ArmorSlot(s)));
-    CHECK(barbarian.poise() == doctest::Approx(knight.poise() * 1.15f));
+        barbarian.setArmor(ArmorSlot(s), knight.player().armor(ArmorSlot(s)));
+    CHECK(barbarian.player().poise() == doctest::Approx(knight.player().poise() * 1.15f));
     // Mage: the same staff swing costs the mage less stamina than the knight
     Game mage = quiet(PlayerClass::Mage);
     knight.giveWeapon(WeaponId::Staff);
     knight.step(press(&Input::light));
     mage.step(press(&Input::light));
-    CHECK(mage.maxStamina() - mage.stamina() < knight.maxStamina() - knight.stamina());
+    CHECK(mage.player().maxStamina() - mage.player().stamina() <
+          knight.player().maxStamina() - knight.player().stamina());
     // Every trait has a line for the menus
     for (int c = 0; c < kClassCount; ++c) CHECK_FALSE(classDef(PlayerClass(c)).trait.empty());
 }
@@ -1171,7 +1180,7 @@ TEST_CASE("A rogue's backstab beats the same daggers in a knight's hands") {
         Game g = quiet(c);
         g.giveWeapon(WeaponId::Daggers);
         g.setSouls(1000000); // The same Dexterity for both
-        while (g.level(Stat::Dexterity) < 4) REQUIRE(g.levelUp(Stat::Dexterity));
+        while (g.player().level(Stat::Dexterity) < 4) REQUIRE(g.levelUp(Stat::Dexterity));
         g.addEnemy(EnemyKind::Warrior, ahead(g, 1.4f), kPi); // Facing away from the player
         g.enemy(0).health = 1000.0f;
         g.step(press(&Input::light));
@@ -1185,23 +1194,23 @@ TEST_CASE("A rogue's backstab beats the same daggers in a knight's hands") {
 
 TEST_CASE("Shields are gear: any class can block with one; better shields cost weight") {
     Game mage = quiet(PlayerClass::Mage);
-    CHECK_FALSE(mage.canBlock());
+    CHECK_FALSE(mage.player().canBlock());
     atBonfire(mage);
     mage.giveWeapon(WeaponId::Sword);
     mage.giveArmor(ArmorId::KiteShield);
-    const float load = mage.equipLoad();
+    const float load = mage.player().equipLoad();
     CHECK(mage.equipArmor(0));
-    CHECK(mage.armor(ArmorSlot::Shield) == ArmorId::KiteShield);
-    CHECK(mage.canBlock());
-    CHECK(mage.equipLoad() > load);
+    CHECK(mage.player().armor(ArmorSlot::Shield) == ArmorId::KiteShield);
+    CHECK(mage.player().canBlock());
+    CHECK(mage.player().equipLoad() > load);
     mage.giveWeapon(WeaponId::Greataxe); // Two hands: the shield stays on the back
-    CHECK_FALSE(mage.canBlock());
+    CHECK_FALSE(mage.player().canBlock());
 
     Game knight = quiet();
     atBonfire(knight);
-    CHECK(knight.canBlock());
+    CHECK(knight.player().canBlock());
     CHECK(knight.unequipArmor(ArmorSlot::Shield));
-    CHECK_FALSE(knight.canBlock());
+    CHECK_FALSE(knight.player().canBlock());
 
     // A tower shield lets less through and costs less stamina than a wooden one, but weighs far more
     const ShieldDef wooden = shieldDef(ArmorId::WoodenShield), tower = shieldDef(ArmorId::TowerShield);
@@ -1220,7 +1229,7 @@ TEST_CASE("Shields are gear: any class can block with one; better shields cost w
 TEST_CASE("Lock-on only picks enemies the player can see, never through walls") {
     Game g = quiet();
     const Dungeon& d = g.dungeon();
-    const glm::vec3 me = g.playerPosition();
+    const glm::vec3 me = g.player().position();
     // A floor cell close by but hidden behind a wall
     glm::vec3 hidden{0.0f};
     bool found = false;

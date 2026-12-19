@@ -2,6 +2,7 @@
 
 #include "game/Dungeon.h"
 #include "game/Enemy.h"
+#include "game/Player.h"
 #include "game/Rules.h"
 
 #include <glm/glm.hpp>
@@ -20,21 +21,6 @@
 // every floor behind closing gates. Relic choices from chests, traps, breakable props. Permadeath: dying ends
 // the run.
 namespace hd {
-
-    enum class PlayerAction : std::uint8_t {
-        Move,
-        Roll,
-        LightAttack,
-        HeavyAttack,
-        Riposte,
-        Hit,
-        GuardBreak,
-        Parry, // Block + light: deflects a blow in its window, else open until it ends
-        Flask,
-        UseItem, // Drinking or rubbing a consumable
-        Throw,   // A firebomb or a knife
-        Dead
-    };
 
     enum class RunOutcome : std::uint8_t {
         Running,
@@ -106,10 +92,6 @@ namespace hd {
     };
 
     // A weapon in the bag (not in one of the two hands)
-    struct StoredWeapon {
-        WeaponId weapon = WeaponId::Sword;
-        int level = 0;
-    };
 
     struct FloorItem {
         glm::vec3 position{0.0f};
@@ -202,31 +184,19 @@ namespace hd {
     class Game {
     public:
         static constexpr float kStep = 1.0f / 60.0f;
-        Rules rules;
+        const Rules& rules = kRules;
 
         explicit Game(std::uint32_t runSeed = 1, RunConfig config = {});
         // While a relic choice is pending the world waits (no step happens)
         void step(const Input& input);
 
         // --- The run ---
+        const Player& player() const { return m_player; }
+        Player& player() { return m_player; } // Tests reach in; the view only reads
         std::uint32_t runSeed() const { return m_runSeed; }
-        PlayerClass playerClass() const { return m_config.playerClass; }
-        const ClassDef& classDef() const { return hd::classDef(m_config.playerClass); }
-        Race race() const { return m_config.race; }
-        const RaceDef& raceDef() const { return hd::raceDef(m_config.race); }
         int depth() const { return m_depth; }
         RunOutcome outcome() const { return m_outcome; }
-        int souls() const { return m_souls; }
         int kills() const { return m_kills; }
-        // An attribute: the class's start plus the levels bought for it this run
-        int level(Stat s) const { return classDef().stats[std::size_t(s)] + m_levels[std::size_t(s)]; }
-        int levelsBought() const;
-        int nextLevelCost() const { return Rules::levelCost(levelsBought()); }
-        bool hasRelic(Relic r) const { return m_relicCopies[std::size_t(r)] > 0; }
-        int relicCopies(Relic r) const { return m_relicCopies[std::size_t(r)]; }
-        // What the relics of a kind are worth, in first copies (Rules.h relicScale): 0 without it
-        float relicScale(Relic r) const { return hd::relicScale(relicInfo(r), relicCopies(r)); }
-        std::vector<Relic> relics() const; // The relics owned, each once (relicCopies says how many)
 
         // Relic choices: three to pick one from (from a chest, a shrine, a boss or a late start)
         bool choosingRelic() const { return !m_choices.empty(); }
@@ -234,54 +204,21 @@ namespace hd {
         int relicChoiceCount() const { return int(m_choices.size()); }
         void chooseRelic(int index); // 0..2; -1 = skip
 
-        // Consumables: counts in the bag, the one the button uses, and the effects running
-        int consumables(Consumable c) const { return m_consumables[std::size_t(c)]; }
-        Consumable selectedConsumable() const { return m_selected; } // Count = none
         void selectConsumable(Consumable c);
         void addConsumable(Consumable c, int count); // Up to kMaxConsumables; selects it if nothing is
-        float oilLeft() const { return m_oilTimer; }
-        float wardLeft() const { return m_wardTimer; }
-        float draughtLeft() const { return m_draughtTimer; }
-        bool soulLure() const { return m_soulLure; }
 
         // --- Weapons ---
-        WeaponId weapon() const { return m_weapons[std::size_t(m_slot)]; }
-        int weaponLevel() const { return m_weaponLevels[std::size_t(m_slot)]; }
-        int otherWeaponLevel() const { return m_weaponLevels[std::size_t(1 - m_slot)]; }
         // At the forge: souls for +1 on the weapon in hand (max kMaxWeaponLevel)
-        int upgradeCost() const { return Rules::forgeCost(weaponLevel()); }
+        int upgradeCost() const { return Rules::forgeCost(m_player.weaponLevel()); }
         bool upgradeWeapon();
-        WeaponId otherWeapon() const { return m_weapons[std::size_t(1 - m_slot)]; }
-        WeaponId weaponIn(int hand) const { return m_weapons[std::size_t(hand & 1)]; }
-        int weaponLevelIn(int hand) const { return m_weaponLevels[std::size_t(hand & 1)]; }
-        int activeHand() const { return m_slot; }
 
         // --- Armour and the bag ---
-        // Gear is seen anywhere but changed only at a bonfire; the bag holds any number of pieces
-        ArmorId armor(ArmorSlot slot) const { return m_armor[std::size_t(slot)]; }
-        const std::vector<ArmorId>& storedArmor() const { return m_storedArmor; }
-        const std::vector<StoredWeapon>& storedWeapons() const { return m_storedWeapons; }
         const std::vector<ArmorPickup>& armorPickups() const { return m_armorPickups; }
-        float defence() const;    // Fraction of damage taken off
-        float poise() const;      // Damage absorbed before flinching
-        float equipLoad() const;  // Total armour weight
-        float loadFactor() const; // 0 (no armour) .. 1 (heavyLoad or more)
-        float rollSpeed() const;
         bool canChangeGear() const;
         bool equipArmor(std::size_t bagIndex);            // Into its slot; what was there goes to the bag
         bool unequipArmor(ArmorSlot slot);                // Into the bag
         bool equipWeapon(std::size_t bagIndex, int hand); // Hand 0 or 1; what was there goes to the bag
         bool storeWeapon(int hand); // The hand not in use goes to the bag (one weapon always stays)
-        const WeaponDef& weaponDef() const { return hd::weaponDef(weapon()); }
-        // A shield on the arm and a one-handed weapon
-        bool canBlock() const {
-            return armor(ArmorSlot::Shield) != ArmorId::Count && weaponDef().grip == Grip::OneHanded;
-        }
-        bool canParry() const { return canBlock() || weaponScaling(weapon()).bareParry; }
-        // Damage × from the attributes for a weapon: under 1 below its requirements, over 1 above them
-        float attributeFactor(WeaponId w) const;
-        bool meetsRequirements(WeaponId w) const;
-        bool parrying() const; // In the active window of a parry
 
         // --- The floor ---
         const Dungeon& dungeon() const { return m_dungeon; }
@@ -310,25 +247,6 @@ namespace hd {
         float windupTime(const Enemy& e) const;
 
         // --- The player ---
-        glm::vec3 playerPosition() const { return m_position; }
-        float playerYaw() const { return m_yaw; }
-        float health() const { return m_health; }
-        float maxHealth() const;
-        float stamina() const { return m_stamina; }
-        float maxStamina() const;
-        int flasks() const { return m_flasks; }
-        int maxFlasks() const;
-        PlayerAction action() const { return m_action; }
-        float actionTime() const { return m_actionTime; } // Seconds into the current action
-        int comboStep() const { return m_comboStep; }     // Light attack in the chain (0..2)
-        bool blocking() const { return m_blocking; }
-        bool invulnerable() const;
-        bool dead() const { return m_action == PlayerAction::Dead; }
-        float damageMultiplier(DamageType type = DamageType::Physical) const;
-        DamageType weaponDamageType() const; // Magic for staffs and wands
-        float moveSpeed() const;
-        float rollTime() const { return rules.player.rollTime; }
-        const AttackDef& currentAttack() const;
 
         // What E would do here (for the prompt)
         enum class Interaction : std::uint8_t {
@@ -359,15 +277,15 @@ namespace hd {
 
         // Tests
         void setPlayer(const glm::vec3& position, float yaw);
-        void setStamina(float stamina) { m_stamina = stamina; }
-        void setHealth(float health) { m_health = health; }
-        void setSouls(int souls) { m_souls = souls; }
+        void setStamina(float stamina) { m_player.m_stamina = stamina; }
+        void setHealth(float health) { m_player.m_health = health; }
+        void setSouls(int souls) { m_player.m_souls = souls; }
         void giveRelic(Relic r) { addRelic(r); }
         void giveConsumable(Consumable c, int count = 1) { addConsumable(c, count); }
         void offerRelicChoice(RelicSource source) { offerRelics(source, 0); }
-        void giveWeapon(WeaponId w) { m_weapons[std::size_t(m_slot)] = w; }
-        void giveArmor(ArmorId a) { m_storedArmor.push_back(a); }
-        void setArmor(ArmorSlot slot, ArmorId a) { m_armor[std::size_t(slot)] = a; }
+        void giveWeapon(WeaponId w) { m_player.m_weapons[std::size_t(m_player.m_slot)] = w; }
+        void giveArmor(ArmorId a) { m_player.m_storedArmor.push_back(a); }
+        void setArmor(ArmorSlot slot, ArmorId a) { m_player.m_armor[std::size_t(slot)] = a; }
         Enemy& enemy(std::size_t i) { return m_enemies[i]; }
         void clearEnemies();
         void addEnemy(EnemyKind kind, const glm::vec3& position, float yaw = 0.0f, Elite elite = Elite::None);
@@ -375,9 +293,10 @@ namespace hd {
         void clearHitstop() { m_hitstop = 0.0f; }
 
     private:
-        friend class Enemy; // Its AI reads the world and acts on it (moves, hits, casts, summons)
+        // The hero and the creatures read the world and act on it (move, hit, cast, summon, open, buy)
+        friend class Player;
+        friend class Enemy;
 
-        void updatePlayer(const Input& input);
         void updateAttack();
         void updateBolts();
         void updateHazards();
@@ -403,32 +322,21 @@ namespace hd {
         ArmorId randomArmor(std::uint32_t seed) const;
         void spawnSummons(const Enemy& caster);
         bool moveCapsule(glm::vec3& feet, const glm::vec3& delta, float radius, bool& grounded) const;
-        float attackDamage(const AttackDef& a) const;
-        float attackCost(const AttackDef& a) const;
 
         std::uint32_t m_runSeed = 1;
         RunConfig m_config;
         int m_depth = 1;
         RunOutcome m_outcome = RunOutcome::Running;
-        int m_souls = 0;
         int m_kills = 0;
-        std::array<int, kStatCount> m_levels{};
-        std::array<std::uint8_t, kRelicCount> m_relicCopies{};
         std::vector<std::array<Offer, 3>> m_choices;
         int m_choiceSalt = 0;
-        std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
-        int m_slot = 0;
-        std::array<ArmorId, kArmorSlotCount> m_armor{};
-        std::vector<ArmorId> m_storedArmor;
-        std::vector<StoredWeapon> m_storedWeapons;
         std::vector<ArmorPickup> m_armorPickups;
-        float m_poiseDamage = 0.0f, m_poiseTimer = 0.0f;
-        std::array<int, 2> m_weaponLevels{0, 0};
         std::vector<FloorItem> m_items;
         bool m_mapRevealed = false;
         bool m_compass = false;
         bool m_lantern = false;
 
+        Player m_player; // The hero: state, gear, inventory
         Dungeon m_dungeon;
         EnemyList m_enemies;
         std::vector<Bolt> m_bolts;
@@ -441,39 +349,13 @@ namespace hd {
         bool m_rested = false;
         int m_boss = -1;
         bool m_bossFight = false;
-        int m_secondWindsUsed = 0; // This floor
-        std::array<std::uint8_t, kConsumableCount> m_consumables{};
+        int m_secondWindsUsed = 0;                    // This floor
         std::array<std::vector<ShopItem>, 2> m_stock; // By Shop
-        Consumable m_selected = Consumable::Count;
-        Consumable m_using = Consumable::Count; // During UseItem / Throw
-        bool m_itemDone = false;                // The effect started, or the item left the hand
-        float m_oilTimer = 0.0f, m_wardTimer = 0.0f, m_draughtTimer = 0.0f;
-        bool m_soulLure = false; // Until the floor ends
         float m_time = 0.0f;
         float m_hitstop = 0.0f;
         Input m_buffered; // Presses during hitstop or a relic choice, applied on the next step
 
-        glm::vec3 m_position{0.0f};
-        float m_yaw = 3.14159265f;
-        float m_verticalSpeed = 0.0f;
-        bool m_grounded = true;
-        float m_health = 100.0f;
-        float m_stamina = 100.0f;
-        float m_staminaCooldown = 0.0f;
-        int m_flasks = 3;
-        bool m_flaskHealed = false;
-        bool m_blocking = false;
-        PlayerAction m_action = PlayerAction::Move;
-        float m_actionTime = 0.0f;
-        int m_comboStep = 0;
-        bool m_comboQueued = false;
-        bool m_projectileFired = false;
-        int m_riposteTarget = -1;
-        glm::vec2 m_rollDirection{0.0f};
-        float m_emberTimer = 0.0f;
-        bool m_lockOn = false;
         std::vector<std::pair<glm::vec3, int>> m_summonQueue; // Position, room: added after the enemy loop
-        std::vector<bool> m_hitThisSwing;
         std::vector<Event> m_events;
     };
 

@@ -441,6 +441,8 @@ namespace hd {
         ConsumableRules items;
         static float forgeDamage(int level) { return 1.0f + 0.12f * float(level); }
     };
+    // The game's numbers: one constant set, shared by the game, the player and the creatures
+    inline const Rules kRules{};
 
     // The boss at the end of each floor
     inline EnemyKind bossOfDepth(int depth) {

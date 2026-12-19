@@ -16,7 +16,7 @@ namespace hd {
     bool Game::nearShop(Shop shop) const {
         const bool altar = shop == Shop::Altar;
         if (altar ? !m_dungeon.hasAltar() : !m_dungeon.hasMerchant()) return false;
-        return flatDistance(m_position, altar ? m_dungeon.altar() : m_dungeon.merchant()) <
+        return flatDistance(m_player.m_position, altar ? m_dungeon.altar() : m_dungeon.merchant()) <
                rules.player.interactRadius + (altar ? 0.2f : 0.6f);
     }
 
@@ -30,7 +30,7 @@ namespace hd {
                     return s.offer.kind == OfferKind::Relic && s.offer.relic == r;
                 });
                 if (relicInfo(r).rarity == rarity && !listed &&
-                    !(relicInfo(r).kind == RelicKind::Unique && hasRelic(r)))
+                    !(relicInfo(r).kind == RelicKind::Unique && m_player.hasRelic(r)))
                     pool.push_back(r);
             }
             ShopItem s;
@@ -78,30 +78,30 @@ namespace hd {
 
     bool Game::buy(Shop shop, std::size_t index) {
         std::vector<ShopItem>& list = m_stock[std::size_t(shop)];
-        if (index >= list.size() || !nearShop(shop) || dead()) return false;
+        if (index >= list.size() || !nearShop(shop) || m_player.dead()) return false;
         ShopItem& s = list[index];
         const bool temper = s.offer.kind == OfferKind::WeaponUpgrade;
         // The tempering is the only thing he sells again and again; the rest goes once
         const int cost = price(shop, index);
-        if (s.sold || m_souls < cost) return false;
-        if (temper && weaponLevel() >= kMaxWeaponLevel) return false;
-        m_souls -= cost;
+        if (s.sold || m_player.m_souls < cost) return false;
+        if (temper && m_player.weaponLevel() >= kMaxWeaponLevel) return false;
+        m_player.m_souls -= cost;
         switch (s.offer.kind) {
         case OfferKind::Relic:
             addRelic(s.offer.relic);
-            m_events.push_back({EventKind::RelicChosen, m_position, int(s.offer.relic)});
+            m_events.push_back({EventKind::RelicChosen, m_player.m_position, int(s.offer.relic)});
             break;
         case OfferKind::Consumable: addConsumable(s.offer.item, s.offer.count); break;
         case OfferKind::WeaponUpgrade: {
-            int& level = m_weaponLevels[std::size_t(m_slot)];
+            int& level = m_player.m_weaponLevels[std::size_t(m_player.m_slot)];
             ++level;
-            m_events.push_back({EventKind::WeaponUpgraded, m_position, level});
+            m_events.push_back({EventKind::WeaponUpgraded, m_player.m_position, level});
             break;
         }
         case OfferKind::Souls: break;
         }
         if (!temper) s.sold = true;
-        m_events.push_back({EventKind::Bought, m_position, int(index)});
+        m_events.push_back({EventKind::Bought, m_player.m_position, int(index)});
         return true;
     }
 
@@ -114,49 +114,50 @@ namespace hd {
     }
 
     void Game::selectConsumable(Consumable c) {
-        if (c == Consumable::Count || consumables(c) > 0) m_selected = c;
+        if (c == Consumable::Count || m_player.consumables(c) > 0) m_player.m_selected = c;
     }
 
     void Game::addConsumable(Consumable c, int count) {
         if (c == Consumable::Count || count <= 0) return;
-        std::uint8_t& n = m_consumables[std::size_t(c)];
+        std::uint8_t& n = m_player.m_consumables[std::size_t(c)];
         n = std::uint8_t(std::min(kMaxConsumables, int(n) + count));
-        if (m_selected == Consumable::Count || consumables(m_selected) == 0) m_selected = c;
-        m_events.push_back({EventKind::ConsumableTaken, m_position, int(c)});
+        if (m_player.m_selected == Consumable::Count || m_player.consumables(m_player.m_selected) == 0)
+            m_player.m_selected = c;
+        m_events.push_back({EventKind::ConsumableTaken, m_player.m_position, int(c)});
     }
 
     void Game::applyConsumable(Consumable c) {
         const ConsumableRules& ir = rules.items;
         const float depthScale = 1.0f + ir.perDepth * float(m_depth - 1);
-        const glm::vec3 forward(std::sin(m_yaw), 0.0f, std::cos(m_yaw));
-        const glm::vec3 hand = m_position + forward * 0.5f + glm::vec3(0.0f, 1.4f, 0.0f);
+        const glm::vec3 forward(std::sin(m_player.m_yaw), 0.0f, std::cos(m_player.m_yaw));
+        const glm::vec3 hand = m_player.m_position + forward * 0.5f + glm::vec3(0.0f, 1.4f, 0.0f);
         switch (c) {
-        case Consumable::EmberOil: m_oilTimer = ir.oilTime; break;
-        case Consumable::AshWard: m_wardTimer = ir.wardTime; break;
-        case Consumable::SoulLure: m_soulLure = true; break;
+        case Consumable::EmberOil: m_player.m_oilTimer = ir.oilTime; break;
+        case Consumable::AshWard: m_player.m_wardTimer = ir.wardTime; break;
+        case Consumable::SoulLure: m_player.m_soulLure = true; break;
         case Consumable::ClearDraught:
-            m_stamina = maxStamina();
-            m_draughtTimer = ir.draughtTime;
+            m_player.m_stamina = m_player.maxStamina();
+            m_player.m_draughtTimer = ir.draughtTime;
             break;
         case Consumable::Firebomb:
             m_bolts.push_back({hand, forward * ir.bombSpeed + glm::vec3(0.0f, ir.bombLift, 0.0f),
-                               ir.bombDamage * depthScale * damageMultiplier(DamageType::Magic), 3.0f, true,
-                               BoltKind::Firebomb});
+                               ir.bombDamage * depthScale * m_player.damageMultiplier(DamageType::Magic),
+                               3.0f, true, BoltKind::Firebomb});
             break;
         case Consumable::ThrowingKnife:
             m_bolts.push_back({hand, forward * ir.knifeSpeed,
-                               ir.knifeDamage * depthScale * damageMultiplier(DamageType::Physical), 1.5f,
-                               true, BoltKind::Knife});
+                               ir.knifeDamage * depthScale * m_player.damageMultiplier(DamageType::Physical),
+                               1.5f, true, BoltKind::Knife});
             break;
         case Consumable::Count: return;
         }
-        m_events.push_back({EventKind::ConsumableUsed, m_position, int(c)});
+        m_events.push_back({EventKind::ConsumableUsed, m_player.m_position, int(c)});
     }
 
     void Game::burst(const Bolt& bomb) {
         const ConsumableRules& ir = rules.items;
         glm::vec3 at = bomb.position;
-        at.y = m_position.y; // Flames on the floor (the floors are flat)
+        at.y = m_player.m_position.y; // Flames on the floor (the floors are flat)
         explode(at, ir.bombRadius, bomb.damage, false);
         m_hazards.push_back({at, ir.bombFireRadius, ir.bombFireTime, false});
     }

@@ -21,7 +21,11 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 ## Layout
 - `src/game/` – the rules, headless and deterministic at 60 Hz (no GPU, fully tested): `Types.h` (enums),
   `Rules.h` (all numbers: weapons, classes, enemies, relics), `Dungeon` (Isaac-style floor generation, collision,
-  navmesh), `Game` (player, combat, AI, bosses, relics, traps, items, forge), `Progress` (meta save: unlocks only).
+  navmesh), `Game` (the run: coordinates the hero and the world; split by area in `Game*.cpp`: floors, relics,
+  items and shops, interaction, combat, enemies), `Player` (the hero: stats, gear, inventory, its state machine),
+  `Enemy` (the shared AI) with one subclass per creature in `enemies/` (what makes each kind different: its attack
+  choice, follow-ups, summons), `Progress` (meta save: unlocks only). Keep files short: a new creature is a new
+  file in `enemies/`, a new area of rules a new `Game*.cpp`.
 - `src/app/` – the view: `Main.cpp` (app, rendering, HUD, menus, effects), `Kit` (model loading), `Actor`
   (animated character: body + outfit layers + attachments, crossfades), `Settings` (the player's settings,
   saved to `settings.cfg`), `AnimLibrary` (shared clips retargeted

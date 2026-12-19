@@ -18,7 +18,7 @@ namespace hd {
         std::array<Offer, 3> choice{};
         // Unique relics are offered until taken; the others never run out. A relic is offered once per choice
         auto taken = [&](Relic r) {
-            return (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) ||
+            return (relicInfo(r).kind == RelicKind::Unique && m_player.hasRelic(r)) ||
                    std::find(choice.begin(), choice.end(), Offer{OfferKind::Relic, r}) != choice.end();
         };
         for (std::size_t slot = 0; slot < 3; ++slot) {
@@ -46,7 +46,7 @@ namespace hd {
         const float temper = source == RelicSource::Chest      ? Rules::kChestUpgradeChance
                              : source == RelicSource::Treasure ? Rules::kTreasureUpgradeChance
                                                                : 0.0f;
-        if (weaponLevel() < kMaxWeaponLevel && rng.nextFloat01() < temper)
+        if (m_player.weaponLevel() < kMaxWeaponLevel && rng.nextFloat01() < temper)
             choice[2] = {OfferKind::WeaponUpgrade};
         // …and sometimes a few consumables instead of the second
         if ((source == RelicSource::Chest || source == RelicSource::Treasure) &&
@@ -65,26 +65,26 @@ namespace hd {
         if (index < 0 || index > 2) return;
         const Offer offer = choice[std::size_t(index)];
         switch (offer.kind) {
-        case OfferKind::Souls: m_souls += 80 * m_depth; break;
+        case OfferKind::Souls: m_player.m_souls += 80 * m_depth; break;
         case OfferKind::Relic: addRelic(offer.relic); break;
         case OfferKind::Consumable: addConsumable(offer.item, offer.count); return;
         case OfferKind::WeaponUpgrade: {
-            int& level = m_weaponLevels[std::size_t(m_slot)];
+            int& level = m_player.m_weaponLevels[std::size_t(m_player.m_slot)];
             if (level < kMaxWeaponLevel) ++level;
-            m_events.push_back({EventKind::WeaponUpgraded, m_position, level});
+            m_events.push_back({EventKind::WeaponUpgraded, m_player.m_position, level});
             return;
         }
         }
-        m_events.push_back({EventKind::RelicChosen, m_position, int(offer.relic)});
+        m_events.push_back({EventKind::RelicChosen, m_player.m_position, int(offer.relic)});
     }
 
     void Game::addRelic(Relic r) {
-        if (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) return;
-        std::uint8_t& copies = m_relicCopies[std::size_t(r)];
+        if (relicInfo(r).kind == RelicKind::Unique && m_player.hasRelic(r)) return;
+        std::uint8_t& copies = m_player.m_relicCopies[std::size_t(r)];
         if (copies < 255) ++copies;
-        if (r == Relic::EmberHeart) m_health += 30.0f;
-        if (r == Relic::DeepFlask) ++m_flasks;
-        if (r == Relic::VampirePact) m_flasks = 0;
+        if (r == Relic::EmberHeart) m_player.m_health += 30.0f;
+        if (r == Relic::DeepFlask) ++m_player.m_flasks;
+        if (r == Relic::VampirePact) m_player.m_flasks = 0;
     }
 
 } // namespace hd
