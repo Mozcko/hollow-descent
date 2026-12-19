@@ -7,6 +7,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - `cmake --preset dev && cmake --build --preset dev && ./build/hollow_descent`; tests: `ctest --preset dev`
   (doctest rules tests in `tests/` + a 120-frame offscreen smoke test). Must stay **warning-free**
   (`-Wall -Wextra -Wshadow`; `ci` preset adds `-Werror`). Format with `.clang-format`.
+- `dev` is Debug (asserts, ~4x slower): measure performance on `release` (`./build-release/hollow_descent`) with
+  `HD_BENCH=1` (demo run, no vsync, logs fps / frame / update / render / culling every 2 s).
 - The engine comes from FetchContent `v1.3.0`, or a local checkout:
   `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v1.3.0` tag or newer).
   Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.
