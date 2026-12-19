@@ -43,6 +43,10 @@ namespace hd {
         const float dt = Game::kStep;
         e.timer += dt;
         e.spikeCooldown = std::max(0.0f, e.spikeCooldown - dt);
+        // Ability cooldowns run all the time, not only while chasing (a caster that never stops casting
+        // still gets to summon)
+        e.abilityCooldown -= dt;
+        e.summonCooldown -= dt;
         if (glm::length(e.knockback) > 0.05f) {
             bool grounded = true;
             game.moveCapsule(e.position, e.knockback * dt + glm::vec3(0, -0.02f, 0), stats.radius, grounded);
@@ -148,8 +152,6 @@ namespace hd {
         };
         // What to do when the player is in range (bosses pick abilities)
         auto tryAttack = [&]() -> bool {
-            e.abilityCooldown -= dt;
-            e.summonCooldown -= dt;
             const auto summons = std::count_if(game.m_enemies.begin(), game.m_enemies.end(),
                                                [](const Enemy& o) { return o.summoned && o.alive(); });
             if (const std::optional<Ability> chosen = chooseAttack({distance, stats, int(summons)})) {
