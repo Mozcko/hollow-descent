@@ -14,7 +14,7 @@ if(NOT mge_FOUND AND NOT TARGET mge::core)
     FetchContent_Declare(
         mge
         GIT_REPOSITORY https://github.com/Mozcko/miniGameEngine.git
-        GIT_TAG v1.3.0
+        GIT_TAG v1.3.1
     )
     FetchContent_MakeAvailable(mge)
 endif()

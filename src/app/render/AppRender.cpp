@@ -167,7 +167,12 @@ namespace hd::app {
         m_perf.queued = m_queue.size();
         m_perf.culled = cullHidden(viewProj, eye);
         m_instances->clear();
-        const std::vector<mge::InstanceBatch> batches = mge::batchQueue(m_queue, m_instances->instances());
+        // Batches are split by 12 m cells (about twice a torch's reach): each instanced draw takes the 8
+        // local lights nearest its own pieces, not 8 of the whole floor, so walls don't flicker as the
+        // culling changes which pieces a batch holds
+        constexpr float kLightCell = 12.0f;
+        const std::vector<mge::InstanceBatch> batches =
+            mge::batchQueue(m_queue, m_instances->instances(), kLightCell);
         m_instances->upload();
 
         // Lights: bonfire, the nearest torches, a faint lantern, bolts, fire, and the trapdoor's beacon

@@ -15,6 +15,8 @@
 - **Look:** all our own models: the dungeon of four strata, props, weapons, abyss creatures, hero bodies (race +
   body chosen on the class screen), clothes by class and the armour worn piece by piece; animated by the Universal
   Animation Library on the Quaternius rig.
+- **Light:** torches and candles (local lights, batched by 12 m cells), the hero's own light (stronger with the
+  lantern), and a dungeon sight post pass that keeps the dark strata readable (Settings → Graphics → Visibility).
 
 ## Decisions already taken (don't reopen without the owner)
 - Roguelike (no power between runs). Isaac-style floors with a boss each floor.
@@ -30,12 +32,9 @@
   hide under armour) → weapons and relics → enemies → dungeon → shaders and lighting on the homogeneous art → UI.
 
 ## Known issues
-- **Lights on instanced batches** follow culling: a batch takes its 8 local lights for the whole group, so walls
-  flicker as pieces come in and out of view. Fixed in the engine (miniGameEngine #452 / PR #453,
-  `batchQueue(..., cellSize)`); once released (v1.3.1), bump the game and pass `12.0f`.
-- Animations: drawn between the 60 Hz steps now, and walk / jog / sprint play at the speed that keeps the feet on
-  the ground. Still missing: strafe and backpedal clips (the library has none: the jog plays sideways, gaits play
-  in reverse backwards; to author as `HD_` clips like `HD_Parry`), blending upper and lower body, hit reactions.
+- Animations: drawn between the 60 Hz steps, walk / jog / sprint at the speed that keeps the feet on the ground,
+  our own strafe and backpedal clips (`HD_Strafe_L/R`, `HD_Backpedal`, built from the jog). Still missing:
+  blending upper and lower body, hit reactions.
 - Sounds feel out of place (all of them): `sfx_kit.py` takes and the synth presets in `App.cpp` (`makeSounds`).
 - The camera crowds the character against walls in small rooms.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
@@ -48,6 +47,5 @@
 ## Next steps (in order unless the owner says otherwise)
 1. Sounds: new takes and presets for every sound (the owner's play test).
 2. Animations: clip timing, upper/lower body blending, hit reactions, smoother crossfades.
-3. Engine v1.3.1 (batch light cells) → bump and pass the cell size.
-4. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
-5. Enemy rosters per stratum, the Custodian, codex notes (ask the owner first; see `docs/LORE.md`).
+3. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
+4. Enemy rosters per stratum, the Custodian, codex notes (ask the owner first; see `docs/LORE.md`).
