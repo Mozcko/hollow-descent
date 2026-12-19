@@ -1,0 +1,36 @@
+# src/game/world — the floor (`Dungeon`)
+
+`Dungeon` is one floor: a grid of 4 m cells (`kCell`) with rooms and corridors, plus everything derived from
+it. `Dungeon::generate(seed, depth)` always builds the same floor for the same run seed and depth.
+
+It provides:
+- **Layout**: `rooms()` (start, boss, treasure, shrine, forge, soul altar, the Peddler, ordinary), `floor(cell)`,
+  `roomAt(cell)`, `toString()` (an ASCII picture for debugging).
+- **What the view draws**: `pieces()` (floors, walls, gates, pillars, furniture), and what the rules place:
+  enemy spawns, chests, weapons, breakable props, floor items, spike traps.
+- **Physics**: `collider()` (boxes for capsule moves and raycasts), `navmesh()` (paths for the creatures),
+  `lineOfSight(a, b)`.
+- **State that changes**: the boss room's gates (`setGatesClosed`) and broken props (`breakProp`).
+
+## Generation
+
+```mermaid
+flowchart TD
+    G(["generate(seed, depth)"]) --> RS["start room 2x2, boss room 4x4,<br/>then ordinary rooms that fit"]
+    RS --> C1{"at least 6 rooms?"}
+    C1 -- no --> RETRY(["new attempt, next sub-seed"])
+    C1 -- yes --> CV["carve rooms; join each to its nearest<br/>earlier room (a tree, sometimes loops)"]
+    CV --> BOSS["join the boss room last,<br/>so it hangs off the far end"]
+    BOSS --> C2{"boss at least 6 steps<br/>from the start?"}
+    C2 -- no --> RETRY
+    C2 -- yes --> ROLES["roles: a treasure room; maybe a shrine,<br/>a forge, a soul altar, the Peddler"]
+    ROLES --> TRAPS["spike traps in corridors and some rooms"]
+    TRAPS --> PCS["buildPieces: walls, gates, pillars, furniture"]
+    PCS --> CNT["placeContent: creatures, boss, chests,<br/>weapons, props, items"]
+    CNT --> COL["buildCollision"]
+    COL --> NAV["buildNavmesh"]
+    NAV --> DONE(["the floor"])
+```
+
+The shops draw from their own random stream, so adding or tuning them never changes the rest of a floor.
+Odds and sizes live in `DungeonSettings` (`Dungeon.h`) and constants like `kAltarChance`.

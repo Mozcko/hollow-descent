@@ -1,0 +1,74 @@
+# src/game/enemies — the creatures
+
+`Enemy` (`Enemy.h` / `Enemy.cpp`) is the AI every creature shares: perception, chasing along the navmesh,
+the attack cycle, staggers, parries, going home. Each kind of creature is a small subclass in its own file
+that overrides only what makes it different:
+
+| Hook | Default | Used by |
+|---|---|---|
+| `chooseAttack(context)` | melee when in reach | Echo (bolts), Echo Matron (summons, bolts, volleys), Gilded Stalker (dash), Shellback and Warden (slams) |
+| `followUpChance()` | 0 % | Shellback, Warden (chain a second swing) |
+| `summonsOnPhaseTwo()` | no | Echo Matron, Warden |
+
+The creatures' numbers (health, damage, speed, windup, poise...) are in `core/Rules.h` (`EnemyStats`); their
+models and animations in `app/` (`lookFor()` in `app/core/App.h`).
+
+```mermaid
+classDiagram
+    class Enemy {
+        +create(kind)$ unique_ptr~Enemy~
+        +update(Game, index)
+        #chooseAttack(AttackContext) optional~Ability~
+        #followUpChance() unsigned
+        #summonsOnPhaseTwo() bool
+    }
+    Enemy <|-- Crawler : Minion
+    Enemy <|-- Carapace : Warrior
+    Enemy <|-- CrystalStalker : Rogue
+    Enemy <|-- Echo : Mage
+    Enemy <|-- Shellback : boss of depth 1
+    Enemy <|-- EchoMatron : boss of depth 3
+    Enemy <|-- GildedStalker : boss of depth 5
+    Enemy <|-- Warden : boss closing every act
+```
+
+## The shared AI
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Wander: now and then
+    Wander --> Idle: arrived
+    Idle --> Notice: sees the hero
+    Wander --> Notice: sees the hero
+    Notice --> Chase: after 0.5 s (wakes its neighbours)
+    Chase --> Windup: chooseAttack picks an ability
+    Chase --> Retreat: a caster with the hero too close
+    Retreat --> Chase: backed off
+    Chase --> Return: lost the hero
+    Return --> Idle: home (heals half)
+    Return --> Notice: sees the hero
+    Windup --> Strike: windupTime (the tell)
+    Strike --> Recover: the blow is over
+    Recover --> Windup: follow-up swing
+    Recover --> Chase: recovered
+    Chase --> Stagger: poise broken
+    Windup --> Stagger: poise broken
+    Stagger --> Chase
+    Windup --> Parried: the hero parried
+    Strike --> Parried: the hero parried
+    Parried --> Chase: open to a riposte meanwhile
+    Chase --> Dead: health 0
+    Dead --> [*]
+```
+
+Bosses sleep until the hero enters their room, always see it, and at half health enter their second phase
+(faster, shorter recoveries, some summon).
+
+## Adding a creature
+
+1. Add its `EnemyKind` in `core/Types.h` and its `EnemyStats` in `core/Rules.h`.
+2. Create `enemies/<Name>.cpp` with a subclass (copy `Echo.cpp` or `Crawler.cpp`) and its `make<Name>()`;
+   declare it in `Enemies.h`; add a case in `Enemy::create`; add the file to `CMakeLists.txt`.
+3. Place it: `world/Dungeon.cpp` (`pickKind`, or the boss of a depth via `bossOfDepth` in `Rules.h`).
+4. Give it a look and animations in `app/`, and tests in `tests/test_game.cpp`.
