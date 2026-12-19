@@ -9,8 +9,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   (`-Wall -Wextra -Wshadow`; `ci` preset adds `-Werror`). Format with `.clang-format`.
 - `dev` is Debug (asserts, ~4x slower): measure performance on `release` (`./build-release/hollow_descent`) with
   `HD_BENCH=1` (demo run, no vsync, logs fps / frame / update / render / culling every 2 s).
-- The engine comes from FetchContent `v1.3.0`, or a local checkout:
-  `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v1.3.0` tag or newer).
+- The engine comes from FetchContent `v1.3.1`, or a local checkout:
+  `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v1.3.1` tag or newer).
   Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.
 - Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
 - Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
