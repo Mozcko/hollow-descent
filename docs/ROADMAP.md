@@ -15,7 +15,7 @@
 - **Look:** all our own models: the dungeon of four strata, props, weapons, abyss creatures, hero bodies (race +
   body chosen on the class screen), clothes by class and the armour worn piece by piece; animated by the Universal
   Animation Library on the Quaternius rig.
-- **Light:** torches and candles (local lights, batched by 12 m cells), the hero's own light (stronger with the
+- **Light:** torches and candles (local lights, batched by 12 m cells, up to 32 per draw), the hero's own light (stronger with the
   lantern), and a dungeon sight post pass that keeps the dark strata readable (Settings → Graphics → Visibility).
 
 ## Decisions already taken (don't reopen without the owner)
