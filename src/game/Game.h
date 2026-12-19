@@ -260,8 +260,11 @@ namespace hd {
         int level(Stat s) const { return classDef().stats[std::size_t(s)] + m_levels[std::size_t(s)]; }
         int levelsBought() const;
         int nextLevelCost() const { return Rules::levelCost(levelsBought()); }
-        bool hasRelic(Relic r) const { return (m_relics >> unsigned(r)) & 1u; }
-        std::vector<Relic> relics() const;
+        bool hasRelic(Relic r) const { return m_relicCopies[std::size_t(r)] > 0; }
+        int relicCopies(Relic r) const { return m_relicCopies[std::size_t(r)]; }
+        // What the relics of a kind are worth, in first copies (Rules.h relicScale): 0 without it
+        float relicScale(Relic r) const { return hd::relicScale(relicInfo(r), relicCopies(r)); }
+        std::vector<Relic> relics() const; // The relics owned, each once (relicCopies says how many)
 
         // Relic choices: three to pick one from (from a chest, a shrine, a boss or a late start)
         bool choosingRelic() const { return !m_choices.empty(); }
@@ -380,7 +383,8 @@ namespace hd {
         void setStamina(float stamina) { m_stamina = stamina; }
         void setHealth(float health) { m_health = health; }
         void setSouls(int souls) { m_souls = souls; }
-        void giveRelic(Relic r) { m_relics |= 1u << unsigned(r); }
+        void giveRelic(Relic r) { addRelic(r); }
+        void offerRelicChoice(RelicSource source) { offerRelics(source, 0); }
         void giveWeapon(WeaponId w) { m_weapons[std::size_t(m_slot)] = w; }
         void giveArmor(ArmorId a) { m_storedArmor.push_back(a); }
         void setArmor(ArmorSlot slot, ArmorId a) { m_armor[std::size_t(slot)] = a; }
@@ -411,6 +415,7 @@ namespace hd {
         bool spend(float cost);
         void interact();
         void offerRelics(RelicSource source, int salt);
+        void addRelic(Relic r);
         // A random armour piece: lighter sets early, plate more likely deeper down
         ArmorId randomArmor(std::uint32_t seed) const;
         void spawnSummons(const Enemy& caster);
@@ -425,7 +430,7 @@ namespace hd {
         int m_souls = 0;
         int m_kills = 0;
         std::array<int, kStatCount> m_levels{};
-        std::uint32_t m_relics = 0;
+        std::array<std::uint8_t, kRelicCount> m_relicCopies{};
         std::vector<std::array<Relic, 3>> m_choices;
         int m_choiceSalt = 0;
         std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
@@ -453,7 +458,7 @@ namespace hd {
         bool m_rested = false;
         int m_boss = -1;
         bool m_bossFight = false;
-        bool m_secondWindUsed = false;
+        int m_secondWindsUsed = 0; // This floor
         float m_time = 0.0f;
         float m_hitstop = 0.0f;
         Input m_buffered; // Presses during hitstop or a relic choice, applied on the next step

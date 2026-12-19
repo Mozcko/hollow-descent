@@ -286,6 +286,93 @@ TEST_CASE("Chests offer three relics to choose from; the world waits") {
     if (choice[1] != Relic::Count) CHECK(g.hasRelic(choice[1]));
 }
 
+TEST_CASE("Relic kinds: stacks add up, softcapped relics approach their cap, unique ones count once") {
+    for (int i = 0; i < kRelicCount; ++i) {
+        const RelicInfo info = relicInfo(Relic(i));
+        CHECK(relicScale(info, 0) == 0.0f);
+        CHECK(relicScale(info, 1) == doctest::Approx(1.0f)); // One copy is what the description says
+        if (info.rarity == Rarity::Cursed) CHECK(info.kind == RelicKind::Unique);
+        if (info.kind == RelicKind::Softcap) {
+            REQUIRE(info.cap > 1.0f);
+            float last = 1.0f;
+            for (int n = 2; n <= 20; ++n) { // Every copy adds less, and never reaches the cap
+                const float v = relicScale(info, n);
+                CHECK(v > last);
+                CHECK(v - last <= last - relicScale(info, n - 2) + 1e-5f);
+                CHECK(v < info.cap);
+                last = v;
+            }
+            CHECK(last > info.cap * 0.97f);
+        }
+        if (info.kind == RelicKind::Stack) CHECK(relicScale(info, 3) == 3.0f);
+        if (info.kind == RelicKind::Unique) CHECK(relicScale(info, 3) == 1.0f);
+    }
+    // Copies change the numbers
+    Game g = quiet();
+    const int flasks = g.maxFlasks();
+    g.giveRelic(Relic::DeepFlask);
+    g.giveRelic(Relic::DeepFlask);
+    CHECK(g.maxFlasks() == flasks + 2);
+    CHECK(g.relicCopies(Relic::DeepFlask) == 2);
+    const float base = g.damageMultiplier(DamageType::Physical);
+    g.giveRelic(Relic::Whetstone);
+    const float one = g.damageMultiplier(DamageType::Physical);
+    g.giveRelic(Relic::Whetstone);
+    const float two = g.damageMultiplier(DamageType::Physical);
+    CHECK(one == doctest::Approx(base * 1.15f));
+    CHECK(two > one);
+    CHECK(two < base * 1.30f); // Diminishing: the second copy is worth less than the first
+    g.giveRelic(Relic::HollowCrown);
+    g.giveRelic(Relic::HollowCrown);
+    CHECK(g.relicCopies(Relic::HollowCrown) == 1); // Unique
+    CHECK(g.relics().size() == 3);
+}
+
+TEST_CASE("Relic choices never run dry: only unique relics run out, and never twice in one choice") {
+    Game g = quiet();
+    for (int i = 0; i < kRelicCount; ++i) // Every unique relic already taken
+        if (relicInfo(Relic(i)).kind == RelicKind::Unique) g.giveRelic(Relic(i));
+    for (const RelicSource source : {RelicSource::Chest, RelicSource::Treasure, RelicSource::Boss,
+                                     RelicSource::Shrine, RelicSource::StartBoon}) {
+        for (int k = 0; k < 40; ++k) {
+            g.offerRelicChoice(source);
+            const std::array<Relic, 3> choice = g.relicChoice();
+            for (std::size_t a = 0; a < 3; ++a) {
+                CHECK(choice[a] != Relic::Count); // No pile of souls while stackable relics exist
+                if (choice[a] == Relic::Count) continue;
+                CHECK(relicInfo(choice[a]).kind != RelicKind::Unique);
+                for (std::size_t b = a + 1; b < 3; ++b) CHECK(choice[a] != choice[b]);
+            }
+            g.chooseRelic(int(k % 3));
+        }
+    }
+    int copies = 0;
+    for (int i = 0; i < kRelicCount; ++i)
+        if (relicInfo(Relic(i)).kind != RelicKind::Unique) copies += g.relicCopies(Relic(i));
+    CHECK(copies == 5 * 40);
+}
+
+TEST_CASE("Second Wind stacks: each copy saves one more lethal hit per floor") {
+    Game g = quiet();
+    g.giveRelic(Relic::SecondWind);
+    g.giveRelic(Relic::SecondWind);
+    g.addEnemy(EnemyKind::Warrior, ahead(g, 1.5f), 0.0f);
+    for (int save = 0; save < 2; ++save) {
+        g.setHealth(1.0f);
+        g.enemy(0).state = EnemyState::Windup;
+        g.enemy(0).timer = 0.0f;
+        g.enemy(0).struck = false;
+        run(g, 2.0f);
+        CHECK_FALSE(g.dead());
+    }
+    g.setHealth(1.0f);
+    g.enemy(0).state = EnemyState::Windup;
+    g.enemy(0).timer = 0.0f;
+    g.enemy(0).struck = false;
+    run(g, 2.0f);
+    CHECK(g.dead());
+}
+
 TEST_CASE("Weapons on the floor fill the empty hand, then go to the bag") {
     for (std::uint32_t seed = 1; seed < 200; ++seed) {
         Game g(seed);

@@ -24,7 +24,9 @@ Nothing carries over between runs except *options*: new classes and later starti
   axe, mace, greataxe, greatsword, warhammer, halberd, spear, daggers, staff, wand), two in hand, more in the bag.
 - **Enemies**: skeleton minions, warriors, rogues and mages; elites (burning, armored, swift, explosive); four
   bosses (Bone Brute, Grave Hexer, Shade Stalker, the Hollow Warden with a second phase).
-- **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from.
+- **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from. Numeric
+  relics stack with diminishing returns (each copy closes a share of the gap to a cap), a few stack
+  linearly (+30 health, +1 flask, one more Second Wind), abilities and cursed pacts are once per run.
 - **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
 - **Items** (Isaac-style, sometimes): the Map (reveals the floor), the Compass (special rooms and chests), the
   Lantern (for the run: a brighter light and the traps on the map).

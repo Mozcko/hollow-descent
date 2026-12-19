@@ -13,7 +13,8 @@
 // HD_CLASS=0..3 picks the class; HD_SEED=n the run; HD_WEAPON=0..10 the weapon; HD_ARMOR=0..2 a full set
 // (leather, chain, plate; -1 none); HD_RACE=0..2 (human, elf, orc) and HD_FEMALE=1 the look; HD_SHOWCASE=1
 // lines up every enemy in the boss room; HD_SCREEN=n opens a menu (Screen order); HD_UNLOCK=1 unlocks every
-// class and act (not saved); HD_WINDOW=WxH sets the window size; HD_SOULS=n starts with n souls.
+// class and act (not saved); HD_WINDOW=WxH sets the window size; HD_SOULS=n starts with n souls; HD_RELICS=n
+// with n copies of every non-cursed relic.
 #include "app/Actor.h"
 #include "app/AnimLibrary.h"
 #include "app/Kit.h"
@@ -735,7 +736,12 @@ namespace {
                                      std::atoi(set) < 0
                                          ? hd::ArmorId::Count
                                          : hd::armorPiece(hd::ArmorSlot(s), std::min(std::atoi(set), 2)));
-            if (const char* souls = std::getenv("HD_SOULS")) m_game->setSouls(std::atoi(souls)); // Debug
+            if (const char* souls = std::getenv("HD_SOULS")) m_game->setSouls(std::atoi(souls));
+            if (const char* relics = std::getenv("HD_RELICS")) // n copies of every relic but the cursed ones
+                for (int i = 0; i < hd::kRelicCount; ++i)
+                    for (int n = 0; n < std::atoi(relics); ++n)
+                        if (hd::relicInfo(hd::Relic(i)).rarity != hd::Rarity::Cursed)
+                            m_game->giveRelic(hd::Relic(i)); // Debug
             m_deathTimer = 0.0f;
             m_victoryTimer = 0.0f;
             m_lockedEnemy = -1;
@@ -2213,10 +2219,19 @@ namespace {
                 weapons += "   [F] " + std::string(hd::weaponDef(g.otherWeapon()).name) +
                            level(g.otherWeaponLevel());
             m_ui.label(weapons, wrap);
-            for (const hd::Relic r : g.relics()) {
-                const hd::RelicInfo info = hd::relicInfo(r);
-                m_ui.label((info.rarity == hd::Rarity::Cursed ? "! " : "* ") + std::string(info.name), wrap);
+            // The relics, count first (a long name is cut at its end); a long list ends in "+N more"
+            const std::vector<hd::Relic> relics = g.relics();
+            constexpr std::size_t kHudRelics = 10;
+            for (std::size_t k = 0; k < relics.size() && k < kHudRelics; ++k) {
+                const hd::RelicInfo info = hd::relicInfo(relics[k]);
+                const int copies = g.relicCopies(relics[k]);
+                m_ui.label(std::string(info.rarity == hd::Rarity::Cursed ? "! " : "* ") +
+                               (copies > 1 ? std::to_string(copies) + "x " : std::string()) +
+                               std::string(info.name),
+                           wrap);
             }
+            if (relics.size() > kHudRelics)
+                m_ui.label("  +" + std::to_string(relics.size() - kHudRelics) + " more", wrap);
             endMenu();
 
             beginMenu("souls", mge::ui::Anchor::BottomRight, {200, 0});
@@ -2540,6 +2555,9 @@ namespace {
                     const hd::RelicInfo info = hd::relicInfo(r);
                     label = std::string(info.name) + " (" + rarityName(info.rarity) + ")";
                     description = info.description;
+                    if (const int copies = g.relicCopies(r); copies > 0)
+                        description += " (have " + std::to_string(copies) +
+                                       (info.kind == hd::RelicKind::Softcap ? ", each adds less)" : ")");
                 }
                 m_ui.pushId(std::to_string(i));
                 if (m_ui.button(label)) {
