@@ -24,6 +24,8 @@ namespace hd {
     inline constexpr float kCell = 4.0f;
     inline constexpr float kWallHeight = 4.0f;
     inline constexpr float kWallThickness = 1.0f;
+    inline constexpr float kAltarChance = 0.35f;   // Of a floor having a soul altar
+    inline constexpr float kMerchantChance = 0.3f; // …and the Peddler
 
     enum class RoomType : std::uint8_t {
         Start,
@@ -31,7 +33,9 @@ namespace hd {
         Treasure,
         Shrine,
         Boss,
-        Forge // An anvil: weapons are upgraded with souls
+        Forge,   // An anvil: weapons are upgraded with souls
+        Altar,   // A soul altar: a few things for souls, no one minding it
+        Merchant // The Peddler, with his wares
     };
 
     // A rectangle of cells
@@ -70,6 +74,9 @@ namespace hd {
         StoneChunks,
         Textiles,
         PartsPile,
+        // Shops
+        SoulAltar,
+        MerchantGoods, // The Peddler's pack and crates beside him
     };
     struct Piece {
         PieceKind kind;
@@ -174,6 +181,11 @@ namespace hd {
         // The anvil of the forge room (only when hasForge())
         bool hasForge() const { return m_hasForge; }
         glm::vec3 forge() const { return m_forge; }
+        // The shops (only when has…): the altar's front, and where the Peddler stands
+        bool hasAltar() const { return m_hasAltar; }
+        glm::vec3 altar() const { return m_altar; }
+        bool hasMerchant() const { return m_hasMerchant; }
+        glm::vec3 merchant() const { return m_merchant; }
         const std::vector<SpikeTrap>& traps() const { return m_traps; }
         const std::vector<BreakableSpawn>& breakables() const { return m_breakables; }
         const std::vector<Gate>& gates() const { return m_gates; }
@@ -226,6 +238,8 @@ namespace hd {
         std::vector<ItemSpawn> m_items;
         bool m_hasForge = false;
         glm::vec3 m_forge{0.0f};
+        bool m_hasAltar = false, m_hasMerchant = false;
+        glm::vec3 m_altar{0.0f}, m_merchant{0.0f};
         std::vector<SpikeTrap> m_traps;
         std::vector<BreakableSpawn> m_breakables;
         std::vector<bool> m_broken;

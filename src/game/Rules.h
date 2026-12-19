@@ -429,6 +429,13 @@ namespace hd {
         // How often a chest's third offer is a free +1 on the weapon in hand (while below the max)
         static constexpr float kChestUpgradeChance = 0.3f;
         static constexpr float kTreasureUpgradeChance = 0.5f;
+        // Shops: souls for relics (by rarity), consumables (consumableInfo price × count) and a tempering;
+        // everything costs +perDepth more on each floor below the first
+        static constexpr int kCommonRelicPrice = 300, kRareRelicPrice = 550;
+        static constexpr float kShopPricePerDepth = 0.3f;
+        static int shopPrice(int base, int depth) {
+            return int(float(base) * (1.0f + kShopPricePerDepth * float(depth - 1)) + 0.5f);
+        }
         // How often a chest's second offer is a few consumables (2..3)
         static constexpr float kChestConsumableChance = 0.35f;
         ConsumableRules items;

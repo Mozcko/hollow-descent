@@ -30,6 +30,9 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Consumables** (C / D-pad down uses the one marked in the inventory; up to 9 of each): Ember Oil, Ash Ward,
   Soul Lure and Clear Draught (timed buffs), firebombs (thrown in an arc, burst and burn) and throwing knives.
   Chests sometimes offer a few of them, or a free +1 on the weapon in hand.
+- **Shops**: some floors have a **soul altar** (two relics and a few consumables, each sold once) and some the
+  **Peddler**, a Pact quartermaster who lost his name but not his trade (consumables, a relic, and tempering for a
+  quarter more than the forge). Stock changes every floor; prices grow with the depth.
 - **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
 - **Items** (Isaac-style, sometimes): the Map (reveals the floor), the Compass (special rooms and chests), the
   Lantern (for the run: a brighter light and the traps on the map).

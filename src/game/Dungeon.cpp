@@ -202,6 +202,20 @@ namespace hd {
                 if (d.m_rooms[i].size().x >= 3 && d.m_rooms[i].size().y >= 3) roomy.push_back(i);
             if (rng.nextFloat01() < 0.45f && others.size() > 2 && !roomy.empty())
                 d.m_rooms[roomy[rng.nextBounded(std::uint32_t(roomy.size()))]].type = RoomType::Forge;
+            // Sometimes a soul altar, sometimes the Peddler (their own random stream: the rest of the floor
+            // stays as it was)
+            {
+                mge::Pcg32 shops(mge::hash2i(int(seed), depth, 0x5409u + attempt), 11);
+                auto place = [&](RoomType type, float chance) {
+                    std::vector<std::size_t> free;
+                    for (const std::size_t i : others)
+                        if (d.m_rooms[i].type == RoomType::Normal) free.push_back(i);
+                    if (free.size() > 2 && shops.nextFloat01() < chance)
+                        d.m_rooms[free[shops.nextBounded(std::uint32_t(free.size()))]].type = type;
+                };
+                place(RoomType::Altar, kAltarChance);
+                place(RoomType::Merchant, kMerchantChance);
+            }
 
             // Spike traps: in corridors, and one in some ordinary rooms (never next to the bonfire or the
             // gates)
@@ -398,6 +412,24 @@ namespace hd {
                 for (const glm::vec2 o : {glm::vec2(-1, 0), glm::vec2(1, 0)})
                     m_pieces.push_back(
                         {PieceKind::Candles, m_forge + glm::vec3(o.x * 1.2f, 0.0f, -1.6f), 0.0f});
+                continue;
+            }
+            case RoomType::Altar: {
+                m_hasAltar = true;
+                const glm::vec3 c = r.center();
+                m_pieces.push_back({PieceKind::SoulAltar, c, 0.0f});
+                m_obstacles.push_back({c + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.0f}});
+                m_altar = c + glm::vec3(0.0f, 0.0f, 1.2f); // Its front (+z), where you stand to offer
+                for (const glm::vec2 o : {glm::vec2(-1, 0), glm::vec2(1, 0)})
+                    m_pieces.push_back({PieceKind::Candles, c + glm::vec3(o.x * 1.6f, 0.0f, -0.4f), 0.0f});
+                continue;
+            }
+            case RoomType::Merchant: {
+                m_hasMerchant = true;
+                m_merchant = r.center();
+                m_obstacles.push_back({m_merchant + glm::vec3(0.0f, 0.9f, 0.0f), {0.8f, 1.8f, 0.8f}});
+                addDecor(PieceKind::MerchantGoods, m_merchant + glm::vec3(1.6f, 0.0f, -0.6f),
+                         {1.4f, 1.2f, 1.2f});
                 continue;
             }
             case RoomType::Boss: {

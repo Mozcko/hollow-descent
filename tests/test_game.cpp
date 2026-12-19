@@ -544,6 +544,101 @@ TEST_CASE("Chests sometimes offer a few consumables") {
     CHECK(offered < 60);
 }
 
+namespace {
+    // A run whose first floor has the shop
+    Game withShop(Shop shop) {
+        for (std::uint32_t seed = 1; seed < 400; ++seed) {
+            Game g(seed);
+            if (shop == Shop::Altar ? g.dungeon().hasAltar() : g.dungeon().hasMerchant()) {
+                g.clearEnemies();
+                g.setPlayer(shop == Shop::Altar ? g.dungeon().altar()
+                                                : g.dungeon().merchant() + glm::vec3(0, 0, 1.2f),
+                            0.0f);
+                return g;
+            }
+        }
+        FAIL("no floor with that shop");
+        return Game(1);
+    }
+} // namespace
+
+TEST_CASE(
+    "Shops: an altar on about a third of the floors, the Peddler on fewer, never in the start or boss room") {
+    int altars = 0, merchants = 0;
+    for (std::uint32_t seed = 1; seed <= 200; ++seed) {
+        const Dungeon d = Dungeon::generate(seed, 1 + int(seed % 7));
+        altars += d.hasAltar();
+        merchants += d.hasMerchant();
+        CHECK(d.rooms()[0].type == RoomType::Start);
+        for (const Room& r : d.rooms())
+            if (r.type == RoomType::Altar || r.type == RoomType::Merchant)
+                for (const EnemySpawn& e : d.enemies()) CHECK(e.room != int(&r - d.rooms().data()));
+    }
+    CHECK(altars > 40);
+    CHECK(altars < 100);
+    CHECK(merchants > 30);
+    CHECK(merchants < 90);
+}
+
+TEST_CASE("The soul altar sells two relics and a few consumables, each once, for souls, standing by it") {
+    Game g = withShop(Shop::Altar);
+    CHECK(g.interaction() == Game::Interaction::Altar);
+    g.step(press(&Input::interact));
+    CHECK(hasEvent(g, EventKind::ShopOpened));
+    const std::vector<ShopItem>& stock = g.stock(Shop::Altar);
+    REQUIRE(stock.size() == 3);
+    CHECK(stock[0].offer.kind == OfferKind::Relic);
+    CHECK(stock[1].offer.kind == OfferKind::Relic);
+    CHECK(stock[0].offer.relic != stock[1].offer.relic);
+    CHECK(stock[2].offer.kind == OfferKind::Consumable);
+    CHECK(g.stock(Shop::Merchant).empty() == !g.dungeon().hasMerchant());
+
+    g.setSouls(stock[0].price - 1);
+    CHECK_FALSE(g.buy(Shop::Altar, 0)); // Too poor
+    g.setSouls(10000);
+    const Relic r = stock[0].offer.relic;
+    const int copies = g.relicCopies(r);
+    CHECK(g.buy(Shop::Altar, 0));
+    CHECK(g.souls() == 10000 - stock[0].price);
+    CHECK(g.relicCopies(r) == copies + 1);
+    CHECK(stock[0].sold);
+    CHECK_FALSE(g.buy(Shop::Altar, 0)); // Once
+    const Consumable c = stock[2].offer.item;
+    CHECK(g.buy(Shop::Altar, 2));
+    CHECK(g.consumables(c) == stock[2].offer.count);
+    g.setPlayer(g.dungeon().playerStart(), 0.0f);
+    CHECK_FALSE(g.buy(Shop::Altar, 1)); // Away from the altar
+}
+
+TEST_CASE("The Peddler tempers the weapon again and again, for more than the forge, up to the max") {
+    Game g = withShop(Shop::Merchant);
+    CHECK(g.interaction() == Game::Interaction::Merchant);
+    const std::vector<ShopItem>& stock = g.stock(Shop::Merchant);
+    REQUIRE(stock.size() >= 3);
+    const auto temper =
+        std::size_t(std::find_if(stock.begin(), stock.end(),
+                                 [](const ShopItem& s) { return s.offer.kind == OfferKind::WeaponUpgrade; }) -
+                    stock.begin());
+    REQUIRE(temper < stock.size());
+    g.setSouls(1000000);
+    int last = 0;
+    for (int level = 0; level < kMaxWeaponLevel; ++level) {
+        const int cost = g.price(Shop::Merchant, temper);
+        CHECK(cost > g.upgradeCost()); // Dearer than the forge
+        CHECK(cost > last);            // And dearer each time
+        last = cost;
+        CHECK(g.buy(Shop::Merchant, temper));
+        CHECK(g.weaponLevel() == level + 1);
+    }
+    CHECK_FALSE(g.buy(Shop::Merchant, temper)); // Maxed out
+}
+
+TEST_CASE("Shop prices grow with the depth") {
+    CHECK(Rules::shopPrice(100, 1) == 100);
+    CHECK(Rules::shopPrice(100, 4) > Rules::shopPrice(100, 2));
+    CHECK(Rules::shopPrice(Rules::kRareRelicPrice, 1) > Rules::shopPrice(Rules::kCommonRelicPrice, 1));
+}
+
 TEST_CASE("Second Wind stacks: each copy saves one more lethal hit per floor") {
     Game g = quiet();
     g.giveRelic(Relic::SecondWind);

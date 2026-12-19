@@ -70,6 +70,8 @@ namespace hd {
         case PieceKind::StoneChunks: return &decor("prop_stone_chunks", act);
         case PieceKind::Textiles: return &decor("prop_textiles", act);
         case PieceKind::PartsPile: return &decor("prop_parts", act);
+        case PieceKind::SoulAltar: return &model("prop_soul_altar");
+        case PieceKind::MerchantGoods: return &model("prop_merchant_goods");
         }
         return nullptr;
     }

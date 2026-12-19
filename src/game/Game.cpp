@@ -284,6 +284,8 @@ namespace hd {
         for (const ArmorPickup& a : m_armorPickups)
             if (!a.taken && flatDistance(m_position, a.position) < r * 0.8f) return Interaction::Armor;
         if (nearForge()) return Interaction::Forge;
+        if (nearShop(Shop::Altar)) return Interaction::Altar;
+        if (nearShop(Shop::Merchant)) return Interaction::Merchant;
         if (nearBonfire()) return Interaction::Bonfire;
         if (flatDistance(m_position, m_dungeon.trapdoor()) < r && !bossAlive()) return Interaction::Descend;
         return Interaction::None;
@@ -326,6 +328,7 @@ namespace hd {
         m_bossFight = false;
         m_secondWindsUsed = 0;
         m_soulLure = false;
+        stockShops();
         m_position = m_dungeon.playerStart();
         m_yaw = kPi;
         m_verticalSpeed = 0.0f;
@@ -445,6 +448,106 @@ namespace hd {
         }
         }
         m_events.push_back({EventKind::RelicChosen, m_position, int(offer.relic)});
+    }
+
+    bool Game::nearShop(Shop shop) const {
+        const bool altar = shop == Shop::Altar;
+        if (altar ? !m_dungeon.hasAltar() : !m_dungeon.hasMerchant()) return false;
+        return flatDistance(m_position, altar ? m_dungeon.altar() : m_dungeon.merchant()) <
+               rules.player.interactRadius + (altar ? 0.2f : 0.6f);
+    }
+
+    void Game::stockShops() {
+        mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, 0, 0x5409u));
+        auto relic = [&](Rarity rarity, const std::vector<ShopItem>& already) {
+            std::vector<Relic> pool;
+            for (int i = 0; i < kRelicCount; ++i) {
+                const Relic r = Relic(i);
+                const bool listed = std::any_of(already.begin(), already.end(), [&](const ShopItem& s) {
+                    return s.offer.kind == OfferKind::Relic && s.offer.relic == r;
+                });
+                if (relicInfo(r).rarity == rarity && !listed &&
+                    !(relicInfo(r).kind == RelicKind::Unique && hasRelic(r)))
+                    pool.push_back(r);
+            }
+            ShopItem s;
+            if (pool.empty()) return s;
+            s.offer = {OfferKind::Relic, pool[rng.nextBounded(std::uint32_t(pool.size()))]};
+            s.price = Rules::shopPrice(
+                rarity == Rarity::Rare ? Rules::kRareRelicPrice : Rules::kCommonRelicPrice, m_depth);
+            return s;
+        };
+        auto consumable = [&](int count) {
+            ShopItem s;
+            s.offer.kind = OfferKind::Consumable;
+            s.offer.item = Consumable(rng.nextBounded(std::uint32_t(kConsumableCount)));
+            s.offer.count = count;
+            s.price = Rules::shopPrice(consumableInfo(s.offer.item).price * count, m_depth);
+            return s;
+        };
+        auto add = [](std::vector<ShopItem>& list, const ShopItem& s) {
+            if (s.offer.kind != OfferKind::Souls) list.push_back(s);
+        };
+        for (std::vector<ShopItem>& list : m_stock) list.clear();
+        // The altar: two relics (one may be rare) and a few of a consumable
+        if (m_dungeon.hasAltar()) {
+            std::vector<ShopItem>& a = m_stock[std::size_t(Shop::Altar)];
+            add(a, relic(Rarity::Common, a));
+            add(a, relic(rng.nextFloat01() < 0.4f ? Rarity::Rare : Rarity::Common, a));
+            add(a, consumable(2));
+        }
+        // The Peddler: consumables, a relic, and he will temper your weapon (for more than the forge)
+        if (m_dungeon.hasMerchant()) {
+            std::vector<ShopItem>& m = m_stock[std::size_t(Shop::Merchant)];
+            for (int k = 0; k < 3; ++k) {
+                ShopItem s = consumable(1 + int(rng.nextBounded(2)));
+                const bool same = std::any_of(
+                    m.begin(), m.end(), [&](const ShopItem& o) { return o.offer.item == s.offer.item; });
+                if (!same) add(m, s);
+            }
+            add(m, relic(Rarity::Common, m));
+            ShopItem temper;
+            temper.offer.kind = OfferKind::WeaponUpgrade;
+            temper.price = 0; // Priced when bought: it depends on the weapon in hand
+            m.push_back(temper);
+        }
+    }
+
+    bool Game::buy(Shop shop, std::size_t index) {
+        std::vector<ShopItem>& list = m_stock[std::size_t(shop)];
+        if (index >= list.size() || !nearShop(shop) || dead()) return false;
+        ShopItem& s = list[index];
+        const bool temper = s.offer.kind == OfferKind::WeaponUpgrade;
+        // The tempering is the only thing he sells again and again; the rest goes once
+        const int cost = price(shop, index);
+        if (s.sold || m_souls < cost) return false;
+        if (temper && weaponLevel() >= kMaxWeaponLevel) return false;
+        m_souls -= cost;
+        switch (s.offer.kind) {
+        case OfferKind::Relic:
+            addRelic(s.offer.relic);
+            m_events.push_back({EventKind::RelicChosen, m_position, int(s.offer.relic)});
+            break;
+        case OfferKind::Consumable: addConsumable(s.offer.item, s.offer.count); break;
+        case OfferKind::WeaponUpgrade: {
+            int& level = m_weaponLevels[std::size_t(m_slot)];
+            ++level;
+            m_events.push_back({EventKind::WeaponUpgraded, m_position, level});
+            break;
+        }
+        case OfferKind::Souls: break;
+        }
+        if (!temper) s.sold = true;
+        m_events.push_back({EventKind::Bought, m_position, int(index)});
+        return true;
+    }
+
+    int Game::price(Shop shop, std::size_t index) const {
+        const std::vector<ShopItem>& list = m_stock[std::size_t(shop)];
+        if (index >= list.size()) return 0;
+        // The Peddler's tempering follows the weapon in hand: a quarter more than the forge
+        if (list[index].offer.kind == OfferKind::WeaponUpgrade) return upgradeCost() * 5 / 4;
+        return list[index].price;
     }
 
     void Game::selectConsumable(Consumable c) {
@@ -681,6 +784,12 @@ namespace hd {
             }
             break;
         case Interaction::Forge: m_events.push_back({EventKind::ForgeOpened, m_dungeon.forge()}); break;
+        case Interaction::Altar:
+            m_events.push_back({EventKind::ShopOpened, m_dungeon.altar(), int(Shop::Altar)});
+            break;
+        case Interaction::Merchant:
+            m_events.push_back({EventKind::ShopOpened, m_dungeon.merchant(), int(Shop::Merchant)});
+            break;
         case Interaction::Bonfire:
             // One rest per floor heals and refills; the bonfire is also where levels are bought (the view)
             if (!m_rested) {

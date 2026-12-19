@@ -69,7 +69,8 @@ namespace {
         Inventory,
         Dead,
         Victory,
-        Prologue // The story's opening, block by block (before the first run, or from the title)
+        Prologue, // The story's opening, block by block (before the first run, or from the title)
+        Shop      // A soul altar's or the Peddler's wares
     };
 
     // A health bar's "ghost": the recent damage, held for a moment and then drained toward the real value
@@ -443,7 +444,7 @@ namespace {
                 if (m_screen == Screen::Game)
                     m_screen = Screen::Pause;
                 else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire ||
-                         m_screen == Screen::Forge)
+                         m_screen == Screen::Forge || m_screen == Screen::Shop)
                     m_screen = Screen::Game;
                 else if (m_screen == Screen::Settings)
                     m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
@@ -950,6 +951,7 @@ namespace {
             for (hd::Actor& a : m_chestActors) a.destroy(m_registry);
             m_chestActors.clear();
             m_chestCoins.clear();
+            m_merchant.destroy(m_registry);
             m_torches.clear();
             m_props.clear();
             m_spikes.clear();
@@ -1043,6 +1045,16 @@ namespace {
                 if (c.kind == hd::ChestKind::Golden)
                     m_chestCoins.back() = place(m_kit.placeholder("prop_coin_pile"),
                                                 c.position + glm::vec3(1.1f, 0.0f, 0.4f), c.yaw, 1.4f)[0];
+            }
+            // The Peddler: a hooded old quartermaster in his travelling clothes
+            if (m_game->dungeon().hasMerchant()) {
+                std::vector<std::string> parts{"clothes_tunic_body", "clothes_tunic_legs",
+                                               "clothes_tunic_feet", "clothes_rogue_hood"};
+                std::vector<std::string_view> hidden;
+                for (const std::string& part : parts)
+                    for (const std::string_view seg : hiddenBy(part)) hidden.push_back(seg);
+                spawnHumanoid(m_merchant, bodyModel(Race::Human, false), parts, "", hidden);
+                m_merchantYaw = 0.0f;
             }
             for (std::size_t i = 0; i < m_game->enemies().size(); ++i) addEnemyView();
             for (const hd::FloorItem& it : m_game->items())
@@ -1337,6 +1349,21 @@ namespace {
             case EventKind::GearChanged: play(m_sndClick, 0.4f); break;
             case EventKind::PoiseHeld: m_sparks.burst(6, e.position + glm::vec3(0.0f, 1.3f, 0.0f)); break;
             case EventKind::NeedBoss: showMessage("Sealed while the boss lives", 2.0f); break;
+            case EventKind::ShopOpened:
+                play(m_sndClick, 0.5f);
+                openShop(hd::Shop(e.value));
+                if (!m_demo) {
+                    m_screen = Screen::Shop;
+                    m_platform->setCursorLocked(false);
+                }
+                break;
+            case EventKind::Bought:
+                play(m_sndRest, 0.4f);
+                if (m_shop == hd::Shop::Merchant) {
+                    m_shopLine = std::string(hd::lore::kPeddlerThanks);
+                    m_merchantNod = 1.0f;
+                }
+                break;
             case EventKind::ForgeOpened:
                 play(m_sndClick, 0.5f);
                 if (!m_demo) {
@@ -1494,7 +1521,15 @@ namespace {
         int actsUnlocked() const { return m_unlockAll ? hd::kStartingActs : m_progress.actsUnlocked; }
 
         void openScreen(int screen) {
-            const auto s = Screen(std::clamp(screen, 0, int(Screen::Prologue)));
+            const auto s = Screen(std::clamp(screen, 0, int(Screen::Shop)));
+            if (s == Screen::Shop) { // The floor's altar, or else its Peddler
+                const hd::Dungeon& d = m_game->dungeon();
+                if (!d.hasAltar() && !d.hasMerchant()) return;
+                openShop(d.hasAltar() ? hd::Shop::Altar : hd::Shop::Merchant);
+                m_game->setPlayer(d.hasAltar() ? d.altar() : d.merchant() + glm::vec3(0.0f, 0.0f, 1.4f),
+                                  glm::pi<float>());
+                m_camera.snap(m_game->playerPosition());
+            }
             if (s == Screen::Relic) {
                 if (m_game->chests().empty()) return;
                 m_game->setPlayer(m_game->chests()[0].position + glm::vec3(1.2f, 0.0f, 0.0f), 0.0f);
@@ -1734,6 +1769,24 @@ namespace {
                            false, 0.0f);
                 actor.update(m_registry, dt, chest.position, chest.yaw,
                              chest.kind == hd::ChestKind::Golden ? 1.45f : 1.25f);
+            }
+            // The Peddler waits with folded arms, turns to whoever comes near, talks while you shop, nods on
+            // a sale
+            if (m_merchant.valid()) {
+                const glm::vec3 at = dungeon.merchant();
+                const glm::vec3 to = m_game->playerPosition() - at;
+                const bool near = glm::length(glm::vec2(to.x, to.z)) < 7.0f;
+                const float want = near ? std::atan2(to.x, to.z) : 0.0f;
+                float turn = std::remainder(want - m_merchantYaw, glm::two_pi<float>());
+                m_merchantYaw += turn * std::min(1.0f, dt * 4.0f);
+                m_merchantNod = std::max(0.0f, m_merchantNod - dt);
+                const bool talking = m_screen == Screen::Shop && m_shop == hd::Shop::Merchant;
+                if (m_merchantNod > 0.0f && m_merchant.clip("Yes") >= 0)
+                    m_merchant.play(m_merchant.clip("Yes"), 1.0f - m_merchantNod, false);
+                else
+                    m_merchant.play(m_merchant.clip(talking ? "Idle_Talking_Loop" : "Idle_FoldArms_Loop"),
+                                    m_clock, true);
+                m_merchant.update(m_registry, dt, at, m_merchantYaw);
             }
             // Spikes rise and sink, gates fall and lift, the trapdoor opens
             for (std::size_t i = 0; i < m_spikes.size(); ++i) {
@@ -1976,6 +2029,10 @@ namespace {
             if (!m_game->bossAlive())
                 lights.push_back(mge::LocalLight::point(dungeon.trapdoor() + glm::vec3(0.0f, 1.5f, 0.0f),
                                                         {0.4f, 0.8f, 1.0f}, 2.2f * flicker, 12.0f));
+            if (m_game->dungeon().hasAltar()) // Its basin of soul-fire
+                lights.push_back(
+                    mge::LocalLight::point(m_game->dungeon().altar() + glm::vec3(0.0f, 1.6f, -1.5f),
+                                           glm::vec3(0.45f, 0.75f, 1.0f), 1.6f, 6.0f));
             for (const hd::Bolt& b : m_game->bolts())
                 if (b.kind != hd::BoltKind::Knife)
                     lights.push_back(mge::LocalLight::point(
@@ -2014,6 +2071,7 @@ namespace {
                                                                            : hd::Consumable::Firebomb;
                     drawModel(m_kit.consumable(c), glm::scale(m, glm::vec3(1.4f)));
                 }
+                drawAltarWares();
                 for (const hd::Pickup& pk : m_game->pickups()) {
                     const float bob = 0.15f * std::sin(m_clock * 3.0f + pk.position.x);
                     const glm::mat4 at =
@@ -2080,6 +2138,7 @@ namespace {
             case Screen::Bonfire: bonfireMenu(); break;
             case Screen::Relic: relicMenu(); break;
             case Screen::Forge: forgeMenu(); break;
+            case Screen::Shop: shopMenu(); break;
             case Screen::Inventory: inventoryMenu(); break;
             case Screen::Dead: deathMenu(); break;
             case Screen::Victory: victoryMenu(); break;
@@ -2191,6 +2250,8 @@ namespace {
                         case hd::RoomType::Treasure: color = {0.9f, 0.75f, 0.2f, 0.9f}; break;
                         case hd::RoomType::Shrine: color = {0.6f, 0.3f, 0.8f, 0.9f}; break;
                         case hd::RoomType::Forge: color = {0.35f, 0.55f, 0.8f, 0.9f}; break;
+                        case hd::RoomType::Altar: color = {0.4f, 0.75f, 0.95f, 0.9f}; break;
+                        case hd::RoomType::Merchant: color = {0.85f, 0.65f, 0.3f, 0.9f}; break;
                         case hd::RoomType::Boss:
                             color = {0.7f, 0.12f, 0.1f, m_game->seen(c) ? 0.95f : 0.5f};
                             break;
@@ -2327,6 +2388,8 @@ namespace {
                             prompt = "E / A: take the " + std::string(hd::armorDef(a.armor).name);
                     break;
                 case hd::Game::Interaction::Forge: prompt = "E / A: the forge"; break;
+                case hd::Game::Interaction::Altar: prompt = "E / A: the soul altar"; break;
+                case hd::Game::Interaction::Merchant: prompt = "E / A: talk to the Peddler"; break;
                 case hd::Game::Interaction::Bonfire:
                     prompt = g.restedHere() ? "E / A: the bonfire (level up)" : "E / A: rest at the bonfire";
                     break;
@@ -3093,6 +3156,94 @@ namespace {
             g.events().clear();
         }
 
+        // A shop item's name and what it does
+        std::pair<std::string, std::string> offerText(const hd::Offer& offer) const {
+            switch (offer.kind) {
+            case hd::OfferKind::Relic: {
+                const hd::RelicInfo& info = hd::relicInfo(offer.relic);
+                std::string text(info.description);
+                if (const int have = m_game->relicCopies(offer.relic); have > 0)
+                    text += " (have " + std::to_string(have) + ")";
+                return {std::string(info.name), text};
+            }
+            case hd::OfferKind::Consumable: {
+                const hd::ConsumableInfo info = hd::consumableInfo(offer.item);
+                return {std::string(info.name) + " x" + std::to_string(offer.count),
+                        std::string(info.description)};
+            }
+            case hd::OfferKind::WeaponUpgrade: {
+                const std::string w(m_game->weaponDef().name);
+                if (m_game->weaponLevel() >= hd::kMaxWeaponLevel)
+                    return {"Temper the " + w, "Fully reinforced"};
+                return {"Temper the " + w,
+                        "Your " + w + " becomes +" + std::to_string(m_game->weaponLevel() + 1)};
+            }
+            case hd::OfferKind::Souls: break;
+            }
+            return {"", ""};
+        }
+
+        void openShop(hd::Shop shop) {
+            m_shop = shop;
+            m_shopLine = shop == hd::Shop::Merchant
+                             ? std::string(hd::lore::peddlerGreeting(m_game->depth()))
+                             : "Leave a part of yourself here. Take a part of another.";
+        }
+
+        void shopMenu() {
+            hd::Game& g = *m_game;
+            const bool altar = m_shop == hd::Shop::Altar;
+            beginMenu("shop", mge::ui::Anchor::Center, {560, 0});
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            m_ui.label(altar ? "SOUL ALTAR" : "THE PEDDLER", center);
+            wrapped(m_shopLine);
+            m_ui.label("Souls " + amount(g.souls()), center);
+            const std::vector<hd::ShopItem>& stock = g.stock(m_shop);
+            for (std::size_t i = 0; i < stock.size(); ++i) {
+                const auto [name, text] = offerText(stock[i].offer);
+                m_ui.pushId("ware" + std::to_string(i));
+                const bool maxed = stock[i].offer.kind == hd::OfferKind::WeaponUpgrade &&
+                                   g.weaponLevel() >= hd::kMaxWeaponLevel;
+                if (stock[i].sold || maxed) {
+                    note(name + (stock[i].sold ? "  (sold)" : ""));
+                } else if (m_ui.button(name + "  -  " + amount(g.price(m_shop, i)))) {
+                    if (!g.buy(m_shop, i)) {
+                        play(m_sndClick, 0.3f);
+                        if (!altar) m_shopLine = std::string(hd::lore::kPeddlerTooPoor);
+                    }
+                }
+                note(text);
+                m_ui.popId();
+            }
+            if (stock.empty()) note("Nothing left");
+            if (m_ui.button("Leave") || m_ui.backPressed()) resume();
+            endMenu();
+            for (const hd::Event& e : g.events()) onEvent(e);
+            g.events().clear();
+        }
+
+        // What the altar offers floats over its table, turning slowly
+        void drawAltarWares() {
+            const hd::Dungeon& d = m_game->dungeon();
+            if (!d.hasAltar()) return;
+            const glm::vec3 table = d.altar() + glm::vec3(0.0f, 1.32f, -1.2f);
+            static const glm::vec3 spots[] = {
+                {-0.45f, 0.0f, 0.08f}, {0.0f, 0.0f, 0.18f}, {0.45f, 0.0f, 0.08f}};
+            const std::vector<hd::ShopItem>& stock = m_game->stock(hd::Shop::Altar);
+            for (std::size_t i = 0; i < stock.size() && i < 3; ++i) {
+                if (stock[i].sold) continue;
+                const float bob = 0.05f * std::sin(m_clock * 2.0f + float(i) * 2.1f);
+                glm::mat4 m = glm::translate(glm::mat4(1.0f), table + spots[i] + glm::vec3(0.0f, bob, 0.0f));
+                m = glm::rotate(m, m_clock * 0.8f + float(i), glm::vec3(0.0f, 1.0f, 0.0f));
+                const hd::Offer& o = stock[i].offer;
+                if (o.kind == hd::OfferKind::Consumable)
+                    drawModel(m_kit.consumable(o.item), m);
+                else if (o.kind == hd::OfferKind::Relic && m_kit.hasPlaceholder(relicModel(o.relic)))
+                    drawModel(m_kit.placeholder(relicModel(o.relic)), glm::scale(m, glm::vec3(0.8f)));
+            }
+        }
+
         // Draws a static model's meshes at `transform` (for things that come and go every frame)
         void drawModel(const mge::GpuModel& model, const glm::mat4& transform) {
             for (const mge::GpuModelNode& node : model.nodes) drawNode(model, node, transform);
@@ -3363,6 +3514,10 @@ namespace {
         std::vector<mge::Entity> m_floorEntities;
         std::vector<mge::Entity> m_chestCoins, m_spikes, m_gates;
         std::vector<hd::Actor> m_chestActors; // Chests (animated)
+        hd::Actor m_merchant;                 // The Peddler (when the floor has him)
+        float m_merchantYaw = 0.0f, m_merchantNod = 0.0f;
+        hd::Shop m_shop = hd::Shop::Altar; // The one open on Screen::Shop
+        std::string m_shopLine;            // What it says to you
         std::vector<float> m_chestOpenTime;
         std::vector<std::vector<mge::Entity>> m_props;
         std::vector<WeaponView> m_weaponViews;
