@@ -4,6 +4,9 @@ Each sound is built like foley: a short transient (the contact), a body (the wei
 material: steel, wood, stone, chitin) and filtered noise (air, fire, liquid). Several takes per sound, slightly
 different, so repeats don't sound identical; the game picks one at random and also shifts its pitch a little.
 
+Footsteps come per surface (step_<surface>), plus a mail layer for heavy armour. Ambience: a 20 s seamless bed
+per stratum (amb_a1..a4, levelled quieter, no fade) and distant one-shots the game scatters around the hero.
+
 Sounds are written dry: the game adds the room (a stone reverb on the effects bus, `makeSounds` in
 src/app/core/App.cpp). Every file is levelled to the same short-term loudness; the mix between sounds is the gain
 each event plays it at (src/app/core/AppEvents.cpp).
@@ -417,6 +420,166 @@ def second_wind(rng):
     return finish(x, 0.15)
 
 
+# Footsteps: one per surface the hero walks on (the game picks it from the floor piece under the foot)
+
+def step_body(t, rng, f0=110.0, weight=1.0):
+    """The heel landing: a short low thump, a little different every take."""
+    return weight * thump(t, rng.uniform(0.9, 1.1) * f0, 0.6 * f0, 0.025)
+
+
+def step_stone(rng):
+    """A boot on flagstones: heel thump, a dry gritty scuff, a few loose grains."""
+    t = t_axis(0.22)
+    x = step_body(t, rng) + 0.55 * burst(t, rng, (1500, 6000), 0.012, rng.uniform(0.004, 0.012))
+    x += 0.25 * grains(t, rng, 300, (3000, 9000), 0.002, 0.01, 0.09, decay=0.03)
+    x += 0.2 * modes(t, [(rng.uniform(380, 460), 1.0), (rng.uniform(900, 1100), 0.5)], 0.02, rng)
+    return finish(x, 0.3)
+
+
+def step_earth(rng):
+    """Packed earth and moss: a soft dull thud, muffled, a damp give."""
+    t = t_axis(0.22)
+    x = 1.1 * step_body(t, rng, 90) + 0.5 * burst(t, rng, (200, 1400), 0.03, 0.005, attack=0.006)
+    x += 0.15 * sweep_band(noise(len(t), rng), 600 + 500 * np.clip(t / 0.08, 0, 1), 3.0) * env(t, 0.01, 0.04, 0.01)
+    return finish(filt(x, "low", 1800, 4), 0.3)  # Earth swallows the highs
+
+
+def step_wood(rng):
+    """Planks: a hollow knock that rings a moment under the boot, sometimes a little creak."""
+    t = t_axis(0.3)
+    x = 0.7 * step_body(t, rng, 120) + wood(t, rng.uniform(150, 190), rng, 0.05)
+    x += 0.3 * burst(t, rng, (1200, 4000), 0.008, 0.002)
+    if rng.uniform() < 0.5:
+        x += 0.12 * sweep_band(noise(len(t), rng), 700 + 300 * np.sin(2 * np.pi * 9 * t), 12.0) * swell(t - 0.05, 0.06, 0.14) * (t > 0.05)
+    return finish(x, 0.3)
+
+
+def step_metal(rng):
+    """An iron grate: a thud and the bars ringing briefly, a rattle."""
+    t = t_axis(0.35)
+    x = 0.8 * step_body(t, rng) + 0.5 * metal(t, rng.uniform(520, 640), rng, 0.06, bright=0.7)
+    x += 0.25 * grains(t, rng, 160, (2500, 7000), 0.003, 0.0, 0.06, decay=0.03)
+    return finish(x, 0.25)
+
+
+def step_crystal(rng):
+    """Black stone set with Aurelia crystal: a stone step, and small shards chiming under the heel."""
+    t = t_axis(0.35)
+    x = step_body(t, rng) + 0.45 * burst(t, rng, (1500, 6000), 0.01, 0.005)
+    for _ in range(3):
+        x += 0.12 * modes(t, [(rng.uniform(2800, 5200), 1.0), (rng.uniform(6500, 8000), 0.4)], 0.05, rng,
+                          rng.uniform(0.005, 0.03))
+    return finish(x, 0.25)
+
+
+def step_mail(rng):
+    """Heavy armour on the move: mail links and plates shifting (layered over a step)."""
+    t = t_axis(0.25)
+    x = grains(t, rng, 500, (2500, 9000), 0.003, 0.0, 0.15, decay=0.06)
+    x += 0.3 * modes(t, [(rng.uniform(1700, 2100), 1.0), (rng.uniform(3900, 4400), 0.5)], 0.03, rng, 0.01)
+    return finish(x, 0.3)
+
+
+# Ambience: a bed per stratum (a seamless loop) and distant sounds the game scatters around the hero
+
+LOOP = 20.0  # Seconds of every bed
+
+
+def loop_finish(x, xfade=2.0, level=-22):
+    """Makes `x` (LOOP + xfade seconds) a seamless loop of LOOP seconds: its tail is crossfaded into its head
+    (equal power). Levelled to `level` dBFS RMS over the whole bed, no fade."""
+    n, k = int(LOOP * RATE), int(xfade * RATE)
+    x = filt(x, "high", 25)
+    y = x[:n].copy()
+    ramp = np.linspace(0, np.pi / 2, k)
+    y[:k] = x[:k] * np.sin(ramp) + x[n:n + k] * np.cos(ramp)
+    y *= 10 ** (level / 20) / (np.sqrt(np.mean(y * y)) + 1e-9)
+    return np.tanh(y * 1.2) / 1.2
+
+
+def slow(t, rng, period):
+    """A slow random swell (0..1) for the beds, sum of a few sines with periods dividing the loop."""
+    v = np.zeros_like(t)
+    for k in (1, 2, 3):
+        v += np.sin(2 * np.pi * k * t / period + rng.uniform(0, 2 * np.pi)) / k
+    return 0.5 + 0.5 * v / 1.84
+
+
+def amb_bed(rng, act):
+    t = t_axis(LOOP + 2.0)
+    air = noise(len(t), rng)
+    if act == 1:  # The Barracks: still air moving through long halls, a faint whistle
+        x = filt(air, "band", (60, 400)) * (0.6 + 0.4 * slow(t, rng, LOOP))
+        x += 0.08 * sweep_band(noise(len(t), rng), 900 + 300 * slow(t, rng, LOOP / 2), 14.0) * slow(t, rng, LOOP)
+    elif act == 2:  # The Galleries: damp, a low hum, water somewhere
+        x = filt(air, "band", (40, 250)) * 0.9 + 0.15 * tone(t, 55) * (0.5 + 0.5 * slow(t, rng, LOOP))
+        x += 0.18 * filt(grains(t, rng, 60, (300, 1800), 0.01, sizes=(0.2, 1.0)), "low", 1500)
+    elif act == 3:  # The Forges: a furnace roaring far off, the stone humming with it, embers
+        x = filt(air, "low", 120) * 2.0 + 0.5 * filt(noise(len(t), rng), "band", (180, 700)) * (0.4 + 0.6 * slow(t, rng, LOOP / 2))
+        x += 0.06 * grains(t, rng, 25, (1500, 6000), 0.004)
+    else:  # The Hollow Heart: a slow heartbeat in the rock, crystal air, two tones beating
+        x = 0.4 * filt(air, "band", (40, 200))
+        for beat in np.arange(0.0, LOOP + 2.0, 2.0):
+            x += 0.9 * thump(t, 55, 35, 0.12, beat) + 0.5 * thump(t, 48, 32, 0.1, beat + 0.32)
+        x += 0.05 * (tone(t, 220) + tone(t, 220.5)) + 0.04 * filt(noise(len(t), rng), "band", (3000, 7000)) * slow(t, rng, LOOP)
+    return loop_finish(x)
+
+
+def amb_drip(rng):
+    """A drop falling into a puddle somewhere: a plink with a short rising pitch."""
+    t = t_axis(0.4)
+    f = rng.uniform(900, 1500)
+    x = tone(t, f, f * 1.6, 0.03) * env(t, 0.001, 0.035) + 0.3 * burst(t, rng, (2000, 6000), 0.004)
+    return finish(x, 0.4)
+
+
+def amb_creak(rng):
+    """Old timber settling: a slow stick-slip groan."""
+    t = t_axis(1.0)
+    rate = rng.uniform(40, 90)
+    x = grains(t, rng, rate, (300, 1400), 0.006, 0.05, 0.8, sizes=(0.5, 1.0)) * swell(t, 0.4, 0.9)
+    x += 0.4 * wood(t, rng.uniform(110, 150), rng, 0.08, 0.05)
+    return finish(x, 0.2)
+
+
+def amb_clang(rng):
+    """A hammer on an anvil, far away in the forges: two strokes."""
+    t = t_axis(1.6)
+    x = np.zeros_like(t)
+    base = rng.uniform(380, 460)
+    for k, start in enumerate((0.0, rng.uniform(0.45, 0.6))):
+        x += (1.0 - 0.3 * k) * metal(t, base, rng, 0.35, start, bright=0.6)
+    return finish(filt(x, "low", 3500), 0.2)
+
+
+def amb_hiss(rng):
+    """Steam escaping a vent: a hiss that swells and dies."""
+    t = t_axis(1.8)
+    x = filt(noise(len(t), rng), "band", (2500, 9000)) * swell(t, rng.uniform(0.2, 0.5), 1.7)
+    return finish(x, 0.2)
+
+
+def amb_chime(rng):
+    """Aurelia crystal ringing on its own: a few clear partials, slowly fading."""
+    t = t_axis(2.2)
+    base = rng.choice([880.0, 987.8, 1174.7, 1318.5])
+    x = modes(t, [(base, 1.0), (base * 2.76, 0.4), (base * 5.4, 0.2)], 0.6, rng)
+    return finish(x, 0.25)
+
+
+def amb_stones(rng):
+    """Rubble giving way somewhere: a few stones knocking and rolling."""
+    t = t_axis(1.2)
+    x = np.zeros_like(t)
+    when = 0.0
+    for _ in range(rng.integers(3, 7)):
+        when += rng.uniform(0.03, 0.18)
+        x += rng.uniform(0.3, 1.0) * modes(t, [(rng.uniform(300, 900), 1.0), (rng.uniform(1200, 2500), 0.4)],
+                                            0.03, rng, when)
+    x += 0.3 * grains(t, rng, 120, (1500, 6000), 0.003, 0.0, when + 0.2, decay=0.3)
+    return finish(filt(x, "low", 4000), 0.2)
+
+
 # Interface: no room, quiet, short
 
 def click(rng):
@@ -433,6 +596,12 @@ SOUNDS = {
     "boom": (boom, 2), "souls": (souls, 2), "pickup": (pickup, 2), "drink": (drink, 2), "rest": (rest, 1),
     "relic": (relic, 1), "buy": (buy, 2), "forge": (forge, 1), "chest": (chest, 2), "gate": (gate, 1),
     "prop_break": (prop_break, 3), "equip": (equip, 2), "second_wind": (second_wind, 1), "click": (click, 2),
+    "step_stone": (step_stone, 4), "step_earth": (step_earth, 4), "step_wood": (step_wood, 4),
+    "step_metal": (step_metal, 3), "step_crystal": (step_crystal, 3), "step_mail": (step_mail, 3),
+    "amb_a1": (lambda r: amb_bed(r, 1), 1), "amb_a2": (lambda r: amb_bed(r, 2), 1),
+    "amb_a3": (lambda r: amb_bed(r, 3), 1), "amb_a4": (lambda r: amb_bed(r, 4), 1),
+    "amb_drip": (amb_drip, 3), "amb_creak": (amb_creak, 2), "amb_clang": (amb_clang, 2), "amb_hiss": (amb_hiss, 2),
+    "amb_chime": (amb_chime, 3), "amb_stones": (amb_stones, 2),
 }
 
 

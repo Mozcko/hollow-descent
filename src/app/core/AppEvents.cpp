@@ -265,7 +265,7 @@ namespace hd::app {
         playVoice(sound, gain, 0.0f);
     }
 
-    void HollowDescentApp::playVoice(const Sound& sound, float gain, float pan) {
+    void HollowDescentApp::playVoice(const Sound& sound, float gain, float pan, float lowpassHz) {
         if (!m_audio || sound.takes.empty()) return;
         auto random = [this] { // xorshift32, 0..1
             m_sfxRandom ^= m_sfxRandom << 13;
@@ -282,6 +282,7 @@ namespace hd::app {
         voice.pitch = 1.0f + spread * (2.0f * random() - 1.0f);
         voice.bus = sound.bus;
         voice.pan = pan;
+        voice.lowpassHz = lowpassHz;
         m_audio->mixer().playSampleVoice(m_lastTake, voice);
     }
 

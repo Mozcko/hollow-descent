@@ -1,14 +1,24 @@
-# src/app/audio — music and voices
+# src/app/audio — music, voices and the soundscape
 
 - `Music.h/.cpp` composes the music in code for the engine's tracker synth: patterns of notes on a step grid,
   put together into songs.
 - `Voice.h/.cpp` provides Animal Crossing-style procedural voice blips (`TypewriterSpeech` with 6 `VoiceProfile`s:
   `Narrator`, `Peddler`, `Krag`, `Lyra`, `Custodian`, `Tablet`) played on `mge::AudioBus::Voice` as dialogue
   and prologue text reveals character-by-character.
+- `AppSoundscape.cpp` (methods of the app class) is what the place sounds like:
+  - **Footsteps**: `animate` (`animation/AppAnimation.cpp`) calls `footstep` when the locomotion phase crosses a
+    foot's touchdown (measured on the clips: 0 / 0.5 of the cycle for jog, strafes and sprint, 0.47 / 0.97 for the
+    walk, 0.32 / 0.82 for the backpedal). `surfaceAt` reads the floor piece under the hero: stone, or the
+    stratum's second tile (earth in the Galleries, planks in the Forges, crystal-set stone in the Heart), iron on
+    spike traps and the trapdoor. Heavy armour (`loadFactor` over 0.4) adds mail shifting.
+  - **Ambience**: `updateAmbience` loops the stratum's bed (`sfx_amb_a1..a4`, 20 s seamless), fading it out and
+    the next one in between strata (silent on the title and at death), and every 4–11 s plays a distant
+    one-shot of that stratum (drips, timber, hammers, steam, crystal, rubble), panned and muffled.
 
 ```mermaid
 flowchart LR
-    ACT["stratum (act)"] --> T["transposeFor: deeper plays lower"]
+    ACT["stratum (act)"] --> AMB["updateAmbience: bed + distant sounds"]
+    ACT --> T["transposeFor: deeper plays lower"]
     T --> EX["explore(act)"]
     T --> BO["boss(act)"]
     EX --> UM["updateMusic (core/App.cpp)<br/>picks the song and crossfades"]

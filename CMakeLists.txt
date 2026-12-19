@@ -95,6 +95,7 @@ mge_add_game(hollow_descent
         src/app/audio/Music.cpp
         src/app/audio/Voice.h
         src/app/audio/Voice.cpp
+        src/app/audio/AppSoundscape.cpp
         src/app/core/Settings.h
         src/app/core/Settings.cpp
     LIBRARIES hd_logic

@@ -43,7 +43,9 @@
   our own strafe and backpedal clips (`HD_Strafe_L/R`, `HD_Backpedal`, built from the jog). Still missing:
   blending upper and lower body, hit reactions.
 - Sounds were all remade (2026-12-19: 26 layered sounds, one per kind of event, stone reverb, pitch variation,
-  panning); waiting for the owner's listen. Still none: footsteps, ambience, creature voices.
+  panning), then footsteps per surface (stone, earth, planks, iron, crystal; mail under heavy armour) and an
+  ambience per stratum (a looping bed and distant sounds); waiting for the owner's listen. Still none: creature
+  voices and footsteps, enemy idle sounds.
 - The camera crowds the character against walls in small rooms.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes.
@@ -52,7 +54,7 @@
   unused; no texture sharing across models; morph targets for faces.
 
 ## Next steps (in order unless the owner says otherwise)
-1. Sounds: tune from the owner's listen; footsteps per surface, room ambience per stratum.
+1. Sounds: tune from the owner's listen; heavy creatures' footfalls and voices.
 2. Animations: clip timing, upper/lower body blending, hit reactions, smoother crossfades.
 3. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
 4. Floors: play-test the 12–18 rooms (the owner may want 24) and the gentler creatures deep down; tune rosters,

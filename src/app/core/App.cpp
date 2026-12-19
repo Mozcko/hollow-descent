@@ -198,6 +198,7 @@ namespace hd::app {
         const Timed timed(m_perf.updateAcc);
         m_clock += dt;
         updateMusic();
+        updateAmbience(dt);
         m_speech.update(dt, m_audio);
         m_bossSpeech.update(dt, m_audio);
         if (m_bossLineTimer > 0.0f) m_bossLineTimer = std::max(0.0f, m_bossLineTimer - dt);
@@ -461,6 +462,18 @@ namespace hd::app {
         m_sndEquip = loadTakes("equip", sfx::click(1));
         m_sndSecondWind = loadTakes("second_wind", sfx::powerUp(2));
         m_sndClick = loadTakes("click", sfx::click(1), mge::AudioBus::Ui);
+        static constexpr const char* kSurfaces[] = {"stone", "earth", "wood", "metal", "crystal"};
+        for (std::size_t s = 0; s < m_sndStep.size(); ++s)
+            m_sndStep[s] = loadTakes(std::string("step_") + kSurfaces[s], sfx::click(3));
+        m_sndStepMail = loadTakes("step_mail", sfx::click(4));
+        for (int act = 0; act < hd::kActs; ++act)
+            m_sndAmbBed[std::size_t(act)] = loadTakes("amb_a" + std::to_string(act + 1), sfx::click(5));
+        m_sndAmbDrip = loadTakes("amb_drip", sfx::click(6));
+        m_sndAmbCreak = loadTakes("amb_creak", sfx::click(6));
+        m_sndAmbClang = loadTakes("amb_clang", sfx::click(6));
+        m_sndAmbHiss = loadTakes("amb_hiss", sfx::click(6));
+        m_sndAmbChime = loadTakes("amb_chime", sfx::click(6));
+        m_sndAmbStones = loadTakes("amb_stones", sfx::click(6));
         setRoomReverb(0);
     }
 

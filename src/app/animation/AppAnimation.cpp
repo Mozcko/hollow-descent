@@ -147,8 +147,17 @@ namespace hd::app {
                     gait.rate = jogRate;
                     reverse = false; // The clip already runs backwards
                 }
+                const float before = m_runTime;
                 m_runTime += (reverse ? -dt : dt) * gait.rate / std::max(p.duration(clip), 0.1f);
                 playGait(p, clip, m_runTime, 0.15f);
+                // Footfalls: where each clip's feet touch down, in cycles (measured on the clips)
+                const bool walking = clip == p.clip("Walk_Loop");
+                const std::array<float, 2> feet = walking               ? std::array<float, 2>{0.47f, 0.97f}
+                                                  : clip == c.backpedal ? std::array<float, 2>{0.32f, 0.82f}
+                                                                        : std::array<float, 2>{0.0f, 0.5f};
+                const float lo = std::min(before, m_runTime), hi = std::max(before, m_runTime);
+                for (const float f : feet)
+                    if (f + std::floor(hi - f) > lo) footstep(speed);
             } else {
                 p.play(m_game->player().blocking() ? g.block : g.idle, m_clock, true, 0.2f);
             }

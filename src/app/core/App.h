@@ -360,12 +360,24 @@ namespace hd::app {
         void play(const Sound& sound, float gain);
         // The same, heard from `where`: panned to its side of the camera and quieter far away
         void play(const Sound& sound, float gain, const glm::vec3& where);
-        void playVoice(const Sound& sound, float gain, float pan);
+        void playVoice(const Sound& sound, float gain, float pan, float lowpassHz = 0.0f);
         // assets/game/sfx/sfx_<name>_<n>.wav (n = 1, 2, ...), or the synth preset when there are none
         Sound loadTakes(const std::string& name, const mge::SfxParams& fallback,
                         mge::AudioBus bus = mge::AudioBus::Effects);
         // The stone room every effect sounds in: a reverb on the effects bus, longer in the deeper strata
         void setRoomReverb(int act);
+        // The soundscape (audio/AppSoundscape.cpp): footsteps by surface, the strata's ambience
+        enum class Surface : std::uint8_t {
+            Stone,
+            Earth,
+            Wood,
+            Metal,
+            Crystal,
+            Count
+        };
+        Surface surfaceAt(const glm::vec3& p) const;
+        void footstep(float speed);
+        void updateAmbience(float dt);
 
         // An enemy the hero can see: no wall between them
         bool visible(const hd::Enemy& e) const;
@@ -645,6 +657,14 @@ namespace hd::app {
         Sound m_sndSouls, m_sndPickup, m_sndDrink, m_sndRest, m_sndRelic, m_sndBuy, m_sndForge, m_sndChest,
             m_sndGate, m_sndPropBreak, m_sndEquip, m_sndSecondWind; // World
         Sound m_sndClick;                                           // Interface
+        std::array<Sound, std::size_t(Surface::Count)> m_sndStep;   // Footsteps by Surface
+        Sound m_sndStepMail;                                        // Heavy armour shifting, over a step
+        std::array<Sound, hd::kActs> m_sndAmbBed;                   // Each stratum's looping bed
+        Sound m_sndAmbDrip, m_sndAmbCreak, m_sndAmbClang, m_sndAmbHiss, m_sndAmbChime, m_sndAmbStones;
+        mge::VoiceHandle m_ambVoice{}; // The bed playing now
+        int m_ambAct = -1;             // Its stratum (-1: none)
+        float m_ambGain = 0.0f;        // Its fade, 0..1
+        float m_ambNext = 3.0f;        // Seconds to the next distant sound
         mge::SampleId m_lastTake{};
         std::uint32_t m_sfxRandom = 0x9e3779b9u; // Picks takes and varies pitch (xorshift)
         int m_reverbAct = -1;                    // The stratum the reverb is set for
