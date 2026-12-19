@@ -9,6 +9,11 @@ skin only for a skinned mesh) and the clips; the game retargets them by joint na
   HD_Parry  0.60 s  From the shield guard, a short inward feint, then the left forearm sweeps out and forward
                     with a twist of the chest (the deflection at 0.18 s), held, then back to the guard. Also the
                     rogue's bare-handed parry.
+  HD_Strafe_L / HD_Strafe_R  The jog's cycle with the hips turned 70 degrees toward the side it runs to and the
+                    chest turned back to face forward (spread over the three spine bones): the legs run sideways,
+                    the eyes stay on the target. Same length and ground speed as Jog_Fwd_Loop.
+  HD_Backpedal      The jog's cycle played backwards in time, the chest leaning back instead of forward: running
+                    backwards while facing the target. Same length and ground speed as Jog_Fwd_Loop.
 """
 import math
 import os
@@ -25,6 +30,11 @@ FPS = 24
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "anim", "ual2.gltf"), bone_heuristic="BLENDER")
 arm = bpy.data.objects["Armature"]
+for o in list(bpy.data.objects):
+    if o is not arm:
+        bpy.data.objects.remove(o, do_unlink=True)
+# The jog lives in the other file: import it too, keep its actions (they drive bones by name), drop its objects
+bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "anim", "ual1.gltf"), bone_heuristic="BLENDER")
 for o in list(bpy.data.objects):
     if o is not arm:
         bpy.data.objects.remove(o, do_unlink=True)
@@ -85,6 +95,33 @@ hold = [(b, a, d * 0.92) for b, a, d in deflect]
 make_clip("HD_Parry", [(0.0, guard, guard_pelvis, []), (0.06, guard, guard_pelvis, feint),
                                (0.18, guard, guard_pelvis, deflect), (0.30, guard, guard_pelvis, hold),
                                (0.60, guard, guard_pelvis, [])])
+
+# Locomotion while facing a target, built frame by frame from the jog
+jog = bpy.data.actions["Jog_Fwd_Loop"]
+first, last = int(jog.frame_range[0]), int(jog.frame_range[1])
+jog_frames = [sample("Jog_Fwd_Loop", f) for f in range(first, last + 1)]
+cycle = (last - first) / FPS  # Seconds; the last frame equals the first (a loop)
+
+
+def from_jog(name, turns, backwards=False):
+    keys = []
+    for i, (pose, pelvis) in enumerate(jog_frames):
+        source = jog_frames[len(jog_frames) - 1 - i] if backwards else (pose, pelvis)
+        keys.append((i / FPS, source[0], source[1], turns))
+    make_clip(name, keys)
+
+
+def strafe(side):  # +1 = to the character's left (+X in Blender), -1 = right
+    hips = 70 * side
+    return [("pelvis", Z, hips), ("spine_01", Z, -hips * 0.35), ("spine_02", Z, -hips * 0.35),
+            ("spine_03", Z, -hips * 0.3)]
+
+
+from_jog("HD_Strafe_L", strafe(+1))
+from_jog("HD_Strafe_R", strafe(-1))
+# The jog leans forward; backwards it should lean back a little (X: the character's left axis, + tips it back)
+from_jog("HD_Backpedal", [("spine_01", X, -14), ("spine_02", X, -6), ("Head", X, 8)], backwards=True)
+print("[hd_clips] jog cycle", cycle, "s,", len(jog_frames), "frames")
 
 # Only our clips go into the file
 for a in list(bpy.data.actions):

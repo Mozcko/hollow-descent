@@ -33,5 +33,9 @@ a new floor) is drawn as is.
 ## Gaits
 
 Each locomotion clip moves the feet at its own ground speed (walk 1.0 m/s, jog 5.8, sprint 9.0, measured
-from the planted foot). Playing a clip at `speed / clip speed` keeps the feet from sliding. To add a clip,
+from the planted foot). Playing a clip at `speed / clip speed` keeps the feet from sliding.
+Facing a target (lock-on or the shield up) the hero can move sideways or backwards without turning: then
+`HD_Strafe_L` / `HD_Strafe_R` (the jog with the hips turned toward the side and the chest kept to the front) or
+`HD_Backpedal` (the jog backwards in time, leaning back) play at the jog's rate; slow backing off plays the walk
+in reverse. All three are built from the jog by `assets-src/custom/anim_hd_clips.py`. To add a clip,
 put it in `assets/anim/` (or author an `HD_` clip) and choose it in `AppAnimation.cpp`.

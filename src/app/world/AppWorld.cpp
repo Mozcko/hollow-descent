@@ -65,9 +65,13 @@ namespace hd::app {
         m_gearArmor = wornArmor();
         spawnHero(m_player, m_game->player().playerClass(), m_look, m_gearArmor);
         const hd::Actor& p = m_player;
-        m_heroClips = {p.clip("Jog_Fwd_Loop"),      p.clip("Walk_Loop"), p.clip("Jog_Fwd_Loop"),
-                       p.clip("Jog_Fwd_Loop"),      p.clip("Roll"),      p.clip("Hit_Chest"),
-                       p.clip("Idle_Shield_Break"), p.clip("Consume"),   p.clip("Death01"),
+        // Our own locomotion clips (assets-src/custom/anim_hd_clips.py), or the jog if the file lacks them
+        auto ours = [&](const char* name) {
+            return p.clip(name) >= 0 ? p.clip(name) : p.clip("Jog_Fwd_Loop");
+        };
+        m_heroClips = {p.clip("Jog_Fwd_Loop"),      ours("HD_Backpedal"), ours("HD_Strafe_L"),
+                       ours("HD_Strafe_R"),         p.clip("Roll"),       p.clip("Hit_Chest"),
+                       p.clip("Idle_Shield_Break"), p.clip("Consume"),    p.clip("Death01"),
                        p.clip("OverhandThrow")};
         m_gearWeapon = hd::WeaponId::Count;
     }
