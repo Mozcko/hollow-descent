@@ -15,7 +15,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
 - Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
   quit), `HD_SHOWCASE=1` (every enemy lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
-  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..10`, `HD_ARMOR=0..2` (a full leather, chain or plate set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_SCREEN=n` jumps to a menu. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..10`, `HD_ARMOR=0..2` (a full leather, chain or plate set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
   Look at captures yourself before claiming a visual fix works.
 
 ## Layout
