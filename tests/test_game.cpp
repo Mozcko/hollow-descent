@@ -1017,6 +1017,17 @@ TEST_CASE(
     CHECK(slow > 5.5f); // Plate slows, never to a crawl
 }
 
+TEST_CASE("The hero outruns every creature, but the fast ones keep up for a while") {
+    const float hero = kRules.player.runSpeed * kRules.player.lightSpeed;
+    float fastest = 0.0f;
+    for (int k = 0; k < kEnemyKindCount; ++k) {
+        const EnemyStats& st = kRules.stats(EnemyKind(k));
+        CHECK(st.speed < hero * 0.7f); // Running away always works...
+        fastest = std::max(fastest, st.speed);
+    }
+    CHECK(fastest > hero * 0.6f); // ...though stalkers stay close behind
+}
+
 TEST_CASE("Poise soaks blows until it breaks; without armour every blow staggers") {
     Game naked = bare();
     naked.addEnemy(EnemyKind::Minion, ahead(naked, 1.5f), 0.0f);
