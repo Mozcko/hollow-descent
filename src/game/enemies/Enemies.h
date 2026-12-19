@@ -1,6 +1,6 @@
 #pragma once
 
-#include "game/Enemy.h"
+#include "game/enemies/Enemy.h"
 
 #include <memory>
 

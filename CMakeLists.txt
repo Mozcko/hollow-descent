@@ -30,23 +30,23 @@ endfunction()
 
 # Rules: headless and deterministic (dungeon generation, combat, AI, the run) – tested without a GPU
 add_library(hd_logic STATIC
-    src/game/Types.h
-    src/game/Dungeon.h
-    src/game/Dungeon.cpp
-    src/game/Rules.h
-    src/game/Game.h
-    src/game/Game.cpp
-    src/game/GameMath.h
-    src/game/GameFloor.cpp
-    src/game/GameRelics.cpp
-    src/game/GameItems.cpp
-    src/game/GameInteraction.cpp
-    src/game/GameCombat.cpp
-    src/game/GameEnemies.cpp
-    src/game/Player.h
-    src/game/Player.cpp
-    src/game/Enemy.h
-    src/game/Enemy.cpp
+    src/game/core/Types.h
+    src/game/world/Dungeon.h
+    src/game/world/Dungeon.cpp
+    src/game/core/Rules.h
+    src/game/run/Game.h
+    src/game/run/Game.cpp
+    src/game/core/GameMath.h
+    src/game/run/GameFloor.cpp
+    src/game/run/GameRelics.cpp
+    src/game/run/GameItems.cpp
+    src/game/run/GameInteraction.cpp
+    src/game/run/GameCombat.cpp
+    src/game/run/GameEnemies.cpp
+    src/game/player/Player.h
+    src/game/player/Player.cpp
+    src/game/enemies/Enemy.h
+    src/game/enemies/Enemy.cpp
     src/game/enemies/Enemies.h
     src/game/enemies/Crawler.cpp
     src/game/enemies/Carapace.cpp
@@ -56,8 +56,8 @@ add_library(hd_logic STATIC
     src/game/enemies/EchoMatron.cpp
     src/game/enemies/GildedStalker.cpp
     src/game/enemies/Warden.cpp
-    src/game/Progress.h
-    src/game/Progress.cpp
+    src/game/meta/Progress.h
+    src/game/meta/Progress.cpp
 )
 target_include_directories(hd_logic PUBLIC src)
 target_link_libraries(hd_logic PUBLIC mge::core mge::procgen mge::physics)
@@ -66,27 +66,27 @@ hd_warnings(hd_logic)
 # The playable game: models, third-person camera, HUD and menus
 mge_add_game(hollow_descent
     SOURCES
-        src/app/Main.cpp
-        src/app/App.h
-        src/app/App.cpp
-        src/app/AppInput.cpp
-        src/app/AppWorld.cpp
-        src/app/AppEvents.cpp
-        src/app/AppAnimation.cpp
-        src/app/AppRender.cpp
-        src/app/AppHud.cpp
-        src/app/AppMenus.cpp
-        src/app/AppRunMenus.cpp
-        src/app/Kit.h
-        src/app/Kit.cpp
-        src/app/Actor.h
-        src/app/Actor.cpp
-        src/app/AnimLibrary.h
-        src/app/AnimLibrary.cpp
-        src/app/Music.h
-        src/app/Music.cpp
-        src/app/Settings.h
-        src/app/Settings.cpp
+        src/app/core/Main.cpp
+        src/app/core/App.h
+        src/app/core/App.cpp
+        src/app/core/AppInput.cpp
+        src/app/world/AppWorld.cpp
+        src/app/core/AppEvents.cpp
+        src/app/animation/AppAnimation.cpp
+        src/app/render/AppRender.cpp
+        src/app/ui/AppHud.cpp
+        src/app/ui/AppMenus.cpp
+        src/app/ui/AppRunMenus.cpp
+        src/app/world/Kit.h
+        src/app/world/Kit.cpp
+        src/app/animation/Actor.h
+        src/app/animation/Actor.cpp
+        src/app/animation/AnimLibrary.h
+        src/app/animation/AnimLibrary.cpp
+        src/app/audio/Music.h
+        src/app/audio/Music.cpp
+        src/app/core/Settings.h
+        src/app/core/Settings.cpp
     LIBRARIES hd_logic
     MODULES platform gpu graphics audio gltf ui
     SMOKE_FRAMES 120

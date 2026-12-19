@@ -1,4 +1,4 @@
-#include "game/Lore.h"
+#include "game/core/Lore.h"
 
 #include <doctest/doctest.h>
 

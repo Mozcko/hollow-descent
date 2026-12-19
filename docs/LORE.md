@@ -2,7 +2,7 @@
 
 The narrative source of truth. Adapted from the owner's story bible (2026-12-17) with two decisions: the enemies are
 **native creatures of the abyss** (not the hollowed expeditioners, and never like the playable characters), and the
-descent has **four strata** of 2, 2, 2 and 1 floors. In-game text lives in `src/game/Lore.h` (tested).
+descent has **four strata** of 2, 2, 2 and 1 floors. In-game text lives in `src/game/core/Lore.h` (tested).
 
 ## Tone
 Melancholic dark fantasy. Economical, environmental storytelling: a skippable prologue, one-line epitaphs when a

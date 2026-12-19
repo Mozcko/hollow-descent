@@ -11,10 +11,10 @@ Nothing carries over between runs except *options*: new classes and later starti
 
 ## Features
 
-- **Floors** (`src/game/Dungeon.*`): rooms and corridors on a 4 m grid; a bonfire room, a
+- **Floors** (`src/game/world/Dungeon.*`): rooms and corridors on a 4 m grid; a bonfire room, a
   treasure room (golden chest), sometimes a shrine (cursed relics), a 4×4 boss room with gates; spike traps,
   breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
-- **Combat** (`src/game/Game.*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
+- **Combat** (`src/game/run/Game*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
   hitstop and knockback, parries that open enemies to a riposte, backstabs, roll-cancels, guard breaks.
 - **Classes** are where a run starts – attributes, weapon, armour and one lasting trait: Knight (sword and shield;
   cheaper blocks), Barbarian (greataxe; more poise), Rogue (daggers; harder backstabs, cheaper rolls), Mage (staff;
@@ -36,7 +36,7 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
 - **Items** (Isaac-style, sometimes): the Map (reveals the floor), the Compass (special rooms and chests), the
   Lantern (for the run: a brighter light and the traps on the map).
-- **Unlocks** (`src/game/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
+- **Unlocks** (`src/game/meta/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
   starting in an act you have cleared.
 - **View** (`src/app/`): heroes, the abyss's creatures and their weapons on one shared rig and animation library,
   third-person camera with lock-on,

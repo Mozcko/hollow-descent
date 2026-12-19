@@ -1,4 +1,4 @@
-#include "game/Game.h"
+#include "game/run/Game.h"
 
 #include <doctest/doctest.h>
 

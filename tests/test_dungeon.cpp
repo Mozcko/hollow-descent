@@ -1,5 +1,5 @@
-#include "game/Dungeon.h"
-#include "game/Rules.h"
+#include "game/world/Dungeon.h"
+#include "game/core/Rules.h"
 
 #include <doctest/doctest.h>
 

@@ -1,7 +1,7 @@
 """clothes_kit - the heroes' clothes and hair, skinned to the universal rig.
 
 Clothes come in zones, one file each, so armour can replace exactly what it covers and the game can hide the body
-segments under them (see spawnHero in src/app/AppWorld.cpp):
+segments under them (see spawnHero in src/app/world/AppWorld.cpp):
 - clothes_<outfit>_body: torso, hips and arms (seg_torso, seg_hips, seg_upperarm_*, seg_forearm_*)
 - clothes_<outfit>_legs: thighs and shins (seg_thigh_*, seg_shin_*)
 - clothes_<outfit>_feet: feet (seg_foot_*)
