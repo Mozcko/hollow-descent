@@ -1,0 +1,21 @@
+#pragma once
+
+#include "game/Enemy.h"
+
+#include <memory>
+
+// One subclass of Enemy per creature (each in its own file here); Enemy::create picks them by kind
+namespace hd::enemies {
+
+    // The brood
+    std::unique_ptr<Enemy> makeCrawler();
+    std::unique_ptr<Enemy> makeCarapace();
+    std::unique_ptr<Enemy> makeCrystalStalker();
+    std::unique_ptr<Enemy> makeEcho();
+    // The Wardens of the strata
+    std::unique_ptr<Enemy> makeShellback();
+    std::unique_ptr<Enemy> makeEchoMatron();
+    std::unique_ptr<Enemy> makeGildedStalker();
+    std::unique_ptr<Enemy> makeWarden();
+
+} // namespace hd::enemies

@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <set>
+
 #include <algorithm>
 
 using namespace hd;
@@ -678,6 +680,45 @@ TEST_CASE("Weapons on the floor fill the empty hand, then go to the bag") {
         return;
     }
     FAIL("no floor with a weapon");
+}
+
+namespace {
+    // The abilities a creature winds up in 20 s, alone in the boss room with an unkillable hero `distance` m
+    // in front of it (`hurt`: below half health, the second phase for bosses)
+    std::set<Ability> abilitiesOf(EnemyKind kind, float distance, bool hurt = false) {
+        Game g = quiet();
+        g.startFloor(1);
+        g.clearEnemies();
+        const glm::vec3 centre = g.dungeon().trapdoor();
+        g.addEnemy(kind, centre);
+        if (hurt) g.enemy(0).health = g.enemy(0).maxHealth * 0.4f;
+        std::set<Ability> seen;
+        for (int i = 0; i < 60 * 20; ++i) {
+            g.setPlayer(centre + glm::vec3(0.0f, 0.0f, distance), 3.14159f);
+            g.setHealth(10000.0f);
+            g.clearHitstop();
+            g.step({});
+            if (g.enemies()[0].state == EnemyState::Windup) seen.insert(g.enemies()[0].ability);
+        }
+        return seen;
+    }
+} // namespace
+
+TEST_CASE("Each creature fights its own way (its Enemy subclass)") {
+    using A = std::set<Ability>;
+    CHECK(abilitiesOf(EnemyKind::Minion, 1.5f) == A{Ability::Melee});
+    CHECK(abilitiesOf(EnemyKind::Warrior, 1.5f) == A{Ability::Melee});
+    CHECK(abilitiesOf(EnemyKind::Rogue, 1.5f) == A{Ability::Melee});
+    CHECK(abilitiesOf(EnemyKind::Mage, 7.0f) == A{Ability::Bolt});
+    // The Shellback slams every third attack; the Warden only in its second phase
+    CHECK(abilitiesOf(EnemyKind::Brute, 2.0f) == A{Ability::Melee, Ability::Slam});
+    CHECK(abilitiesOf(EnemyKind::Warden, 2.0f) == A{Ability::Melee});
+    CHECK(abilitiesOf(EnemyKind::Warden, 2.0f, true) == A{Ability::Melee, Ability::Slam});
+    // The Gilded Stalker dashes from afar; the Matron summons and casts
+    CHECK(abilitiesOf(EnemyKind::Stalker, 4.6f).count(Ability::Dash) == 1);
+    const A matron = abilitiesOf(EnemyKind::Hexer, 4.6f);
+    CHECK(matron.count(Ability::Bolt) == 1);
+    CHECK(matron.count(Ability::Volley) == 1);
 }
 
 TEST_CASE("The boss room seals, the boss wakes, and the trapdoor opens when it dies") {
