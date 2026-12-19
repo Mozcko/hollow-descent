@@ -6,7 +6,7 @@
   room whose gates seal during the fight; the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
 - **Combat:** buffered 3-hit light combos, heavies, hitstop, knockback, shield block / parry → riposte, backstabs,
   roll with i-frames and roll-cancel, guard breaks, flasks, lock-on.
-- **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 11 weapons in 2 slots, 19 relics (choice of 3), 4 enemy
+- **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 11 weapons in 2 slots, 19 relics (choice of 3; softcapped, stacking or unique), 4 enemy
   kinds + elites (burning, armored, swift, explosive), 4 bosses (Bone Brute, Grave Hexer, Shade Stalker, Hollow
   Warden with a second phase), spike traps, breakable props, pickups.
 - **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).

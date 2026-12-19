@@ -2,6 +2,7 @@
 
 #include "game/Types.h"
 
+#include <cmath>
 #include <array>
 #include <string_view>
 
@@ -404,36 +405,64 @@ namespace hd {
         return kBosses[(depth - 1) % kFinalDepth];
     }
 
+    // How copies of a relic add up within a run
+    enum class RelicKind : std::uint8_t {
+        Softcap, // Numbers that could break the balance: each copy closes the same share of the gap to a cap
+        Stack,   // Identical copies, each worth the same (+1 flask, one more save)
+        Unique   // Once per run (abilities, the cursed pacts)
+    };
+
     struct RelicInfo {
         std::string_view name;
-        std::string_view description;
+        std::string_view description; // What the first copy does
         Rarity rarity = Rarity::Common;
+        RelicKind kind = RelicKind::Unique;
+        float cap = 1.0f; // Softcap: the most all copies together can reach, in first copies
     };
     inline RelicInfo relicInfo(Relic r) {
+        using K = RelicKind;
         switch (r) {
-        case Relic::EmberHeart: return {"Ember Heart", "+30 max health", Rarity::Common};
-        case Relic::Whetstone: return {"Whetstone", "+15% damage", Rarity::Common};
-        case Relic::IronSkin: return {"Iron Skin", "-15% damage taken", Rarity::Common};
-        case Relic::SwiftBoots: return {"Swift Boots", "Faster, cheaper rolls", Rarity::Common};
-        case Relic::DeepFlask: return {"Deep Flask", "+1 flask", Rarity::Common};
-        case Relic::SoulSiphon: return {"Soul Siphon", "+50% souls", Rarity::Common};
-        case Relic::StaminaLeech: return {"Stamina Leech", "Hits restore stamina", Rarity::Common};
-        case Relic::FeatherStep: return {"Feather Step", "Longer roll invulnerability", Rarity::Common};
-        case Relic::BloodFang: return {"Blood Fang", "Heal 3 on every hit", Rarity::Rare};
+        case Relic::EmberHeart: return {"Ember Heart", "+30 max health", Rarity::Common, K::Stack};
+        case Relic::Whetstone: return {"Whetstone", "+15% damage", Rarity::Common, K::Softcap, 4.0f};
+        case Relic::IronSkin: return {"Iron Skin", "-15% damage taken", Rarity::Common, K::Softcap, 3.5f};
+        case Relic::SwiftBoots:
+            return {"Swift Boots", "Faster, cheaper rolls", Rarity::Common, K::Softcap, 2.4f};
+        case Relic::DeepFlask: return {"Deep Flask", "+1 flask", Rarity::Common, K::Stack};
+        case Relic::SoulSiphon: return {"Soul Siphon", "+50% souls", Rarity::Common, K::Softcap, 4.0f};
+        case Relic::StaminaLeech:
+            return {"Stamina Leech", "Hits restore stamina", Rarity::Common, K::Softcap, 3.0f};
+        case Relic::FeatherStep:
+            return {"Feather Step", "Longer roll invulnerability", Rarity::Common, K::Softcap, 2.5f};
+        case Relic::BloodFang: return {"Blood Fang", "Heal 3 on every hit", Rarity::Rare, K::Softcap, 3.0f};
         case Relic::EmberTrail: return {"Ember Trail", "Rolls leave burning embers", Rarity::Rare};
         case Relic::ParryBloom: return {"Parry Bloom", "Parries heal 15 and refill stamina", Rarity::Rare};
         case Relic::EchoStrike: return {"Echo Strike", "Combo finishers release a shockwave", Rarity::Rare};
-        case Relic::ThornGuard: return {"Thorn Guard", "Blocked attackers take 60% back", Rarity::Rare};
-        case Relic::AssassinMark: return {"Assassin's Mark", "Critical hits deal +50%", Rarity::Rare};
-        case Relic::SecondWind: return {"Second Wind", "Survive one lethal hit per floor", Rarity::Rare};
+        case Relic::ThornGuard:
+            return {"Thorn Guard", "Blocked attackers take 60% back", Rarity::Rare, K::Softcap, 2.5f};
+        case Relic::AssassinMark:
+            return {"Assassin's Mark", "Critical hits deal +50%", Rarity::Rare, K::Softcap, 4.0f};
+        case Relic::SecondWind:
+            return {"Second Wind", "Survive one lethal hit per floor", Rarity::Rare, K::Stack};
         case Relic::BerserkerBrand:
-            return {"Berserker Brand", "Up to +50% damage at low health", Rarity::Rare};
+            return {"Berserker Brand", "Up to +50% damage at low health", Rarity::Rare, K::Softcap, 3.0f};
         case Relic::GlassSoul: return {"Glass Soul", "Double damage. Any hit kills you", Rarity::Cursed};
         case Relic::VampirePact: return {"Vampire Pact", "No flasks. Kills heal 10%", Rarity::Cursed};
         case Relic::HollowCrown:
             return {"Hollow Crown", "+30% damage and souls. Stronger foes", Rarity::Cursed};
         default: return {"?", "", Rarity::Common};
         }
+    }
+
+    // What `copies` of a relic are worth, in first copies: 0 without it, 1 with one. Stacks add up;
+    // softcapped relics approach their cap (each copy closes 1/cap of the gap left); unique relics count once
+    inline float relicScale(const RelicInfo& info, int copies) {
+        if (copies <= 0) return 0.0f;
+        switch (info.kind) {
+        case RelicKind::Stack: return float(copies);
+        case RelicKind::Softcap: return info.cap * (1.0f - std::pow(1.0f - 1.0f / info.cap, float(copies)));
+        case RelicKind::Unique: return 1.0f;
+        }
+        return 1.0f;
     }
 
     // Where a relic choice comes from (sets the rarity odds)

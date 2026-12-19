@@ -64,29 +64,30 @@ namespace hd {
     float Game::maxHealth() const {
         const PlayerRules& pr = rules.player;
         return raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
-               (hasRelic(Relic::EmberHeart) ? 30.0f : 0.0f);
+               30.0f * relicScale(Relic::EmberHeart);
     }
     float Game::maxStamina() const {
         return rules.player.baseStamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance));
     }
     int Game::maxFlasks() const {
         if (hasRelic(Relic::VampirePact)) return 0;
-        return rules.player.flasks + (hasRelic(Relic::DeepFlask) ? 1 : 0);
+        return rules.player.flasks + relicCopies(Relic::DeepFlask);
     }
     float Game::damageMultiplier(DamageType type) const {
         const float race = type == DamageType::Magic ? raceDef().magicDamage : raceDef().physicalDamage;
         float m = race;
-        if (hasRelic(Relic::Whetstone)) m *= 1.15f;
+        m *= 1.0f + 0.15f * relicScale(Relic::Whetstone);
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
         if (hasRelic(Relic::BerserkerBrand))
-            m *= 1.0f + 0.5f * (1.0f - std::clamp(m_health / maxHealth(), 0.0f, 1.0f));
+            m *= 1.0f + 0.5f * relicScale(Relic::BerserkerBrand) *
+                            (1.0f - std::clamp(m_health / maxHealth(), 0.0f, 1.0f));
         return m;
     }
     float Game::moveSpeed() const {
         const PlayerRules& pr = rules.player;
         return pr.runSpeed * raceDef().speed * (pr.lightSpeed - pr.loadSpeedLoss * loadFactor()) *
-               (hasRelic(Relic::SwiftBoots) ? 1.1f : 1.0f);
+               (1.0f + 0.1f * relicScale(Relic::SwiftBoots));
     }
     int Game::levelsBought() const {
         int n = 0;
@@ -224,7 +225,7 @@ namespace hd {
 
     bool Game::invulnerable() const {
         if (m_action == PlayerAction::Riposte) return true;
-        const float end = rules.player.rollIFrameEnd + (hasRelic(Relic::FeatherStep) ? 0.12f : 0.0f);
+        const float end = rules.player.rollIFrameEnd + 0.12f * relicScale(Relic::FeatherStep);
         return m_action == PlayerAction::Roll && m_actionTime >= rules.player.rollIFrameStart &&
                m_actionTime < end;
     }
@@ -322,7 +323,7 @@ namespace hd {
         m_trapCooldown.assign(m_dungeon.traps().size(), 0.0f);
         m_rested = false;
         m_bossFight = false;
-        m_secondWindUsed = false;
+        m_secondWindsUsed = 0;
         m_position = m_dungeon.playerStart();
         m_yaw = kPi;
         m_verticalSpeed = 0.0f;
@@ -382,8 +383,10 @@ namespace hd {
     void Game::offerRelics(RelicSource source, int salt) {
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, salt + 7919 * m_choiceSalt++, 0x2e11cu));
         std::array<Relic, 3> choice{Relic::Count, Relic::Count, Relic::Count};
+        // Unique relics are offered until taken; the others never run out. A relic is offered once per choice
         auto taken = [&](Relic r) {
-            return hasRelic(r) || std::find(choice.begin(), choice.end(), r) != choice.end();
+            return (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) ||
+                   std::find(choice.begin(), choice.end(), r) != choice.end();
         };
         for (std::size_t slot = 0; slot < 3; ++slot) {
             // Rarity odds by source (common, rare, cursed)
@@ -405,7 +408,7 @@ namespace hd {
                         pool.push_back(Relic(i));
             if (!pool.empty()) choice[slot] = pool[rng.nextBounded(std::uint32_t(pool.size()))];
         }
-        m_choices.push_back(choice); // Relic::Count entries are a pile of souls
+        m_choices.push_back(choice); // Relic::Count (a pile of souls) only if a pool ran dry
     }
 
     void Game::chooseRelic(int index) {
@@ -419,11 +422,17 @@ namespace hd {
             m_events.push_back({EventKind::RelicChosen, m_position, int(r)});
             return;
         }
-        m_relics |= 1u << unsigned(r);
+        addRelic(r);
+        m_events.push_back({EventKind::RelicChosen, m_position, int(r)});
+    }
+
+    void Game::addRelic(Relic r) {
+        if (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) return;
+        std::uint8_t& copies = m_relicCopies[std::size_t(r)];
+        if (copies < 255) ++copies;
         if (r == Relic::EmberHeart) m_health += 30.0f;
         if (r == Relic::DeepFlask) ++m_flasks;
         if (r == Relic::VampirePact) m_flasks = 0;
-        m_events.push_back({EventKind::RelicChosen, m_position, int(r)});
     }
 
     // --- Player ---
@@ -462,12 +471,13 @@ namespace hd {
     void Game::hitPlayer(float damage, const glm::vec3& from, bool unblockable, int attacker) {
         if (invulnerable() || dead()) return;
         const PlayerRules& pr = rules.player;
-        if (hasRelic(Relic::IronSkin)) damage *= 0.85f;
+        damage *= 1.0f - 0.15f * relicScale(Relic::IronSkin);
         damage *= 1.0f - std::clamp(defence(), 0.0f, 0.8f);
         const bool facing = inReach(m_position, m_yaw, from, 1000.0f, pr.blockConeDegrees);
         auto thorns = [&](float amount) {
             if (hasRelic(Relic::ThornGuard) && attacker >= 0 && m_enemies[std::size_t(attacker)].alive())
-                damageEnemy(std::size_t(attacker), amount * 0.6f, false, m_position);
+                damageEnemy(std::size_t(attacker), amount * 0.6f * relicScale(Relic::ThornGuard), false,
+                            m_position);
         };
         // Parry: a melee blow from the front during the parry's active window
         if (parrying() && !unblockable && attacker >= 0 && facing) {
@@ -514,8 +524,8 @@ namespace hd {
         }
         m_blocking = false;
         m_hitstop = std::max(m_hitstop, 0.06f);
-        if (m_health <= 0.0f && hasRelic(Relic::SecondWind) && !m_secondWindUsed) {
-            m_secondWindUsed = true;
+        if (m_health <= 0.0f && m_secondWindsUsed < relicCopies(Relic::SecondWind)) {
+            ++m_secondWindsUsed;
             m_health = 1.0f;
             m_hitstop = 0.2f;
             m_events.push_back({EventKind::SecondWind, m_position});
@@ -635,7 +645,7 @@ namespace hd {
         if (m_action == PlayerAction::Dead) return;
         const glm::vec2 move = glm::length(input.move) > 1.0f ? glm::normalize(input.move) : input.move;
         const float rollCost =
-            pr.rollCost * classDef().rollCost * (hasRelic(Relic::SwiftBoots) ? 0.75f : 1.0f);
+            pr.rollCost * classDef().rollCost * (1.0f - 0.25f * relicScale(Relic::SwiftBoots));
         auto startRoll = [&] {
             m_action = PlayerAction::Roll;
             m_actionTime = 0.0f;
@@ -800,7 +810,7 @@ namespace hd {
                     if (e.alive()) {
                         float dmg = attackDamage(w.heavy) * pr.riposteDamage *
                                     (weaponScaling(weapon()).backstab / 2.0f) * classDef().backstab;
-                        if (hasRelic(Relic::AssassinMark)) dmg *= 1.5f;
+                        dmg *= 1.0f + 0.5f * relicScale(Relic::AssassinMark);
                         m_hitstop = std::max(m_hitstop, 0.16f);
                         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 1});
                         damageEnemy(std::size_t(m_riposteTarget), dmg, true, m_position, true);
@@ -867,7 +877,7 @@ namespace hd {
                 if (backstab) {
                     dmg *= weaponScaling(weapon()).backstab * classDef().backstab *
                            (e.aggressive() ? 1.0f : 1.5f);
-                    if (hasRelic(Relic::AssassinMark)) dmg *= 1.5f;
+                    dmg *= 1.0f + 0.5f * relicScale(Relic::AssassinMark);
                     critical = true;
                     m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
                 } else if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) {
@@ -893,7 +903,8 @@ namespace hd {
                 landed = true;
             }
             if (landed) {
-                if (hasRelic(Relic::StaminaLeech)) m_stamina = std::min(maxStamina(), m_stamina + 6.0f);
+                if (hasRelic(Relic::StaminaLeech))
+                    m_stamina = std::min(maxStamina(), m_stamina + 6.0f * relicScale(Relic::StaminaLeech));
                 m_hitstop = std::max(m_hitstop, critical ? 0.14f : (heavy || finisher ? 0.09f : 0.05f));
             }
             // Echo Strike: the finisher's shockwave
@@ -939,7 +950,7 @@ namespace hd {
         const float push = (heavy ? 6.0f : 3.0f) * (isBoss(e.kind) ? 0.25f : 1.0f);
         e.knockback = flatDir(from, e.position) * push;
         if (hasRelic(Relic::BloodFang) && from == m_position)
-            m_health = std::min(maxHealth(), m_health + 3.0f);
+            m_health = std::min(maxHealth(), m_health + 3.0f * relicScale(Relic::BloodFang));
         m_events.push_back(
             {EventKind::EnemyHit, e.position + glm::vec3(0, chestHeight(stats.scale), 0), int(damage)});
         if (e.health <= 0.0f) {
@@ -978,7 +989,7 @@ namespace hd {
         float souls = float(rules.scaledSouls(e.kind, m_depth));
         if (e.elite != Elite::None) souls *= 2.5f;
         if (e.summoned) souls *= 0.3f;
-        if (hasRelic(Relic::SoulSiphon)) souls *= 1.5f;
+        souls *= 1.0f + 0.5f * relicScale(Relic::SoulSiphon);
         if (hasRelic(Relic::HollowCrown)) souls *= 1.5f;
         m_souls += int(souls);
         ++m_kills;
@@ -1402,7 +1413,9 @@ namespace hd {
                         continue;
                     b.life = 0.0f;
                     damageEnemy(i, b.damage, false, b.position - b.velocity);
-                    if (hasRelic(Relic::StaminaLeech)) m_stamina = std::min(maxStamina(), m_stamina + 4.0f);
+                    if (hasRelic(Relic::StaminaLeech))
+                        m_stamina =
+                            std::min(maxStamina(), m_stamina + 4.0f * relicScale(Relic::StaminaLeech));
                     m_hitstop = std::max(m_hitstop, 0.03f);
                     m_events.push_back({EventKind::BoltHit, b.position, 1});
                     break;
