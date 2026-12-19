@@ -1,5 +1,5 @@
 """props_kit - the dungeon props: candles, barrel, crate, coin pile, wall torch, banners, bonfire, chests, floor
-items, souls, and the forge and store-room pieces (anvil, grindstone, bars, logs, stone, textiles, parts).
+items, souls, consumables, and the forge and store-room pieces (anvil, grindstone, bars, logs, stone, textiles, parts).
 
 Each prop keeps the native size and origin of the placeholder / KayKit model it replaces, because the game places
 and scales them the same way (the world size is what counts: barrel x1.8, crate x1.4, candles x1.6, coins x1.4,
@@ -212,17 +212,97 @@ def item_lantern():
 
 
 def souls():
-    """A cluster of soul crystals: what is left of a name (drawn at x0.6, spinning)."""
-    rng = random.Random(3)
+    """What is left of a name: a will-o'-the-wisp, a round glow trailing a curling flame, with motes circling
+    it (drawn at x0.6, spinning). Round and soft, so it reads as a spirit, not a crystal."""
     p = hb.Part("prop_souls")
-    p.ball((0, 0, 0.05), 0.2, "soul_deep", scale=(1.3, 1.1, 0.4))
-    for k in range(6):
-        a = k * 2 * math.pi / 6 + rng.uniform(-0.3, 0.3)
-        r, h = rng.uniform(0.1, 0.3), rng.uniform(0.25, 0.55)
-        base = (math.cos(a) * r, math.sin(a) * r, 0.05)
-        tip = (base[0] * 1.6, base[1] * 1.6, base[2] + h)
-        p.tube(base, tip, rng.uniform(0.06, 0.09), 0.0, rng.choice(["soul", "soul", "glow_white"]), sides=5)
-    p.tube((0, 0, 0.05), (0, 0, 0.75), 0.11, 0.0, "soul", sides=6)
+    p.ball((0, 0, 0.2), 0.17, "soul", detail=2)  # The glow
+    p.ball((0, -0.09, 0.22), 0.09, "glow_white", detail=1)  # Its bright heart, showing through the front
+    # The flame: rings shrinking and drifting as they rise, so it curls
+    rings = [(0.0, 0.0, 0.3, 0.16), (0.03, 0.01, 0.42, 0.12), (0.07, 0.0, 0.53, 0.08), (0.09, -0.02, 0.63, 0.04),
+             (0.08, -0.03, 0.72, 0.0)]
+    for (x0, y0, z0, r0), (x1, y1, z1, r1) in zip(rings, rings[1:]):
+        p.tube((x0, y0, z0), (x1, y1, z1), r0, r1, "soul", sides=8)
+    p.tube((-0.05, 0.03, 0.3), (-0.12, 0.05, 0.5), 0.07, 0.0, "soul_deep", sides=6)  # A second tongue
+    for k in range(3):  # Motes
+        a = k * 2 * math.pi / 3
+        p.ball((math.cos(a) * 0.32, math.sin(a) * 0.32, 0.15 + 0.13 * k), 0.035, "glow_white", detail=0)
+    return [p.object()]
+
+
+# --- Consumables (relic-sized, centred on the origin: they float over the hero in a choice, lie on an altar,
+# and the thrown ones fly) -------------------------------------------------------------------------------------------
+def item_ember_oil():
+    """A squat flask of burning oil, corked and tied."""
+    p = hb.Part("prop_item_ember_oil")
+    p.ball((0, 0, -0.03), 0.085, "ember", scale=(1.0, 1.0, 0.85), detail=2)  # The flask, full of glowing oil
+    p.ball((0.035, -0.07, 0.01), 0.012, "glow_white", detail=0)  # A glint
+    p.tube((0, 0, 0.03), (0, 0, 0.1), 0.03, 0.025, "glass", sides=6)  # Neck
+    p.tube((0, 0, 0.1), (0, 0, 0.13), 0.028, 0.028, "wood_light", sides=6)  # Cork
+    p.tube((0, 0, 0.045), (0, 0, 0.06), 0.036, 0.036, "rope", sides=6)  # Tie
+    return [p.object()]
+
+
+def item_ash_ward():
+    """A charm of pressed ash: a dark disc on a cord, a pale rune cut in it."""
+    p = hb.Part("prop_item_ash_ward")
+    p.tube((0, -0.012, 0), (0, 0.012, 0), 0.085, 0.085, "ash", sides=8)  # The disc (faces -Y)
+    p.tube((0, -0.016, 0), (0, -0.012, 0), 0.07, 0.07, "stone_dark", sides=8)
+    p.box((0, -0.018, 0.01), (0.014, 0.004, 0.1), "bone")  # Rune: a stave...
+    p.box((0, -0.018, 0.03), (0.07, 0.004, 0.012), "bone", rot=(0, 0.5, 0))  # ...and two strokes
+    p.box((0, -0.018, -0.02), (0.07, 0.004, 0.012), "bone", rot=(0, -0.5, 0))
+    p.tube((0, 0, 0.085), (0, 0, 0.11), 0.016, 0.016, "iron_dark", sides=5)  # Bail
+    p.tube((-0.05, 0, 0.2), (0, 0, 0.11), 0.008, 0.008, "leather_dark", sides=4)  # Cord
+    p.tube((0, 0, 0.11), (0.05, 0, 0.2), 0.008, 0.008, "leather_dark", sides=4)
+    return [p.object()]
+
+
+def item_soul_lure():
+    """A little iron cage on a chain with a captive soul: what draws the others."""
+    p = hb.Part("prop_item_soul_lure")
+    p.ball((0, 0, -0.01), 0.05, "soul", detail=1)  # The soul
+    p.tube((0, 0, -0.1), (0, 0, -0.085), 0.07, 0.07, "iron_dark", sides=6)  # Base plate
+    p.tube((0, 0, 0.065), (0, 0, 0.09), 0.07, 0.03, "iron_dark", sides=6)  # Cap
+    for k in range(6):  # Bars
+        a = k * math.pi / 3
+        x, y = math.cos(a) * 0.066, math.sin(a) * 0.066
+        p.tube((x, y, -0.085), (x, y, 0.065), 0.007, 0.007, "iron", sides=4)
+    for k in range(3):  # Chain links up to a ring
+        z = 0.1 + k * 0.035
+        p.tube((-0.012, 0, z), (0.012, 0, z + 0.01), 0.008, 0.008, "iron", sides=4)
+    p.tube((0, 0, 0.215), (0, 0, 0.23), 0.025, 0.025, "bronze", sides=6)
+    return [p.object()]
+
+
+def item_clear_draught():
+    """A tall, narrow vial of clear water with a wax seal."""
+    p = hb.Part("prop_item_clear_draught")
+    p.tube((0, 0, -0.12), (0, 0, 0.03), 0.04, 0.04, "soul", sides=8)  # The draught, seen through the vial
+    p.tube((0, 0, 0.03), (0, 0, 0.06), 0.04, 0.04, "glass", sides=8)  # The empty top of the vial
+    p.tube((0, 0, 0.06), (0, 0, 0.1), 0.02, 0.018, "glass", sides=6)  # Neck
+    p.tube((0, 0, 0.1), (0, 0, 0.125), 0.024, 0.024, "cloth_red", sides=6)  # Wax
+    p.tube((0, 0, -0.13), (0, 0, -0.12), 0.045, 0.045, "glass", sides=6)  # Foot
+    return [p.object()]
+
+
+def item_firebomb():
+    """A round clay pot bound with rope, its wick already lit."""
+    p = hb.Part("prop_item_firebomb")
+    p.ball((0, 0, 0), 0.1, "rust", scale=(1.0, 1.0, 0.9), detail=2)  # The pot
+    p.tube((0, 0, 0.07), (0, 0, 0.11), 0.04, 0.03, "rust", sides=6)  # Its lip
+    for z, r in ((-0.04, 0.095), (0.0, 0.102), (0.04, 0.095)):  # Rope bindings
+        p.tube((0, 0, z - 0.008), (0, 0, z + 0.008), r, r, "rope", sides=8)
+    p.tube((0, 0, 0.11), (0.02, 0.01, 0.17), 0.008, 0.006, "cloth_white", sides=4)  # Wick...
+    p.tube((0.02, 0.01, 0.17), (0.024, 0.012, 0.21), 0.016, 0.0, "flame", sides=5)  # ...and its flame
+    return [p.object()]
+
+
+def item_throwing_knife():
+    """A small, balanced knife: blade up +Z (the game turns it along its flight), a ring for a pommel."""
+    p = hb.Part("prop_item_throwing_knife")
+    p.tube((0, 0, 0.0), (0, 0, 0.16), 0.02, 0.0, "steel_light", sides=4, squash=(1.0, 0.18))  # Blade
+    p.box((0, 0, -0.005), (0.06, 0.012, 0.012), "iron_dark")  # Guard
+    p.tube((0, 0, -0.09), (0, 0, -0.01), 0.011, 0.011, "leather_dark", sides=5)  # Wrapped grip
+    p.tube((0, -0.004, -0.115), (0, 0.004, -0.115), 0.022, 0.022, "iron", sides=6)  # Ring pommel
     return [p.object()]
 
 
@@ -484,6 +564,12 @@ PROPS = {
     "prop_item_compass": item_compass,
     "prop_item_lantern": item_lantern,
     "prop_souls": souls,
+    "prop_item_ember_oil": item_ember_oil,
+    "prop_item_ash_ward": item_ash_ward,
+    "prop_item_soul_lure": item_soul_lure,
+    "prop_item_clear_draught": item_clear_draught,
+    "prop_item_firebomb": item_firebomb,
+    "prop_item_throwing_knife": item_throwing_knife,
     "prop_chest": lambda: chest(False),
     "prop_chest_gold": lambda: chest(True),
     "prop_anvil": anvil,

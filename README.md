@@ -27,6 +27,9 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Relics**: 19 (common, rare, cursed); every chest, shrine and boss offers three to choose from. Numeric
   relics stack with diminishing returns (each copy closes a share of the gap to a cap), a few stack
   linearly (+30 health, +1 flask, one more Second Wind), abilities and cursed pacts are once per run.
+- **Consumables** (C / D-pad down uses the one marked in the inventory; up to 9 of each): Ember Oil, Ash Ward,
+  Soul Lure and Clear Draught (timed buffs), firebombs (thrown in an arc, burst and burn) and throwing knives.
+  Chests sometimes offer a few of them, or a free +1 on the weapon in hand.
 - **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
 - **Items** (Isaac-style, sometimes): the Map (reveals the floor), the Compass (special rooms and chests), the
   Lantern (for the run: a brighter light and the traps on the map).
@@ -53,6 +56,7 @@ in the boss room.
 | Parry (just before a hit; a miss leaves you open) | Left Shift + LMB | LB + RB |
 | Roll | Space | B / East |
 | Drink a flask | R | X / West |
+| Use the marked consumable (drink, or throw where you face / at the target) | C | D-pad down |
 | Interact (bonfire, chest, weapon, trapdoor) | E | A / South |
 | Swap weapon | F | Y / North |
 | Inventory (change gear at a bonfire) | I | D-pad up |

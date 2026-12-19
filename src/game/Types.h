@@ -165,16 +165,34 @@ namespace hd {
     };
     inline constexpr int kRelicCount = int(Relic::Count);
 
+    // Single-use items, stacked in the bag; the selected one is used with its own button
+    enum class Consumable : std::uint8_t {
+        EmberOil,     // +damage for a while
+        AshWard,      // -damage taken for a while
+        SoulLure,     // More souls until the floor ends
+        ClearDraught, // Full stamina, faster stamina for a while
+        Firebomb,     // Thrown in an arc: bursts and leaves fire that hurts enemies
+        ThrowingKnife,
+        Count
+    };
+    inline constexpr int kConsumableCount = int(Consumable::Count);
+    inline constexpr int kMaxConsumables = 9; // Of each kind
+
     // One of the three things a chest, shrine or boss offers
     enum class OfferKind : std::uint8_t {
         Relic,
         WeaponUpgrade, // +1 on the weapon in hand, free (chests only, while it can still grow)
+        Consumable,    // A few of a consumable (chests)
         Souls          // A pile of souls: only if every pool ran dry
     };
     struct Offer {
         OfferKind kind = OfferKind::Souls;
-        Relic relic = Relic::Count; // kind == Relic
-        bool operator==(const Offer& o) const { return kind == o.kind && relic == o.relic; }
+        Relic relic = Relic::Count;          // kind == Relic
+        Consumable item = Consumable::Count; // kind == Consumable
+        int count = 0;                       // kind == Consumable
+        bool operator==(const Offer& o) const {
+            return kind == o.kind && relic == o.relic && item == o.item && count == o.count;
+        }
         bool operator!=(const Offer& o) const { return !(*this == o); }
     };
 
