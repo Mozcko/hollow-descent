@@ -9,7 +9,6 @@
 namespace hd {
 
     namespace {
-        // Every saved value with its key, for loading and saving alike
         // Every saved setting with its name in settings.cfg; loading and saving both walk this list
         template <class S, class F> void fields(S& s, F&& f) {
             f("fullscreen", s.fullscreen);
@@ -24,6 +23,7 @@ namespace hd {
             f("volume", s.volume);
             f("render_scale", s.renderScale);
             f("brightness", s.brightness);
+            f("visibility", s.visibility);
             f("shadows", s.shadows);
             f("bloom", s.bloom);
             f("fxaa", s.antiAliasing);
@@ -95,6 +95,7 @@ namespace hd {
         volume = std::clamp(volume, 0.0f, 1.0f);
         renderScale = std::clamp(renderScale, 0.5f, 1.0f);
         brightness = std::clamp(brightness, 0.5f, 1.8f);
+        visibility = std::clamp(visibility, 0.0f, 1.0f);
         shadowResolution = shadowResolution <= 1024 ? 1024 : shadowResolution <= 2048 ? 2048 : 4096;
         shadowCascades = std::clamp(shadowCascades, 1, 4);
         shadowDistance = std::clamp(shadowDistance, 15.0f, 80.0f);

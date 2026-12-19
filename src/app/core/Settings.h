@@ -35,6 +35,7 @@ namespace hd {
         // Graphics
         float renderScale = 1.0f; // The 3D scene's resolution against the window's
         float brightness = 1.0f;  // Exposure
+        float visibility = 0.5f;  // How much the dark is lifted (the dungeon sight pass): 0 = none, 1 = most
         bool shadows = true;
         bool bloom = true;
         bool antiAliasing = true;

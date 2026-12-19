@@ -353,6 +353,7 @@ namespace hd::app {
             graphics |=
                 valueSlider("Render scale", st.renderScale, 0.5f, 1.0f, 0.05f, percent(st.renderScale));
             graphics |= valueSlider("Brightness", st.brightness, 0.5f, 1.8f, 0.05f, percent(st.brightness));
+            graphics |= valueSlider("Visibility", st.visibility, 0.0f, 1.0f, 0.05f, percent(st.visibility));
             heading("MONITORING");
             static const std::vector<std::string> kPerf{"Off", "FPS", "Detailed"};
             stepper("Overlay", st.performance, kPerf);

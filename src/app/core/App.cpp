@@ -1,6 +1,8 @@
 // The app: start-up, the frame loop, screens, sounds and effects set-up, captures
 #include "app/core/App.h"
 
+#include "shaders/dungeon_sight_frag.h" // Built by mge_add_shaders (CMakeLists.txt)
+
 namespace hd::app {
 
     HollowDescentApp::HollowDescentApp() : mge::Application(makeConfig()) {
@@ -45,12 +47,14 @@ namespace hd::app {
         m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
         if (!m_headless) m_settings.load(m_settingsFile);
         if (std::getenv("HD_WINDOW")) m_settings.resolution = {0, 0}; // The debug size wins
+        if (const char* v = std::getenv("HD_VISIBILITY")) m_settings.visibility = float(std::atof(v));
         if (m_audio) m_audio->setMasterVolume(m_settings.volume);
 
         mge::GpuDevice& device = m_gpu->device();
         const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
         m_post = std::make_unique<mge::PostProcess>(device, format);
         if (!m_post->valid()) m_post.reset();
+        if (m_post) m_sightPass = m_post->addPass(mge::shaders::kDungeonSightFrag);
         const SDL_GPUTextureFormat sceneFormat = m_post ? mge::PostProcess::kSceneFormat : format;
         m_renderer = std::make_unique<mge::MeshRenderer>(device, sceneFormat);
         m_particles = std::make_unique<mge::ParticleRenderer>(device, sceneFormat);

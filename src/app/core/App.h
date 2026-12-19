@@ -407,6 +407,7 @@ namespace hd::app {
         void renderPreview(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                            std::uint32_t height);
 
+        void updateSight(const glm::mat4& viewProj, float aspect);
         void renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                       std::uint32_t height);
 
@@ -598,6 +599,7 @@ namespace hd::app {
         int m_lockedEnemy = -1;
         float m_lockHidden = 0.0f; // Seconds the locked enemy has been behind a wall
         std::unique_ptr<mge::PostProcess> m_post;
+        int m_sightPass = -1; // The dungeon sight pass (render/shaders/dungeon_sight.frag), -1 if it failed
         std::unique_ptr<mge::MeshRenderer> m_renderer;
         std::unique_ptr<mge::Renderer2D> m_ui2d;
         std::unique_ptr<mge::ParticleRenderer> m_particles;

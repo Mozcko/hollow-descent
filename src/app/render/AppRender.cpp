@@ -186,8 +186,8 @@ namespace hd::app {
             lights.push_back(mge::LocalLight::point(near[i]->flame, {1.0f, 0.6f, 0.25f}, 0.9f * f, 7.5f));
         }
         lights.push_back(mge::LocalLight::point(me + glm::vec3(0.0f, 2.6f, 0.0f), {0.9f, 0.8f, 0.65f},
-                                                m_game->hasLantern() ? 0.9f : 0.45f,
-                                                m_game->hasLantern() ? 11.0f : 7.0f));
+                                                m_game->hasLantern() ? 1.3f : 0.7f,
+                                                m_game->hasLantern() ? 14.0f : 9.0f));
         if (!m_game->bossAlive())
             lights.push_back(mge::LocalLight::point(dungeon.trapdoor() + glm::vec3(0.0f, 1.5f, 0.0f),
                                                     {0.4f, 0.8f, 1.0f}, 2.2f * flicker, 12.0f));
@@ -272,7 +272,10 @@ namespace hd::app {
             m_perf.draws = m_renderer->stats().totalDrawCalls();
             m_perf.triangles = m_renderer->stats().totalTriangles();
         }
-        if (m_post) m_post->apply(cmd, target, m_clock);
+        if (m_post) {
+            updateSight(viewProj, float(width) / float(height > 0 ? height : 1));
+            m_post->apply(cmd, target, m_clock);
+        }
         drawUi(cmd, target, width, height, viewProj, false);
     }
 
@@ -294,6 +297,25 @@ namespace hd::app {
             else if (o.kind == hd::OfferKind::Relic && m_kit.hasPlaceholder(relicModel(o.relic)))
                 drawModel(m_kit.placeholder(relicModel(o.relic)), glm::scale(m, glm::vec3(0.8f)));
         }
+    }
+
+    // The dungeon sight pass's parameters for this frame (see render/shaders/dungeon_sight.frag): how much
+    // the dark is lifted (the Visibility setting; deeper strata are darker, so they get a little more), where
+    // the hero stands on screen, and the stratum's tint for the floor under the blacks
+    void HollowDescentApp::updateSight(const glm::mat4& viewProj, float aspect) {
+        if (m_sightPass < 0) return;
+        const float v = m_settings.visibility;
+        m_post->setPassEnabled(m_sightPass, v > 0.0f);
+        const int act = std::clamp(hd::actOf(m_game->depth()), 0, hd::kActs - 1);
+        static const glm::vec3 tint[hd::kActs] = {
+            {0.05f, 0.055f, 0.08f}, {0.035f, 0.065f, 0.06f}, {0.075f, 0.04f, 0.04f}, {0.07f, 0.055f, 0.03f}};
+        const glm::vec4 clip = viewProj * glm::vec4(heroPose().position + glm::vec3(0.0f, 1.0f, 0.0f), 1.0f);
+        glm::vec2 hero(0.5f, 0.6f);
+        if (clip.w > 0.01f) hero = {clip.x / clip.w * 0.5f + 0.5f, 0.5f - clip.y / clip.w * 0.5f};
+        const float deeper = 1.0f + 0.15f * float(act);
+        m_post->setPassParams(m_sightPass,
+                              {glm::vec4(0.55f * v * deeper, 0.9f * v, 0.8f, 0.6f * v),
+                               glm::vec4(hero, 0.45f, aspect), glm::vec4(tint[act], 0.0f), glm::vec4(0.0f)});
     }
 
     // Draws a model that is not an entity (bolts, pickups, relics)
