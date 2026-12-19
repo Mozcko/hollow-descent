@@ -550,6 +550,58 @@ def parts_pile():
     return [p.object()]
 
 
+def soul_altar():
+    """A soul altar: a stepped stone table with a basin of soul-fire, three wares on it (drawn by the game).
+    1.6 x 1.0, 1.0 m tall at the table; the front (where you stand) toward -Y."""
+    p = hb.Part("prop_soul_altar")
+    p.box((0, 0, 0.06), (1.7, 1.1, 0.12), "stone_dark")  # Plinth
+    p.box((0, 0, 0.16), (1.55, 0.95, 0.08), "stone")
+    p.box((0, 0, 0.55), (1.2, 0.6, 0.7), "stone", taper=0.92)  # Body
+    p.box((0, -0.31, 0.55), (0.9, 0.02, 0.5), "stone_dark")  # A sunk panel on the front
+    for x in (-0.25, 0.0, 0.25):  # Three grooves: the Pact's three peoples
+        p.box((x, -0.325, 0.55), (0.04, 0.02, 0.4), "soul_deep")
+    p.box((0, 0, 0.95), (1.6, 0.95, 0.1), "stone_light")  # The table
+    p.box((0, 0, 1.01), (1.5, 0.85, 0.02), "stone_pale")
+    # The basin at the back, burning with what was given
+    p.tube((0, 0.3, 1.0), (0, 0.3, 1.16), 0.22, 0.26, "stone_dark", sides=9)
+    p.tube((0, 0.3, 1.16), (0, 0.3, 1.17), 0.22, 0.22, "soul_deep", sides=9)
+    p.ball((0, 0.3, 1.22), 0.15, "soul", detail=1)  # Soul-fire: a soft glow and a curling tongue, never a crystal
+    rings = [(0.0, 0.3, 1.3, 0.11), (0.03, 0.31, 1.4, 0.08), (0.06, 0.3, 1.49, 0.05), (0.05, 0.28, 1.57, 0.0)]
+    for (x0, y0, z0, r0), (x1, y1, z1, r1) in zip(rings, rings[1:]):
+        p.tube((x0, y0, z0), (x1, y1, z1), r0, r1, "soul", sides=7)
+    p.ball((0, 0.24, 1.23), 0.07, "glow_white", detail=0)
+    for x in (-0.45, 0.45):  # Spots for the wares: little rings of pale stone
+        p.tube((x, -0.08, 1.02), (x, -0.08, 1.03), 0.14, 0.14, "bone_old", sides=8)
+    p.tube((0, -0.18, 1.02), (0, -0.18, 1.03), 0.14, 0.14, "bone_old", sides=8)
+    return [p.object()]
+
+
+def merchant_goods():
+    """The Peddler's stall: a heavy pack on a frame, a crate, a rolled rug and hanging pots. 1.4 x 1.2,
+    1.25 m tall."""
+    p = hb.Part("prop_merchant_goods")
+    p.box((-0.3, 0.1, 0.25), (0.6, 0.55, 0.5), "wood", taper=0.95)  # Crate
+    for z in (0.08, 0.42):
+        p.box((-0.3, 0.1, z), (0.62, 0.57, 0.04), "wood_dark")
+    p.box((-0.3, 0.1, 0.51), (0.66, 0.6, 0.03), "cloth_teal")  # A cloth over it
+    p.ball((-0.42, 0.0, 0.6), 0.09, "glass", detail=1)  # Bottles on the cloth
+    p.tube((-0.42, 0.0, 0.66), (-0.42, 0.0, 0.74), 0.025, 0.02, "glass", sides=5)
+    p.ball((-0.2, 0.18, 0.58), 0.07, "ember", detail=1)
+    # The pack frame: two poles and the bundle tied to it
+    for x in (0.25, 0.6):
+        p.tube((x, 0.25, 0.0), (x, 0.32, 1.25), 0.03, 0.025, "wood_dark", sides=5)
+    p.box((0.42, 0.22, 0.75), (0.5, 0.35, 0.7), "leather", taper=0.9)  # The pack
+    p.box((0.42, 0.04, 0.8), (0.4, 0.04, 0.3), "leather_dark")  # Its pocket
+    p.tube((0.18, 0.22, 1.12), (0.68, 0.22, 1.12), 0.1, 0.1, "cloth_red", sides=7)  # Bedroll on top
+    for x in (0.3, 0.55):
+        p.tube((x, 0.22, 1.01), (x, 0.22, 1.23), 0.105, 0.105, "rope", sides=7)
+    for k, x in enumerate((0.3, 0.5)):  # Pots hanging from the frame
+        p.tube((x, 0.05, 0.62), (x, 0.05, 0.38), 0.008, 0.008, "rope", sides=3)
+        p.ball((x, 0.05, 0.32), 0.08 - 0.015 * k, "iron_dark", detail=1)
+    p.tube((-0.55, -0.35, 0.09), (0.2, -0.45, 0.09), 0.09, 0.09, "cloth_purple", sides=7)  # A rolled rug
+    return [p.object()]
+
+
 PROPS = {
     "prop_candles": candles,
     "prop_barrel": barrel,
@@ -580,6 +632,8 @@ PROPS = {
     "prop_stone_chunks": stone_chunks,
     "prop_textiles": textiles,
     "prop_parts": parts_pile,
+    "prop_soul_altar": soul_altar,
+    "prop_merchant_goods": merchant_goods,
 }
 
 for name, build in PROPS.items():

@@ -26,6 +26,10 @@ TEST_CASE("Strata, peoples and the prologue are complete") {
         CHECK_FALSE(lore::people(Race(r)).title.empty());
         CHECK_FALSE(lore::people(Race(r)).motive.empty());
     }
+    for (int depth = 1; depth <= kFinalDepth; ++depth) {
+        CHECK_FALSE(lore::peddlerGreeting(depth).empty());
+        CHECK(lore::peddlerGreeting(depth).size() <= 90); // Two lines in the shop
+    }
     for (const std::string_view block : lore::kPrologue) {
         CHECK_FALSE(block.empty());
         CHECK(block.size() <= 260); // Fits a screen at the prologue's text size

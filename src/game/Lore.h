@@ -70,4 +70,22 @@ namespace hd::lore {
         return kEpitaphs[std::size_t(std::clamp(depth, 1, kFinalDepth) - 1)];
     }
 
+    // The Peddler: a quartermaster of the Pact. The Heart drank his name a hundred years ago but left him his
+    // trade, so he never wandered off; he sells what the fallen left behind. One greeting per floor.
+    inline constexpr std::array<std::string_view, 7> kPeddlerGreetings{{
+        "Supplies, rations, oil. I kept the ledgers for the Pact. I keep them still.",
+        "You again? No. You all look alike to me. Souls on the table, then.",
+        "They gave everything to the dark for nothing. You can at least get a fair price.",
+        "My name? It was on page one of the ledger. The page is blank now. Buy something.",
+        "The forges ate the smiths. I only sell what they left on the anvils.",
+        "Down here gold is worthless. Souls keep a man... keep me.",
+        "Beyond this door the Heart listens. Spend everything. You won't need it.",
+    }};
+    inline constexpr std::string_view kPeddlerThanks = "Entered in the ledger. Mind the dark.";
+    inline constexpr std::string_view kPeddlerTooPoor = "The ledger says no. Come back with more souls.";
+    inline std::string_view peddlerGreeting(int depth) {
+        return kPeddlerGreetings[std::size_t(std::clamp(depth, 1, kFinalDepth) - 1) %
+                                 kPeddlerGreetings.size()];
+    }
+
 } // namespace hd::lore

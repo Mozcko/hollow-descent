@@ -239,10 +239,23 @@ namespace hd {
         ForgeOpened,
         WeaponUpgraded,  // value = the new level
         ItemTaken,       // value = ItemKind
+        ShopOpened,      // value = Shop
+        Bought,          // value = the item's index
         ConsumableTaken, // value = Consumable
         ConsumableUsed,  // value = Consumable (thrown ones: when they leave the hand)
         NoConsumable     // The button with nothing selected
     };
+    // Something for sale at a soul altar or the Peddler
+    struct ShopItem {
+        Offer offer;
+        int price = 0;
+        bool sold = false;
+    };
+    enum class Shop : std::uint8_t {
+        Altar,
+        Merchant
+    };
+
     struct Event {
         EventKind kind;
         glm::vec3 position{0.0f};
@@ -387,12 +400,19 @@ namespace hd {
             Weapon,
             Armor,
             Forge,
+            Altar,
+            Merchant,
             Bonfire,
             Descend
         };
         Interaction interaction() const;
         bool nearBonfire() const;
         bool nearForge() const;
+        bool nearShop(Shop shop) const;
+        // The floor's wares (empty without that shop); buy() needs the souls and to stand by it
+        const std::vector<ShopItem>& stock(Shop shop) const { return m_stock[std::size_t(shop)]; }
+        int price(Shop shop, std::size_t index) const; // In souls, now
+        bool buy(Shop shop, std::size_t index);
         // Spend souls on a level (only at the bonfire); false if too poor or too far
         bool levelUp(Stat stat);
 
@@ -441,6 +461,7 @@ namespace hd {
         void addRelic(Relic r);
         void applyConsumable(Consumable c); // UseItem's effect, or Throw's projectile
         void burst(const Bolt& bomb);
+        void stockShops();
         // A random armour piece: lighter sets early, plate more likely deeper down
         ArmorId randomArmor(std::uint32_t seed) const;
         void spawnSummons(const Enemy& caster);
@@ -485,6 +506,7 @@ namespace hd {
         bool m_bossFight = false;
         int m_secondWindsUsed = 0; // This floor
         std::array<std::uint8_t, kConsumableCount> m_consumables{};
+        std::array<std::vector<ShopItem>, 2> m_stock; // By Shop
         Consumable m_selected = Consumable::Count;
         Consumable m_using = Consumable::Count; // During UseItem / Throw
         bool m_itemDone = false;                // The effect started, or the item left the hand
