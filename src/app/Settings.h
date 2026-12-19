@@ -25,7 +25,7 @@ namespace hd {
         bool fullscreen = false;
         bool vsync = true;
         glm::ivec2 resolution{0, 0}; // Window size picked in the menu (0 = the size the window opened at)
-        int uiSize = 1;              // Index into the UI size presets (Main.cpp)
+        int uiSize = 1;              // Index into the UI size presets (kUiSizes, App.h)
         int performance = 0;         // Overlay: 0 off, 1 FPS, 2 detailed
         float sensitivity = 0.15f;
         bool invertY = false;

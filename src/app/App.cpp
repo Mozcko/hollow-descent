@@ -106,6 +106,7 @@ namespace hd::app {
     void HollowDescentApp::onFixedUpdate(float) {
         const Timed timed(m_perf.logicAcc);
         if (!m_game) return;
+        snapshotPoses(); // Kept even when nothing steps, so a paused body doesn't wobble
         if (m_showcase) {
             if (!m_showcaseReady) setupShowcase();
             return; // Nothing moves: the models play their idle clips
@@ -129,6 +130,7 @@ namespace hd::app {
         m_pending = {};
         const int depthBefore = m_game->depth();
         m_game->step(input);
+        measureSteps();
         for (const hd::Event& e : m_game->events()) onEvent(e);
         m_game->events().clear();
         if (m_game->depth() != depthBefore) buildFloor();
@@ -227,7 +229,7 @@ namespace hd::app {
         m_camera.config().invertY = m_settings.invertY;
         const bool paused =
             m_screen != Screen::Game && m_screen != Screen::Dead && m_screen != Screen::Victory;
-        m_camera.update(paused ? 0.0f : dt, m_game->player().position(), look);
+        m_camera.update(paused ? 0.0f : dt, heroPose().position, look);
 
         const float simDt = paused ? 0.0f : dt;
         m_shake = std::max(0.0f, m_shake - dt * 3.0f);

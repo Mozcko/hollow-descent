@@ -311,13 +311,13 @@ namespace hd {
         float staminaRegen = 45.0f;        // Per second, after staminaDelay without spending
         float staminaDelay = 0.6f;
         float blockRegenFactor = 0.35f; // Regeneration while blocking
-        float runSpeed = 5.5f;
-        float blockSpeed = 2.2f;
+        float runSpeed = 7.0f;
+        float blockSpeed = 2.6f;
         float radius = 0.45f;
         float height = 2.2f;
         float comboBuffer = 0.35f; // A light pressed this close to the end of a swing chains the next one
         float rollCost = 20.0f, rollTime = 0.65f, rollIFrameStart = 0.05f, rollIFrameEnd = 0.45f,
-              rollSpeed = 8.5f;
+              rollSpeed = 10.0f;
         float hitStunTime = 0.45f;
         float blockConeDegrees = 150.0f, guardBreakTime = 0.9f; // Chip and stamina: the shield (shieldDef)
         // Parry (block + light): a short active window, then a recovery that a whiff can be punished in

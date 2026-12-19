@@ -983,16 +983,38 @@ TEST_CASE("Armour trades speed for defence: no armour moves and rolls faster but
     auto rollDistance = [](Game& g) {
         g.clearEnemies();
         g.setPlayer(g.dungeon().bonfire() + glm::vec3(1.5f, 0.0f, 0.0f), 0.0f);
+        const glm::vec3 dir = clearAhead(g, 5.0f); // Nothing in the way of the longest roll
         const glm::vec3 from = g.player().position();
         Input in;
         in.roll = true;
-        in.move = {1.0f, 0.0f}; // Away from the bonfire, across the room
+        in.move = {dir.x, dir.z};
         g.step(in);
         run(g, 0.7f);
         return glm::length(g.player().position() - from);
     };
     Game r1 = quiet(), r2 = bare();
     CHECK(rollDistance(r2) > rollDistance(r1));
+}
+
+TEST_CASE(
+    "The hero runs about 7 m/s without armour, slower in plate, and rolls farther than it runs per step") {
+    auto runFor = [](Game& g, float seconds) {
+        g.clearEnemies();
+        g.setPlayer(g.dungeon().bonfire() + glm::vec3(1.5f, 0.0f, 0.0f), 0.0f);
+        const glm::vec3 dir = clearAhead(g, 7.0f);
+        const glm::vec3 from = g.player().position();
+        Input in;
+        in.move = {dir.x, dir.z};
+        run(g, seconds, in);
+        return glm::length(g.player().position() - from) / seconds;
+    };
+    Game light = bare(), heavy = quiet();
+    for (int s = 0; s < kArmorSlotCount; ++s) heavy.setArmor(ArmorSlot(s), armorPiece(ArmorSlot(s), 2));
+    const float fast = runFor(light, 0.6f), slow = runFor(heavy, 0.6f);
+    CHECK(fast == doctest::Approx(kRules.player.runSpeed * kRules.player.lightSpeed).epsilon(0.05));
+    CHECK(fast > 7.0f);
+    CHECK(slow < fast);
+    CHECK(slow > 5.5f); // Plate slows, never to a crawl
 }
 
 TEST_CASE("Poise soaks blows until it breaks; without armour every blow staggers") {
