@@ -3,6 +3,73 @@
 
 namespace hd::app {
 
+    namespace {
+        // Each locomotion clip's ground speed at scale 1 (m/s): how fast its planted foot slides back,
+        // measured on the Universal Animation Library clips. Played at speed / this, the feet keep to the
+        // ground
+        constexpr float kWalkClipSpeed = 1.0f, kJogClipSpeed = 5.8f, kSprintClipSpeed = 9.0f;
+        struct Gait {
+            const char* clip;
+            float rate; // Playback speed
+        };
+        // The clip for moving at `speed` m/s with a body `scale` times the rig's size
+        Gait gaitFor(float speed, float scale, bool zombie = false) {
+            if (zombie)
+                return {"Zombie_Walk_Fwd_Loop", std::clamp(speed / (kWalkClipSpeed * scale), 0.5f, 2.4f)};
+            if (speed < 2.8f * scale)
+                return {"Walk_Loop", std::clamp(speed / (kWalkClipSpeed * scale), 0.5f, 2.4f)};
+            if (speed < 6.6f * scale)
+                return {"Jog_Fwd_Loop", std::clamp(speed / (kJogClipSpeed * scale), 0.55f, 1.3f)};
+            return {"Sprint_Loop", std::clamp(speed / (kSprintClipSpeed * scale), 0.7f, 1.25f)};
+        }
+        // A looping clip at `phase` cycles (negative plays it backwards)
+        void playGait(hd::Actor& actor, int clip, float phase, float fade) {
+            const float cycle = phase - std::floor(phase);
+            actor.play(clip, cycle * actor.duration(clip), true, fade);
+        }
+        float lerpAngle(float a, float b, float t) {
+            return a + std::remainder(b - a, 2.0f * kPi) * t;
+        }
+        constexpr float kSnapDistance = 3.0f; // Farther in one step is a teleport: no interpolation
+    } // namespace
+
+    void HollowDescentApp::snapshotPoses() {
+        m_heroPrev = {m_game->player().position(), m_game->player().yaw()};
+        m_enemyPrev.resize(m_game->enemies().size());
+        for (std::size_t i = 0; i < m_enemyPrev.size(); ++i)
+            m_enemyPrev[i] = {m_game->enemies()[i].position, m_game->enemies()[i].yaw};
+    }
+
+    void HollowDescentApp::measureSteps() {
+        const float step = hd::Game::kStep;
+        const glm::vec3 d = m_game->player().position() - m_heroPrev.position;
+        m_heroVelocity = glm::length(d) < kSnapDistance ? glm::vec2(d.x, d.z) / step : glm::vec2(0.0f);
+        for (std::size_t i = 0; i < m_enemyViews.size() && i < m_enemyPrev.size(); ++i) {
+            const glm::vec3 e = m_game->enemies()[i].position - m_enemyPrev[i].position;
+            const float speed = glm::length(glm::vec2(e.x, e.z)) / step;
+            EnemyView& v = m_enemyViews[i];
+            v.speed +=
+                ((speed < 20.0f ? speed : 0.0f) - v.speed) * 0.25f; // Pushes and corners don't flicker it
+        }
+    }
+
+    auto HollowDescentApp::heroPose() const -> Pose {
+        const Pose now{m_game->player().position(), m_game->player().yaw()};
+        if (glm::length(now.position - m_heroPrev.position) > kSnapDistance) return now;
+        const float t = time().alpha();
+        return {glm::mix(m_heroPrev.position, now.position, t), lerpAngle(m_heroPrev.yaw, now.yaw, t)};
+    }
+
+    auto HollowDescentApp::enemyPose(std::size_t i) const -> Pose {
+        const hd::Enemy& e = m_game->enemies()[i];
+        const Pose now{e.position, e.yaw};
+        if (i >= m_enemyPrev.size() || glm::length(now.position - m_enemyPrev[i].position) > kSnapDistance)
+            return now;
+        const float t = time().alpha();
+        return {glm::mix(m_enemyPrev[i].position, now.position, t),
+                lerpAngle(m_enemyPrev[i].yaw, now.yaw, t)};
+    }
+
     auto HollowDescentApp::attackClip(const hd::Actor& actor, const hd::Enemy& e, bool zombie) const -> int {
         auto clipOr = [&](const char* name) {
             const int c = actor.clip(name);
@@ -31,11 +98,10 @@ namespace hd::app {
         refreshPlayerGear();
         const hd::Rules& rules = m_game->rules;
         const hd::PlayerRules& pr = rules.player;
-        const glm::vec3 position = m_game->player().position();
-        const glm::vec2 velocity =
-            glm::vec2(position.x - m_lastPlayer.x, position.z - m_lastPlayer.z) / std::max(dt, 1e-4f);
-        m_lastPlayer = position;
-        const float speed = dt > 0.0f ? glm::length(velocity) : 0.0f;
+        const Pose pose = heroPose();
+        const glm::vec2 velocity = m_heroVelocity;
+        m_heroSpeed += (glm::length(velocity) - m_heroSpeed) * std::min(1.0f, dt * 12.0f);
+        const float speed = m_heroSpeed;
         const HeroClips& c = m_heroClips;
         const GripClips& g = m_gripClips;
         hd::Actor& p = m_player;
@@ -45,19 +111,24 @@ namespace hd::app {
         const float t = m_game->player().actionTime();
         switch (m_game->player().action()) {
         case PlayerAction::Move:
-            if (speed > 0.6f) {
-                int clip = c.run;
-                const float yaw = m_game->player().yaw();
+            if (speed > 0.6f && glm::length(velocity) > 0.1f) {
+                // Forward: walk, jog or sprint by speed, at the rate that keeps the feet on the ground;
+                // backwards: the same gait in reverse; sideways: the jog (no strafe clips yet)
+                const float yaw = pose.yaw;
                 const glm::vec2 fwd(std::sin(yaw), std::cos(yaw)), right(-std::cos(yaw), std::sin(yaw));
-                const glm::vec2 dir = velocity / speed;
-                if (glm::dot(dir, fwd) < -0.5f)
-                    clip = c.walkBack;
-                else if (glm::dot(dir, right) > 0.7f)
-                    clip = c.strafeRight;
-                else if (glm::dot(dir, right) < -0.7f)
-                    clip = c.strafeLeft;
-                m_runTime += dt * std::clamp(speed / pr.runSpeed, 0.5f, 1.3f);
-                p.play(clip, m_runTime, true, 0.15f);
+                const glm::vec2 dir = glm::normalize(velocity);
+                const float build = raceBuild(m_game->player().race()).y;
+                Gait gait = gaitFor(speed, build);
+                const bool backwards = glm::dot(dir, fwd) < -0.5f;
+                const bool sideways = !backwards && std::abs(glm::dot(dir, right)) > 0.7f;
+                int clip = p.clip(gait.clip);
+                if (sideways && gait.clip == std::string_view("Sprint_Loop")) {
+                    gait = {"Jog_Fwd_Loop", std::clamp(speed / (kJogClipSpeed * build), 0.55f, 1.3f)};
+                    clip = p.clip(gait.clip);
+                }
+                if (sideways) clip = glm::dot(dir, right) > 0.0f ? c.strafeRight : c.strafeLeft;
+                m_runTime += (backwards ? -dt : dt) * gait.rate / std::max(p.duration(clip), 0.1f);
+                playGait(p, clip, m_runTime, 0.15f);
             } else {
                 p.play(m_game->player().blocking() ? g.block : g.idle, m_clock, true, 0.2f);
             }
@@ -95,7 +166,7 @@ namespace hd::app {
         m_playerLastHealth = m_game->player().health();
         m_playerFlash = std::max(0.0f, m_playerFlash - dt * kFlashFade);
         p.setFlash(m_registry, glm::vec4(kPlayerFlash, kFlashStrength * m_playerFlash));
-        p.update(m_registry, dt, position, m_game->player().yaw(), raceBuild(m_game->player().race()));
+        p.update(m_registry, dt, pose.position, pose.yaw, raceBuild(m_game->player().race()));
 
         while (m_enemyViews.size() < m_game->enemies().size()) addEnemyView(); // Summoned minions
         for (std::size_t i = 0; i < m_enemyViews.size(); ++i) {
@@ -126,17 +197,20 @@ namespace hd::app {
                 break;
             case EnemyState::Wander:
             case EnemyState::Return:
-                v.runTime += dt;
-                a.play(named(v.zombie ? "Zombie_Walk_Fwd_Loop" : "Walk_Loop"), v.runTime, true, 0.25f);
-                break;
             case EnemyState::Chase:
-                v.runTime += dt * std::clamp(stats.speed / 3.5f, 0.7f, 1.2f);
-                a.play(named(v.zombie ? "Zombie_Walk_Fwd_Loop" : "Jog_Fwd_Loop"), v.runTime, true, 0.2f);
+            case EnemyState::Retreat: {
+                // The gait for how fast it really moves (blocked by a wall or a crowd: it stands and waits)
+                if (v.speed < 0.3f) {
+                    a.play(named(v.zombie ? "Zombie_Idle_Loop" : "Sword_Idle"), m_clock, true, 0.25f);
+                    break;
+                }
+                const Gait gait = gaitFor(v.speed, stats.scale, v.zombie);
+                const int clip = named(gait.clip);
+                const bool backwards = e.state == EnemyState::Retreat;
+                v.runTime += (backwards ? -dt : dt) * gait.rate / std::max(a.duration(clip), 0.1f);
+                playGait(a, clip, v.runTime, 0.2f);
                 break;
-            case EnemyState::Retreat:
-                v.runTime += dt;
-                a.play(named("Walk_Loop"), v.runTime, true, 0.2f);
-                break;
+            }
             case EnemyState::Windup: {
                 const float windup = m_game->windupTime(e);
                 segment(windup, e.combo > 0 ? 0.2f : 0.0f, h);
@@ -164,7 +238,8 @@ namespace hd::app {
                 break;
             case EnemyState::Dead: a.play(named("Death01"), e.timer, false, 0.1f); break;
             }
-            a.update(m_registry, dt, e.position, e.yaw, stats.scale);
+            const Pose drawn = enemyPose(i);
+            a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale);
             if (v.aura) {
                 if (!e.alive() && v.auraEmitter.emitting()) v.auraEmitter.stop();
                 v.auraEmitter.update(dt, e.position + glm::vec3(0.0f, 0.8f, 0.0f));

@@ -80,9 +80,17 @@ namespace hd::app {
     constexpr float kFlashStrength = 0.85f; // At the moment of the blow
     inline const glm::vec3 kPlayerFlash{1.0f, 0.3f, 0.25f};
 
+    // Where a body was at the last fixed step: drawn between that and now (time().alpha()), so motion is
+    // smooth at any frame rate although the rules run at 60 Hz
+    struct Pose {
+        glm::vec3 position{0.0f};
+        float yaw = 0.0f;
+    };
+
     struct EnemyView {
         hd::Actor actor;
-        float runTime = 0.0f;
+        float runTime = 0.0f; // Locomotion phase, in cycles
+        float speed = 0.0f;   // Ground speed over the last steps (smoothed), m/s
         float idleOffset = 0.0f;
         int glintedAttack = -1;
         float flash = 0.0f;       // Hit flash, 1 → 0
@@ -380,6 +388,10 @@ namespace hd::app {
         // --- Animation ---
 
         void animate(float dt);
+        void snapshotPoses();  // Before a fixed step
+        void measureSteps();   // After it: how fast everything moved
+        Pose heroPose() const; // Interpolated for drawing
+        Pose enemyPose(std::size_t i) const;
 
         // --- Rendering ---
 
@@ -612,8 +624,11 @@ namespace hd::app {
         float m_prologueStart = 0.0f;
         Screen m_prologueThen = Screen::Title;
         float m_messageTimer = 0.0f, m_bannerTimer = 0.0f;
-        glm::vec3 m_lastPlayer{0.0f};
-        float m_runTime = 0.0f;
+        float m_runTime = 0.0f; // The hero's locomotion phase, in cycles
+        Pose m_heroPrev;        // At the step before the last one (see Pose)
+        std::vector<Pose> m_enemyPrev;
+        glm::vec2 m_heroVelocity{0.0f}; // Ground velocity over the last step, m/s
+        float m_heroSpeed = 0.0f;       // Smoothed
         float m_clock = 0.0f;
         float m_deathTimer = 0.0f;
         float m_victoryTimer = 0.0f;

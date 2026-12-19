@@ -33,7 +33,9 @@
 - **Lights on instanced batches** follow culling: a batch takes its 8 local lights for the whole group, so walls
   flicker as pieces come in and out of view. Fixed in the engine (miniGameEngine #452 / PR #453,
   `batchQueue(..., cellSize)`); once released (v1.3.1), bump the game and pass `12.0f`.
-- Animations still feel crude (the owner's play test): timing, blending between clips, hit reactions.
+- Animations: drawn between the 60 Hz steps now, and walk / jog / sprint play at the speed that keeps the feet on
+  the ground. Still missing: strafe and backpedal clips (the library has none: the jog plays sideways, gaits play
+  in reverse backwards; to author as `HD_` clips like `HD_Parry`), blending upper and lower body, hit reactions.
 - Sounds feel out of place (all of them): `sfx_kit.py` takes and the synth presets in `App.cpp` (`makeSounds`).
 - The camera crowds the character against walls in small rooms.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
