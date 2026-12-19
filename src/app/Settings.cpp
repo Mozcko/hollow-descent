@@ -16,6 +16,7 @@ namespace hd {
             f("width", s.resolution.x);
             f("height", s.resolution.y);
             f("ui_size", s.uiSize);
+            f("performance", s.performance);
             f("sensitivity", s.sensitivity);
             f("invert_y", s.invertY);
             f("camera_shake", s.cameraShake);
@@ -84,6 +85,7 @@ namespace hd {
     void Settings::clamp() {
         resolution = {std::max(resolution.x, 0), std::max(resolution.y, 0)};
         uiSize = std::clamp(uiSize, 0, 3);
+        performance = std::clamp(performance, 0, 2);
         sensitivity = std::clamp(sensitivity, 0.03f, 0.5f);
         cameraShake = std::clamp(cameraShake, 0.0f, 1.0f);
         volume = std::clamp(volume, 0.0f, 1.0f);

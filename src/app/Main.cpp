@@ -23,6 +23,7 @@
 #include "game/Lore.h"
 #include "game/Progress.h"
 
+#include <mge/core/math/OcclusionBuffer.h>
 #include <mge/mge.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -34,6 +35,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -264,13 +266,18 @@ namespace {
 
     protected:
         bool onInit() override {
+#ifndef NDEBUG
+            MGE_LOG_WARN("Game",
+                         "Debug build: several times slower; play the release preset (./build-release)");
+#endif
             m_platform = getModule<mge::PlatformModule>();
             m_gpu = getModule<mge::GpuModule>();
             m_audio = getModule<mge::AudioModule>();
             if (!m_platform || !m_gpu) return false;
             useSourceAssetsIfNeeded();
             bindInput();
-            m_demo = std::getenv("HD_DEMO") != nullptr;
+            m_bench = std::getenv("HD_BENCH") != nullptr;
+            m_demo = std::getenv("HD_DEMO") != nullptr || m_bench;
             if (const char* capture = std::getenv("HD_CAPTURE")) m_capturePath = capture;
             if (const char* frame = std::getenv("HD_CAPTURE_FRAME")) m_captureFrame = std::atoi(frame);
             if (const char* depth = std::getenv("HD_DEPTH"))
@@ -356,6 +363,7 @@ namespace {
         }
 
         void onFixedUpdate(float) override {
+            const Timed timed(m_perf.logicAcc);
             if (!m_game) return;
             if (m_showcase) {
                 if (!m_showcaseReady) setupShowcase();
@@ -427,6 +435,7 @@ namespace {
         }
 
         void onUpdate(float dt) override {
+            const Timed timed(m_perf.updateAcc);
             m_clock += dt;
             updateMusic();
             if (m_platform->wasActionPressed("Pause")) {
@@ -526,7 +535,19 @@ namespace {
         void onRender() override {
             const mge::GpuFrame* frame = m_gpu->frame();
             if (!frame) return;
+            const auto start = std::chrono::steady_clock::now();
             renderTo(*frame->cmd, frame->swapchain, frame->width, frame->height);
+            const auto end = std::chrono::steady_clock::now();
+            m_perf.frame(std::chrono::duration<float, std::milli>(end - m_perf.lastFrame).count(),
+                         std::chrono::duration<float, std::milli>(end - start).count(), frame->acquireMs);
+            m_perf.lastFrame = end;
+            if (m_bench && m_perf.frames % 120 == 0)
+                MGE_LOG_INFO("Bench", "fps ", int(1000.0f / std::max(m_perf.frameMs, 0.01f)), "  frame ",
+                             m_perf.frameMs, " ms (worst ", m_perf.worstMs, ")  render cpu ", m_perf.cpuMs,
+                             " ms  wait ", m_perf.waitMs, " ms  update ", m_perf.updateMs, " (logic ",
+                             m_perf.logicMs, ", animate ", m_perf.animateMs, ") ms  draws ", m_perf.draws,
+                             " + shadow ", m_perf.shadowDraws, "  cull ", m_perf.cullMs, " ms  tris ",
+                             m_perf.triangles, "  culled ", m_perf.culled, "/", m_perf.queued);
             if (!m_capturePath.empty() && time().frameCount() == std::uint64_t(m_captureFrame))
                 capture(frame->width, frame->height);
         }
@@ -948,6 +969,7 @@ namespace {
 
         void buildFloor() {
             clearFloor();
+            buildOccluders();
             const hd::Dungeon& d = m_game->dungeon();
             const int act = hd::actOf(d.depth());
             int banner = 0;
@@ -1522,6 +1544,7 @@ namespace {
         // --- Animation ---
 
         void animate(float dt) {
+            const Timed timed(m_perf.animateAcc);
             refreshPlayerGear();
             const hd::Rules& rules = m_game->rules;
             const hd::PlayerRules& pr = rules.player;
@@ -1869,25 +1892,32 @@ namespace {
             m_queue.clear();
             mge::enqueueModelEntities(m_registry, m_queue);
             m_queue.sort(eye, forward);
-            m_instances->clear();
-            const std::vector<mge::InstanceBatch> batches =
-                mge::batchQueue(m_queue, m_instances->instances());
-            m_instances->upload();
 
             const hd::Dungeon& dungeon = m_game->dungeon();
             const glm::vec3 bonfire = dungeon.bonfire();
             if (m_shadows && m_settings.shadows) {
                 const mge::ShadowCascades cascades = mge::computeShadowCascades(
                     view, fovY, aspect, 0.1f, light.sunDirection, m_shadows->settings());
+                m_perf.shadowDraws = 0;
                 m_shadows->render(cmd, cascades, [&](mge::ShadowPass& pass) {
                     pass.submit(m_queue);
                     pass.draw(m_bonfireMesh, glm::translate(glm::mat4(1.0f), bonfire));
                     if (skinned) mge::drawSkinnedModels(m_registry, pass, *m_palette);
+                    m_perf.shadowDraws += pass.drawCalls();
                 });
                 m_renderer->setShadows(m_shadows.get());
             } else {
                 m_renderer->setShadows(nullptr);
             }
+
+            // Culling, after the shadows (something out of view can still cast into it): what the camera
+            // can't see, or what stands behind the walls, is never drawn
+            m_perf.queued = m_queue.size();
+            m_perf.culled = cullHidden(viewProj, eye);
+            m_instances->clear();
+            const std::vector<mge::InstanceBatch> batches =
+                mge::batchQueue(m_queue, m_instances->instances());
+            m_instances->upload();
 
             // Lights: bonfire, the nearest torches, a faint lantern, bolts, fire, and the trapdoor's beacon
             const glm::vec3 me = m_game->playerPosition();
@@ -1969,6 +1999,8 @@ namespace {
                 m_particles->add(m_glint, eye, right, up);
                 m_particles->flush(*m_renderer);
                 m_renderer->end();
+                m_perf.draws = m_renderer->stats().totalDrawCalls();
+                m_perf.triangles = m_renderer->stats().totalTriangles();
             }
             if (m_post) m_post->apply(cmd, target, m_clock);
             drawUi(cmd, target, width, height, viewProj, false);
@@ -2003,6 +2035,7 @@ namespace {
             case Screen::Prologue: prologueMenu(); break;
             case Screen::Game: break;
             }
+            if (m_settings.performance > 0) perfOverlay();
             m_ui.end();
             m_ui2d->begin(width, height, 1);
             if (titleOnly) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
@@ -2335,6 +2368,37 @@ namespace {
         }
         static std::string percent(float v) { return std::to_string(int(std::lround(v * 100.0f))) + "%"; }
 
+        // Frame rate (and, detailed, where the time goes) at the top of the screen
+        void perfOverlay() {
+            const float fps = 1000.0f / std::max(m_perf.frameMs, 0.01f);
+            beginMenu("perf", mge::ui::Anchor::Top, {m_settings.performance > 1 ? 440.0f : 160.0f, 0},
+                      mge::ui::Axis::Column, {0, 8});
+            mge::ui::TextOptions center;
+            center.align = mge::ui::Align::Center;
+            if (m_settings.performance == 1) {
+                m_ui.label(std::to_string(int(fps + 0.5f)) + " FPS", center);
+                endMenu();
+                return;
+            }
+            const auto row = [&](const char* format, auto... values) {
+                char line[96];
+                std::snprintf(line, sizeof(line), format, values...);
+                m_ui.label(line, center);
+            };
+            row("%d FPS  %.1f ms", int(fps + 0.5f), double(m_perf.frameMs));
+            row("worst frame %.1f ms", double(m_perf.worstMs));
+            row("update %.1f  animation %.1f", double(m_perf.updateMs + m_perf.logicMs),
+                double(m_perf.animateMs));
+            row("rules %.1f  render %.1f ms", double(m_perf.logicMs), double(m_perf.cpuMs));
+            row("draws %u + %u shadow", m_perf.draws, m_perf.shadowDraws);
+            row("%s tris  culled %zu/%zu", amount((long long)m_perf.triangles).c_str(), m_perf.culled,
+                m_perf.queued);
+#ifndef NDEBUG
+            m_ui.label("DEBUG BUILD (slow)", center);
+#endif
+            endMenu();
+        }
+
         // A description under a button: muted, wrapped to the panel (buttons don't wrap, so they keep short
         // names)
         void note(const std::string& text, bool centered = false) {
@@ -2569,6 +2633,9 @@ namespace {
                     valueSlider("Render scale", st.renderScale, 0.5f, 1.0f, 0.05f, percent(st.renderScale));
                 graphics |=
                     valueSlider("Brightness", st.brightness, 0.5f, 1.8f, 0.05f, percent(st.brightness));
+                heading("MONITORING");
+                static const std::vector<std::string> kPerf{"Off", "FPS", "Detailed"};
+                stepper("Overlay", st.performance, kPerf);
                 m_ui.endLayout();
                 m_ui.beginColumn(mge::ui::Size::percent(0.5f));
                 heading("EFFECTS");
@@ -2703,7 +2770,8 @@ namespace {
                 shadows.maxDistance = st.shadowDistance;
                 m_shadows->setSettings(shadows);
             }
-            if (m_gpu && m_gpu->vsync() != st.vsync) m_gpu->setVsync(st.vsync);
+            const bool vsync = st.vsync && !m_bench; // The benchmark runs as fast as it can
+            if (m_gpu && m_gpu->vsync() != vsync) m_gpu->setVsync(vsync);
             if (m_platform && !m_headless) {
                 // Fullscreen is borderless at the monitor's own size (changing the monitor's mode shuffles
                 // windows between monitors); the resolution sizes the window, centred on its own monitor
@@ -2924,6 +2992,65 @@ namespace {
             for (const mge::GpuModelNode& node : model.nodes) drawNode(model, node, transform);
         }
         // One node's meshes (`transform` places the model)
+        // Frustum and occlusion culling of m_queue; the walls (their collision boxes, a little smaller, so
+        // always inside the stone) are the occluders. Returns how many items were removed
+        std::size_t cullHidden(const glm::mat4& viewProj, const glm::vec3& eye) {
+            const Timed timed(m_perf.cullAcc);
+            const mge::Frustum frustum = mge::Frustum::fromViewProjection(viewProj);
+            m_occlusion.begin(viewProj);
+            for (const mge::Aabb& box : m_occluders) {
+                const glm::vec3 nearest = glm::clamp(eye, box.min, box.max);
+                if (glm::length(nearest - eye) > kOccluderRange)
+                    continue; // Far walls hide little, cost the same
+                if (glm::all(glm::greaterThan(eye, box.min - 0.3f)) &&
+                    glm::all(glm::lessThan(eye, box.max + 0.3f)))
+                    continue; // The camera inside (or touching) a wall must not hide the whole room
+                if (frustum.intersects(box)) m_occlusion.addOccluder(box);
+            }
+            m_occlusion.finish();
+            return m_queue.cull(&frustum, &m_occlusion);
+        }
+
+        // The floor's occluders: its full-height walls, a little inside the stone, with the walls in a line
+        // merged into one long box (a few dozen boxes instead of hundreds)
+        void buildOccluders() {
+            m_occluders.clear();
+            struct Wall {
+                float line, from, to; // Along X (line = z) or along Z (line = x)
+            };
+            std::vector<Wall> alongX, alongZ;
+            constexpr float kInset = 0.15f;
+            for (const hd::Obstacle& o : m_game->dungeon().obstacles()) {
+                if (o.gate || o.breakable >= 0 || o.size.y < hd::kWallHeight * 0.9f) continue;
+                const glm::vec3 half = o.size * 0.5f;
+                if (half.x > half.z * 2.0f)
+                    alongX.push_back({o.center.z, o.center.x - half.x, o.center.x + half.x});
+                else if (half.z > half.x * 2.0f)
+                    alongZ.push_back({o.center.x, o.center.z - half.z, o.center.z + half.z});
+                else // A pillar
+                    m_occluders.push_back({o.center - half + kInset, o.center + half - kInset});
+            }
+            const auto merge = [&](std::vector<Wall>& walls, bool xAxis) {
+                std::sort(walls.begin(), walls.end(), [](const Wall& a, const Wall& b) {
+                    return a.line != b.line ? a.line < b.line : a.from < b.from;
+                });
+                const float thick = hd::kWallThickness * 0.5f - kInset;
+                for (std::size_t i = 0; i < walls.size();) {
+                    Wall w = walls[i++];
+                    while (i < walls.size() && walls[i].line == w.line && walls[i].from <= w.to + 0.01f)
+                        w.to = std::max(w.to, walls[i++].to);
+                    const glm::vec3 lo = xAxis ? glm::vec3(w.from + kInset, kInset, w.line - thick)
+                                               : glm::vec3(w.line - thick, kInset, w.from + kInset);
+                    const glm::vec3 hi =
+                        xAxis ? glm::vec3(w.to - kInset, hd::kWallHeight - kInset, w.line + thick)
+                              : glm::vec3(w.line + thick, hd::kWallHeight - kInset, w.to - kInset);
+                    m_occluders.push_back({lo, hi});
+                }
+            };
+            merge(alongX, true);
+            merge(alongZ, false);
+        }
+
         void drawNode(const mge::GpuModel& model, const mge::GpuModelNode& node, const glm::mat4& transform) {
             if (node.meshIndex < 0) return;
             for (const mge::GpuModelPrimitive& prim : model.meshes[std::size_t(node.meshIndex)].primitives) {
@@ -3183,6 +3310,49 @@ namespace {
         };
         static constexpr UiSize kUiSizes[] = {
             {"Small", 0.8f}, {"Normal", 1.0f}, {"Large", 1.2f}, {"Huge", 1.4f}};
+        // Frame timings (moving averages) and what the last frame drew, for the overlay and HD_BENCH
+        struct PerfStats {
+            std::chrono::steady_clock::time_point lastFrame = std::chrono::steady_clock::now();
+            float frameMs = 16.7f, worstMs = 0.0f, cpuMs = 0.0f, waitMs = 0.0f;
+            std::uint32_t draws = 0, shadowDraws = 0;
+            std::uint64_t triangles = 0, frames = 0;
+            std::size_t culled = 0, queued = 0;
+            float windowWorst = 0.0f;
+            float logicMs = 0.0f, updateMs = 0.0f, animateMs = 0.0f, cullMs = 0.0f;     // Averages
+            float logicAcc = 0.0f, updateAcc = 0.0f, animateAcc = 0.0f, cullAcc = 0.0f; // This frame so far
+            void frame(float ms, float cpu, float wait) {
+                const float a = 0.05f;
+                logicMs += (logicAcc - logicMs) * a;
+                updateMs += (updateAcc - updateMs) * a;
+                animateMs += (animateAcc - animateMs) * a;
+                cullMs += (cullAcc - cullMs) * a;
+                logicAcc = updateAcc = animateAcc = cullAcc = 0.0f;
+                frameMs += (ms - frameMs) * a;
+                cpuMs += (cpu - cpuMs) * a;
+                waitMs += (wait - waitMs) * a;
+                windowWorst = std::max(windowWorst, ms);
+                if (++frames % 120 == 0) { // The worst frame of the last two seconds or so
+                    worstMs = windowWorst;
+                    windowWorst = 0.0f;
+                }
+            }
+        } m_perf;
+        // Adds the time of a scope to a PerfStats accumulator
+        struct Timed {
+            explicit Timed(float& into) : total(into) {}
+            ~Timed() {
+                total += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start)
+                             .count();
+            }
+            Timed(const Timed&) = delete;
+            Timed& operator=(const Timed&) = delete;
+            float& total;
+            std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        };
+        mge::OcclusionBuffer m_occlusion{128, 64}; // Small: walls are big, and rasterizing costs per pixel
+        std::vector<mge::Aabb> m_occluders;        // buildOccluders
+        static constexpr float kOccluderRange = 40.0f; // Metres
+        bool m_bench = false;                 // HD_BENCH: demo run without vsync, logging the numbers
         hd::Settings m_settings;              // Saved to settings.cfg next to the progress file
         int m_settingsTab = 0;                // General, Graphics, Advanced
         glm::ivec2 m_appliedResolution{0, 0}; // The last size set on the window

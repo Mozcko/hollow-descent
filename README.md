@@ -70,6 +70,11 @@ cmake --build --preset dev
 ctest --preset dev            # rules tests (headless) + a 120-frame smoke test
 ```
 
+`dev` is a Debug build (asserts on, several times slower). To play, use the release build:
+`cmake --preset release && cmake --build --preset release && ./build-release/hollow_descent`.
+Settings > Graphics > Performance shows the frame rate, or where the frame time goes ("Detailed"), and
+`HD_BENCH=1` plays a demo run without vsync, logging the same numbers every two seconds.
+
 To build against a local engine checkout: `cmake --preset dev -DFETCHCONTENT_SOURCE_DIR_MGE=/path/to/miniGameEngine`.
 
 Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CLASS=0..3`, `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_SEED=n`, `HD_WEAPON=0..10`, `HD_SHOWCASE=1`, `HD_CAPTURE=shot.png`
