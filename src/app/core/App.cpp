@@ -86,6 +86,8 @@ namespace hd::app {
         cameraConfig.distance = 5.5f;
         cameraConfig.pivotOffset = {0.0f, 2.0f, 0.0f};
         cameraConfig.sensitivity = m_settings.sensitivity;
+        // The rooms have no ceiling: rather than crowd the hero against a wall, the camera looks down over it
+        cameraConfig.obstructionLift = 40.0f;
         m_camera = mge::ThirdPersonCamera(cameraConfig, -90.0f, -18.0f);
         // The camera pulls in when a wall would come between it and the hero
         m_camera.setCollisionProbe([this](const glm::vec3& origin, const glm::vec3& direction,

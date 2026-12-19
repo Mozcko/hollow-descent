@@ -75,7 +75,7 @@ Needs CMake ≥ 3.25, a C++17 compiler, Ninja, `glslang`, GLM and stb (`libglm-d
 Ubuntu; SDL3 is used from the system or built from source by the engine).
 
 ```bash
-cmake --preset dev            # fetches miniGameEngine v1.3.2
+cmake --preset dev            # fetches miniGameEngine v1.4.0
 cmake --build --preset dev
 ./build/hollow_descent
 ctest --preset dev            # rules tests (headless) + a 120-frame smoke test
