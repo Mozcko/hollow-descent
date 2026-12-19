@@ -13,13 +13,22 @@ namespace hd {
 
     using namespace detail;
 
+    // A blow (or bolt, explosion...) reaches the hero. In order:
+    //   1. rolling i-frames or death ignore it;
+    //   2. relics, the ward and the armour's defence (capped at 80%) reduce it;
+    //   3. a parry in its window deflects it (the attacker becomes open to a riposte);
+    //   4. a raised shield turns it into stamina loss plus a little chip damage, or a guard break;
+    //   5. otherwise it hurts; Second Wind may save a death; poise decides whether the hero flinches.
+    // `unblockable` = slams and explosions (no parry or block). `attacker` = index of the enemy, -1 = none.
     void Game::hitPlayer(float damage, const glm::vec3& from, bool unblockable, int attacker) {
         if (m_player.invulnerable() || m_player.dead()) return;
         const PlayerRules& pr = rules.player;
         damage *= 1.0f - 0.15f * m_player.relicScale(Relic::IronSkin);
         if (m_player.m_wardTimer > 0.0f) damage *= rules.items.wardTaken;
         damage *= 1.0f - std::clamp(m_player.defence(), 0.0f, 0.8f);
+        // Blocks and parries only work against blows from the front
         const bool facing = inReach(m_player.m_position, m_player.m_yaw, from, 1000.0f, pr.blockConeDegrees);
+        // Thorn Guard: a blocked or parried blow hurts its attacker too
         auto thorns = [&](float amount) {
             if (m_player.hasRelic(Relic::ThornGuard) && attacker >= 0 &&
                 m_enemies[std::size_t(attacker)].alive())
@@ -43,6 +52,8 @@ namespace hd {
             thorns(damage);
             return;
         }
+        // Blocking: each point of damage costs the shield's stamina (scaled by the class); with too little
+        // stamina the guard breaks and the rest goes through
         if (m_player.m_blocking && !unblockable && facing && !m_player.hasRelic(Relic::GlassSoul)) {
             const ShieldDef shield = shieldDef(m_player.armor(ArmorSlot::Shield));
             const float perDamage = shield.stamina * m_player.classDef().blockStamina;
@@ -72,6 +83,7 @@ namespace hd {
             m_player.m_health -= m_player.hasRelic(Relic::GlassSoul) ? m_player.m_health + 1.0f : damage;
         }
         m_player.m_blocking = false;
+        // A real hit: a short freeze, then death or a flinch
         m_hitstop = std::max(m_hitstop, 0.06f);
         if (m_player.m_health <= 0.0f && m_secondWindsUsed < m_player.relicCopies(Relic::SecondWind)) {
             ++m_secondWindsUsed;
@@ -103,9 +115,15 @@ namespace hd {
         m_player.m_yaw = yawOf(from - m_player.m_position);
     }
 
+    // The hero's attack in progress, every step: the riposte's single big hit, a spell's bolt (or nova, or
+    // fan), or a melee swing that checks every enemy and breakable prop in reach during the active frames
+    // (hitStart..hitEnd of the AttackDef, Rules.h). At the end of the attack, a buffered light continues the
+    // combo, otherwise back to Move.
     void Game::updateAttack() {
         const PlayerRules& pr = rules.player;
         const WeaponDef& w = m_player.weaponDef();
+        // Riposte on a parried enemy: the heavy's damage times riposteDamage and the weapon's / class's
+        // backstab
         if (m_player.m_action == PlayerAction::Riposte) {
             if (!m_player.m_projectileFired && m_player.m_actionTime >= pr.riposteHit) {
                 m_player.m_projectileFired = true;
@@ -129,8 +147,10 @@ namespace hd {
         }
         const bool heavy = m_player.m_action == PlayerAction::HeavyAttack;
         const AttackDef& a = m_player.currentAttack();
+        // The third light of a three-hit combo hits like a heavy (staggers, knocks back further)
         const bool finisher = !heavy && w.comboLength == 3 && m_player.m_comboStep == 2;
 
+        // Staves and wands: one projectile per cast, released at hitStart
         if (w.grip == Grip::Magic) {
             if (!m_player.m_projectileFired && m_player.m_actionTime >= a.hitStart) {
                 m_player.m_projectileFired = true;
@@ -150,6 +170,7 @@ namespace hd {
                     }
                 }
                 const float dmg = m_player.attackDamage(a);
+                // Heavy spells: a nova (an area around the hero) or a fan of three bolts, by weapon
                 if (heavy && w.magicHeavy == MagicHeavy::Nova) {
                     for (std::size_t i = 0; i < m_enemies.size(); ++i)
                         if (m_enemies[i].alive() && flatDistance(m_enemies[i].position, m_player.m_position) <
@@ -169,6 +190,8 @@ namespace hd {
                 }
                 m_events.push_back({EventKind::EnemyCast, from, 1});
             }
+            // Melee: during the active frames, every enemy within reach and inside the swing's cone is hit
+            // once
         } else if (m_player.m_actionTime >= a.hitStart && m_player.m_actionTime < a.hitEnd) {
             bool landed = false, critical = false;
             for (std::size_t i = 0; i < m_enemies.size(); ++i) {
@@ -189,6 +212,7 @@ namespace hd {
                     dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark);
                     critical = true;
                     m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
+                    // Armoured elites take half damage from the front
                 } else if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) {
                     dmg *= 0.5f;
                 }
@@ -211,6 +235,8 @@ namespace hd {
                         {p + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(m_player.maxHealth() * 0.12f)});
                 landed = true;
             }
+            // Something was hit: Stamina Leech refills a little, and the game freezes for a few frames
+            // (hitstop), longer for heavier blows. That freeze is most of what makes a hit feel solid
             if (landed) {
                 if (m_player.hasRelic(Relic::StaminaLeech))
                     m_player.m_stamina =
@@ -228,6 +254,7 @@ namespace hd {
                 m_events.push_back({EventKind::Shockwave, m_player.m_position});
             }
         }
+        // The attack is over: continue the combo if the next light was pressed in time and there is stamina
         if (m_player.m_actionTime >= a.time) {
             if (m_player.m_action == PlayerAction::LightAttack && m_player.m_comboQueued &&
                 m_player.m_comboStep + 1 < w.comboLength &&
@@ -249,6 +276,9 @@ namespace hd {
         }
     }
 
+    // Damage to a creature: knockback away from the source (bosses barely move), Blood Fang's heal, then
+    // death or a possible stagger. Creatures without poise stagger on heavy blows, criticals, or when caught
+    // unaware; the others stagger when the damage soaked passes their poise (Rules.h, EnemyStats::poise)
     void Game::damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
                            bool critical) {
         Enemy& e = m_enemies[index];
@@ -292,6 +322,9 @@ namespace hd {
         }
     }
 
+    // A creature dies: souls (more for elites and with some relics, less for summons), a chance of dropping
+    // gear (elites) or a heal, the Volatile elite's fuse, and for bosses the end of their summons and maybe
+    // the run's victory. Drops come from a seeded generator, so the same run drops the same things
     void Game::killEnemy(std::size_t index) {
         Enemy& e = m_enemies[index];
         e.state = EnemyState::Dead;
@@ -333,6 +366,7 @@ namespace hd {
         }
     }
 
+    // An explosion: hurts every creature (and maybe the hero) within `radius`, breaks props
     void Game::explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer) {
         m_events.push_back({EventKind::Explosion, position, int(radius * 10.0f)});
         for (std::size_t i = 0; i < m_enemies.size(); ++i)
@@ -348,6 +382,8 @@ namespace hd {
             }
     }
 
+    // Moves every projectile: bolts fly straight, firebombs arc under gravity and burst on landing. They stop
+    // at walls; the hero's hit creatures, the creatures' hit the hero (rolling through them dodges)
     void Game::updateBolts() {
         const float dt = kStep;
         std::vector<Bolt> bursts; // Firebombs that landed (burst() may add hazards, not bolts)
@@ -408,6 +444,8 @@ namespace hd {
         for (const Bolt& b : bursts) burst(b);
     }
 
+    // Fire on the ground burns whoever stands in it every step, then goes out. The creatures' fire hurts the
+    // hero; the hero's (relics, firebombs) hurts the creatures
     void Game::updateHazards() {
         const float dt = kStep;
         for (Hazard& h : m_hazards) {

@@ -14,6 +14,8 @@ namespace hd {
     class Game;
     struct Input;
 
+    // What the hero is doing. Only Move accepts new input; every other action runs for its own time
+    // (see Player::update) and returns to Move. Timings live in Rules.h (PlayerRules).
     enum class PlayerAction : std::uint8_t {
         Move,
         Roll,
@@ -29,6 +31,7 @@ namespace hd {
         Dead
     };
 
+    // A weapon in the bag (not in either hand), with its forge level.
     struct StoredWeapon {
         WeaponId weapon = WeaponId::Sword;
         int level = 0;
@@ -124,45 +127,57 @@ namespace hd {
         friend class Game;
         friend class Enemy;
 
+        // All the game's numbers (Rules.h)
         const Rules& rules = kRules;
         PlayerClass m_class;
         Race m_race;
 
+        // Souls carried: the currency for levels, forging and shops
         int m_souls = 0;
+        // Levels bought per attribute, on top of the class's starting stats
         std::array<int, kStatCount> m_levels{};
         std::array<std::uint8_t, kRelicCount> m_relicCopies{};
+        // The two hands (Count = empty) and which one is active
         std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
         int m_slot = 0;
         std::array<ArmorId, kArmorSlotCount> m_armor{};
         std::vector<ArmorId> m_storedArmor;
         std::vector<StoredWeapon> m_storedWeapons;
+        // Damage soaked since the last stagger, and time since the last blow (resets after poiseRecovery)
         float m_poiseDamage = 0.0f, m_poiseTimer = 0.0f;
         std::array<int, 2> m_weaponLevels{0, 0};
         std::array<std::uint8_t, kConsumableCount> m_consumables{};
         Consumable m_selected = Consumable::Count;
         Consumable m_using = Consumable::Count; // During UseItem / Throw
         bool m_itemDone = false;                // The effect started, or the item left the hand
+        // Seconds left on each buff (weapon oil, ward, stamina draught)
         float m_oilTimer = 0.0f, m_wardTimer = 0.0f, m_draughtTimer = 0.0f;
         bool m_soulLure = false; // Until the floor ends
         glm::vec3 m_position{0.0f};
+        // Facing, radians around Y: 0 looks down +Z, pi (the start) down -Z
         float m_yaw = 3.14159265f;
         float m_verticalSpeed = 0.0f;
         bool m_grounded = true;
         float m_health = 100.0f;
         float m_stamina = 100.0f;
+        // After spending stamina it waits this long before regenerating
         float m_staminaCooldown = 0.0f;
         int m_flasks = 3;
         bool m_flaskHealed = false;
         bool m_blocking = false;
         PlayerAction m_action = PlayerAction::Move;
         float m_actionTime = 0.0f;
+        // The light combo: which step, and whether the next one was pressed in time (buffered)
         int m_comboStep = 0;
         bool m_comboQueued = false;
+        // A spell's bolt leaves once per cast
         bool m_projectileFired = false;
+        // The parried enemy being riposted (index into Game's enemies)
         int m_riposteTarget = -1;
         glm::vec2 m_rollDirection{0.0f};
         float m_emberTimer = 0.0f;
         bool m_lockOn = false;
+        // One flag per enemy: each swing hits an enemy once at most
         std::vector<bool> m_hitThisSwing;
     };
 

@@ -13,6 +13,8 @@ namespace hd {
 
     using namespace detail;
 
+    // Moves any body (hero or creature) as a capsule through the dungeon's collision: slides along walls,
+    // climbs steps up to 0.3 m. Returns true when it hit a wall
     bool Game::moveCapsule(glm::vec3& feet, const glm::vec3& delta, float radius, bool& grounded) const {
         mge::Capsule capsule;
         capsule.feet = feet;
@@ -27,9 +29,11 @@ namespace hd {
         return r.hitWall;
     }
 
+    // The interact button (E / A): does what interaction() says is nearest
     void Game::interact() {
         const float r = rules.player.interactRadius;
         switch (interaction()) {
+        // Chests offer a choice of relics; golden chests and shrines draw from better pools
         case Interaction::Chest:
             for (std::size_t i = 0; i < m_chests.size(); ++i) {
                 Chest& c = m_chests[i];
@@ -63,6 +67,7 @@ namespace hd {
                 break;
             }
             break;
+        // Armour always goes to the bag (worn at a bonfire)
         case Interaction::Armor:
             for (ArmorPickup& a : m_armorPickups) {
                 if (a.taken || flatDistance(m_player.m_position, a.position) >= r * 0.8f) continue;
@@ -72,6 +77,7 @@ namespace hd {
                 break;
             }
             break;
+        // Forge and shops only open their menus in the view; buying goes through Game::upgradeWeapon / buy
         case Interaction::Forge: m_events.push_back({EventKind::ForgeOpened, m_dungeon.forge()}); break;
         case Interaction::Altar:
             m_events.push_back({EventKind::ShopOpened, m_dungeon.altar(), int(Shop::Altar)});
@@ -89,6 +95,7 @@ namespace hd {
             m_player.m_stamina = m_player.maxStamina();
             m_events.push_back({EventKind::Rested, m_dungeon.bonfire(), m_rested ? 1 : 0});
             break;
+        // The trapdoor: down to the next floor, once the boss is dead
         case Interaction::Descend:
             if (bossAlive()) {
                 m_events.push_back({EventKind::NeedBoss, m_dungeon.trapdoor()});

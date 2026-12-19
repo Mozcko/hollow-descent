@@ -8,6 +8,8 @@ namespace hd::enemies {
         class Echo final : public Enemy {
         protected:
             std::optional<Ability> chooseAttack(const AttackContext& context) override {
+                // In range and after a short pause in the current state: a bolt. Out of range it keeps
+                // closing in
                 if (context.distance <= context.stats.attackRange && timer > 0.4f) return Ability::Bolt;
                 return std::nullopt;
             }

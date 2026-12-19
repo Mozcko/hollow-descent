@@ -27,6 +27,8 @@ namespace hd {
             return lo + (hi - lo) * rng.nextFloat01();
         }
 
+        // A common creature for a room, by weighted odds that change by act (deeper: fewer crawlers, more
+        // casters)
         EnemyKind pickKind(mge::Pcg32& rng, int depth) {
             // Weights per act: minion, warrior, rogue, mage
             static constexpr std::array<std::array<int, 4>, kActs> kWeights{
@@ -51,11 +53,13 @@ namespace hd {
                p.z >= float(min.y) * kCell + margin && p.z <= float(max.y) * kCell - margin;
     }
 
+    // True for a walkable cell (rooms and corridors); outside the grid is solid
     bool Dungeon::floor(const glm::ivec2& c) const {
         if (c.x < 0 || c.y < 0 || c.x >= m_width || c.y >= m_height) return false;
         return m_cells[std::size_t(c.y * m_width + c.x)] != 0;
     }
 
+    // The room containing a cell, or -1 (a corridor or rock)
     int Dungeon::roomAt(const glm::ivec2& cell) const {
         for (std::size_t i = 0; i < m_rooms.size(); ++i)
             if (m_rooms[i].contains(cell)) return int(i);
@@ -67,11 +71,13 @@ namespace hd {
                            [&](const SpikeTrap& t) { return cellAt(t.center) == cell; });
     }
 
+    // Opens a room's cells
     void Dungeon::carveRoom(const Room& room) {
         for (int z = room.min.y; z < room.max.y; ++z)
             for (int x = room.min.x; x < room.max.x; ++x) m_cells[std::size_t(z * m_width + x)] = 1;
     }
 
+    // Opens an L-shaped corridor between two cells (along x then z, or z then x)
     void Dungeon::carveCorridor(const glm::ivec2& a, const glm::ivec2& b, bool horizontalFirst) {
         glm::ivec2 p = a;
         auto carve = [&] { m_cells[std::size_t(p.y * m_width + p.x)] = 1; };
@@ -97,6 +103,7 @@ namespace hd {
         }
     }
 
+    // Steps from a to b over floor cells (breadth-first search); used to keep the boss far from the start
     int Dungeon::walkDistance(const glm::ivec2& a, const glm::ivec2& b) const {
         if (!floor(a) || !floor(b)) return -1;
         std::vector<int> dist(m_cells.size(), -1);
@@ -118,6 +125,17 @@ namespace hd {
         return -1;
     }
 
+    // Generates a floor, Isaac-style, on a grid of 4 m cells. The same seed and depth always give the same
+    // floor:
+    //   1. place the start room (2x2) and the boss room (4x4), then as many ordinary rooms as fit;
+    //   2. join every room to its nearest earlier one with corridors (a tree, sometimes with loops); the boss
+    //      room hangs off the end;
+    //   3. give some rooms a role: treasure, shrine, forge, soul altar, the Peddler;
+    //   4. scatter spike traps;
+    //   5. build the wall / floor pieces the view draws, the content (creatures, chests, props), the
+    //   collision
+    //      and the navmesh.
+    // A layout that fails a check (too few rooms, boss too close) is thrown away and tried again.
     Dungeon Dungeon::generate(std::uint32_t seed, int depth, const DungeonSettings& settings) {
         for (std::uint32_t attempt = 0;; ++attempt) {
             Dungeon d;
@@ -243,6 +261,8 @@ namespace hd {
         }
     }
 
+    // Turns the grid into pieces for the view to draw (floors, walls, gates, pillars, room furniture) and the
+    // obstacles that collide. Each special room places its own furniture here
     void Dungeon::buildPieces(std::uint32_t seed) {
         mge::Pcg32 rng(mge::hash2i(int(seed), m_depth, 0xdec0u), 11);
         for (int z = 0; z < m_height; ++z)
@@ -307,6 +327,7 @@ namespace hd {
             }
     }
 
+    // True when nothing solid (rock or a closed gate's cell) lies between a and b
     bool Dungeon::lineOfSight(const glm::vec3& a, const glm::vec3& b) const {
         // Grid traversal (Amanatides & Woo): visit every cell the segment touches, in order
         glm::ivec2 cell = cellAt(a);
@@ -337,6 +358,7 @@ namespace hd {
         return true;
     }
 
+    // Is this point (with `margin` around it) inside rock or an obstacle?
     bool Dungeon::blocked(const glm::vec2& p, float margin) const {
         for (const Obstacle& o : m_obstacles)
             if (std::abs(p.x - o.center.x) < o.size.x * 0.5f + margin &&
@@ -350,6 +372,8 @@ namespace hd {
         return !blocked({p.x, p.z}, margin);
     }
 
+    // Fills the rooms: creatures (a pack per ordinary room, more with depth, some elite), the boss, chests,
+    // weapons, breakable barrels and crates, decoration, floor items. Nothing that blocks goes in a doorway
     void Dungeon::placeContent(std::uint32_t seed) {
         mge::Pcg32 rng(mge::hash2i(int(seed), m_depth, 0xc0de5u), 13);
         m_bonfire = m_rooms[0].center();
@@ -543,12 +567,14 @@ namespace hd {
         m_broken.assign(m_breakables.size(), false);
     }
 
+    // The boss room's gates: closed during the fight (they collide and block the navmesh)
     void Dungeon::setGatesClosed(bool closed) {
         if (m_gatesClosed == closed) return;
         m_gatesClosed = closed;
         buildCollision();
     }
 
+    // A barrel or crate breaks: it stops colliding
     void Dungeon::breakProp(int breakable) {
         if (breakable < 0 || std::size_t(breakable) >= m_broken.size() || m_broken[std::size_t(breakable)])
             return;
@@ -556,6 +582,7 @@ namespace hd {
         buildCollision();
     }
 
+    // The collision world: floor slabs, walls and the obstacles, as boxes for the capsule moves and raycasts
     void Dungeon::buildCollision() {
         mge::MeshData mesh;
         for (int z = 0; z < m_height; ++z)
@@ -575,6 +602,7 @@ namespace hd {
         m_collider = mge::MeshCollider::fromMesh(mesh);
     }
 
+    // The navigation mesh the creatures path on
     void Dungeon::buildNavmesh() {
         // 0.5 m quads on the floor, minus the obstacles (not the open gates) grown by the agents' radius
         constexpr float kSub = 0.5f;
@@ -606,6 +634,7 @@ namespace hd {
         m_navmesh = mge::NavMesh::build(positions, indices);
     }
 
+    // An ASCII picture of the floor (debugging and tests)
     std::string Dungeon::toString() const {
         std::string s;
         for (int z = 0; z < m_height; ++z) {

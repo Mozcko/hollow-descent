@@ -57,6 +57,7 @@ namespace hd {
         static std::unique_ptr<Enemy> create(EnemyKind kind); // The subclass for that kind
         virtual ~Enemy() = default;
 
+        // The kind (its numbers: rules.stats(kind) in Rules.h) and its elite modifier, if any
         EnemyKind kind = EnemyKind::Minion;
         Elite elite = Elite::None;
         glm::vec3 position{0.0f};
@@ -68,7 +69,9 @@ namespace hd {
         float damage = 0.0f;
         EnemyState state = EnemyState::Idle;
         Ability ability = Ability::Melee;
+        // Seconds in the current state (every state change resets it)
         float timer = 0.0f;
+        // Cooldowns for special abilities (dash, summon), in seconds; they tick every step
         float abilityCooldown = 0.0f;
         float summonCooldown = 8.0f;
         float hazardTimer = 0.0f; // Burning elites drop fire
@@ -78,15 +81,21 @@ namespace hd {
         bool phase2 = false;      // The Warden below half health
         bool summoned = false;
         float fuse = -1.0f; // Explosive elites: seconds left after death (−1 = none)
+        // Navmesh waypoints toward the current target, and the time until the path is recomputed
         std::vector<glm::vec3> path;
         float repath = 0.0f;
         glm::vec3 wanderTarget{0.0f};
+        // Where it last saw the hero, and how many seconds it will keep looking for it
         glm::vec3 lastSeen{0.0f};
         float memory = 0.0f;
+        // Damage soaked toward a stagger
         float poiseDamage = 0.0f;
+        // Floor spikes hurt it at most this often
         float spikeCooldown = 0.0f;
+        // The dungeon room it belongs to (doors close while a room's creatures live)
         int room = -1;
         bool alive() const { return state != EnemyState::Dead; }
+        // Fighting: anything but idling, wandering, going home or dead
         bool aggressive() const {
             return state != EnemyState::Idle && state != EnemyState::Wander && state != EnemyState::Return &&
                    state != EnemyState::Dead;
@@ -98,6 +107,7 @@ namespace hd {
         void update(Game& game, std::size_t index);
 
     protected:
+        // Built through create() only; the subclasses below override these hooks
         Enemy() = default;
         Enemy(const Enemy&) = default;
         Enemy& operator=(const Enemy&) = default;
@@ -111,6 +121,7 @@ namespace hd {
     };
 
     // The game's creatures, owned through their base class; indexing and iteration give Enemy&
+    // (The iterator dereferences the unique_ptr, so `for (Enemy& e : list)` works.)
     class EnemyList {
         using Storage = std::vector<std::unique_ptr<Enemy>>;
         template <class Base, class T> class Iterator {
