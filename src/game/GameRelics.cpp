@@ -1,0 +1,90 @@
+// Relic choices (chests, shrines, bosses) and what a relic adds
+#include "game/Game.h"
+#include "game/GameMath.h"
+
+#include <mge/core/Random.h>
+#include <mge/core/ai/Perception.h>
+#include <mge/physics/CapsuleCharacterController.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace hd {
+
+    using namespace detail;
+
+    void Game::offerRelics(RelicSource source, int salt) {
+        mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, salt + 7919 * m_choiceSalt++, 0x2e11cu));
+        std::array<Offer, 3> choice{};
+        // Unique relics are offered until taken; the others never run out. A relic is offered once per choice
+        auto taken = [&](Relic r) {
+            return (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) ||
+                   std::find(choice.begin(), choice.end(), Offer{OfferKind::Relic, r}) != choice.end();
+        };
+        for (std::size_t slot = 0; slot < 3; ++slot) {
+            // Rarity odds by source (common, rare, cursed)
+            int w[3] = {80, 20, 0};
+            if (source == RelicSource::Treasure) w[0] = 30, w[1] = 70;
+            if (source == RelicSource::Boss) w[0] = 0, w[1] = 100;
+            if (source == RelicSource::StartBoon) w[0] = 50, w[1] = 50;
+            if (source == RelicSource::Shrine)
+                w[0] = 0, w[1] = slot == 2 ? 100 : 0, w[2] = slot == 2 ? 0 : 100;
+            int roll = int(rng.nextBounded(100));
+            Rarity rarity =
+                roll < w[0] ? Rarity::Common : (roll < w[0] + w[1] ? Rarity::Rare : Rarity::Cursed);
+            std::vector<Relic> pool;
+            for (int i = 0; i < kRelicCount; ++i)
+                if (relicInfo(Relic(i)).rarity == rarity && !taken(Relic(i))) pool.push_back(Relic(i));
+            if (pool.empty())
+                for (int i = 0; i < kRelicCount; ++i)
+                    if (relicInfo(Relic(i)).rarity != Rarity::Cursed && !taken(Relic(i)))
+                        pool.push_back(Relic(i));
+            if (!pool.empty())
+                choice[slot] = {OfferKind::Relic, pool[rng.nextBounded(std::uint32_t(pool.size()))]};
+        }
+        // Chests sometimes offer to temper the weapon in hand instead of the last relic
+        const float temper = source == RelicSource::Chest      ? Rules::kChestUpgradeChance
+                             : source == RelicSource::Treasure ? Rules::kTreasureUpgradeChance
+                                                               : 0.0f;
+        if (weaponLevel() < kMaxWeaponLevel && rng.nextFloat01() < temper)
+            choice[2] = {OfferKind::WeaponUpgrade};
+        // …and sometimes a few consumables instead of the second
+        if ((source == RelicSource::Chest || source == RelicSource::Treasure) &&
+            rng.nextFloat01() < Rules::kChestConsumableChance) {
+            choice[1] = {OfferKind::Consumable};
+            choice[1].item = Consumable(rng.nextBounded(std::uint32_t(kConsumableCount)));
+            choice[1].count = 2 + int(rng.nextBounded(2));
+        }
+        m_choices.push_back(choice);
+    }
+
+    void Game::chooseRelic(int index) {
+        if (m_choices.empty()) return;
+        const std::array<Offer, 3> choice = m_choices.front();
+        m_choices.erase(m_choices.begin());
+        if (index < 0 || index > 2) return;
+        const Offer offer = choice[std::size_t(index)];
+        switch (offer.kind) {
+        case OfferKind::Souls: m_souls += 80 * m_depth; break;
+        case OfferKind::Relic: addRelic(offer.relic); break;
+        case OfferKind::Consumable: addConsumable(offer.item, offer.count); return;
+        case OfferKind::WeaponUpgrade: {
+            int& level = m_weaponLevels[std::size_t(m_slot)];
+            if (level < kMaxWeaponLevel) ++level;
+            m_events.push_back({EventKind::WeaponUpgraded, m_position, level});
+            return;
+        }
+        }
+        m_events.push_back({EventKind::RelicChosen, m_position, int(offer.relic)});
+    }
+
+    void Game::addRelic(Relic r) {
+        if (relicInfo(r).kind == RelicKind::Unique && hasRelic(r)) return;
+        std::uint8_t& copies = m_relicCopies[std::size_t(r)];
+        if (copies < 255) ++copies;
+        if (r == Relic::EmberHeart) m_health += 30.0f;
+        if (r == Relic::DeepFlask) ++m_flasks;
+        if (r == Relic::VampirePact) m_flasks = 0;
+    }
+
+} // namespace hd

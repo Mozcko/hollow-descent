@@ -1,0 +1,429 @@
+// Combat: the player's attacks, hits both ways, explosions, bolts and hazards
+#include "game/Game.h"
+#include "game/GameMath.h"
+
+#include <mge/core/Random.h>
+#include <mge/core/ai/Perception.h>
+#include <mge/physics/CapsuleCharacterController.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace hd {
+
+    using namespace detail;
+
+    bool Game::parrying() const {
+        const PlayerRules& pr = rules.player;
+        const float window = pr.parryWindow + (canBlock() ? 0.0f : pr.bareParryBonus);
+        return m_action == PlayerAction::Parry && m_actionTime >= pr.parryStart &&
+               m_actionTime < pr.parryStart + window;
+    }
+
+    void Game::hitPlayer(float damage, const glm::vec3& from, bool unblockable, int attacker) {
+        if (invulnerable() || dead()) return;
+        const PlayerRules& pr = rules.player;
+        damage *= 1.0f - 0.15f * relicScale(Relic::IronSkin);
+        if (m_wardTimer > 0.0f) damage *= rules.items.wardTaken;
+        damage *= 1.0f - std::clamp(defence(), 0.0f, 0.8f);
+        const bool facing = inReach(m_position, m_yaw, from, 1000.0f, pr.blockConeDegrees);
+        auto thorns = [&](float amount) {
+            if (hasRelic(Relic::ThornGuard) && attacker >= 0 && m_enemies[std::size_t(attacker)].alive())
+                damageEnemy(std::size_t(attacker), amount * 0.6f * relicScale(Relic::ThornGuard), false,
+                            m_position);
+        };
+        // Parry: a melee blow from the front during the parry's active window
+        if (parrying() && !unblockable && attacker >= 0 && facing) {
+            Enemy& e = m_enemies[std::size_t(attacker)];
+            e.state = EnemyState::Parried;
+            e.timer = 0.0f;
+            e.combo = 0;
+            m_hitstop = std::max(m_hitstop, 0.12f);
+            m_actionTime = std::max(m_actionTime, pr.parryTime - 0.2f); // A clean deflect recovers quickly
+            if (hasRelic(Relic::ParryBloom)) {
+                m_health = std::min(maxHealth(), m_health + 15.0f);
+                m_stamina = maxStamina();
+            }
+            m_events.push_back({EventKind::Parried, e.position + glm::vec3(0.0f, 1.2f, 0.0f)});
+            thorns(damage);
+            return;
+        }
+        if (m_blocking && !unblockable && facing && !hasRelic(Relic::GlassSoul)) {
+            const ShieldDef shield = shieldDef(armor(ArmorSlot::Shield));
+            const float perDamage = shield.stamina * classDef().blockStamina;
+            const float cost = damage * perDamage;
+            if (m_stamina >= cost) {
+                m_stamina -= cost;
+                m_staminaCooldown = pr.staminaDelay;
+                m_health = std::max(1.0f, m_health - damage * shield.chip); // Chip damage never kills
+                m_events.push_back({EventKind::Blocked, m_position, int(damage)});
+                thorns(damage);
+                return;
+            }
+            damage -= m_stamina / perDamage; // Guard break: the rest goes through
+            m_stamina = 0.0f;
+            m_staminaCooldown = pr.staminaDelay * 1.5f;
+            m_events.push_back({EventKind::GuardBroken, m_position});
+            m_health -= damage;
+            if (m_health > 0.0f) {
+                m_action = PlayerAction::GuardBreak;
+                m_actionTime = 0.0f;
+                m_blocking = false;
+                m_comboStep = 0;
+                return;
+            }
+        } else {
+            m_health -= hasRelic(Relic::GlassSoul) ? m_health + 1.0f : damage;
+        }
+        m_blocking = false;
+        m_hitstop = std::max(m_hitstop, 0.06f);
+        if (m_health <= 0.0f && m_secondWindsUsed < relicCopies(Relic::SecondWind)) {
+            ++m_secondWindsUsed;
+            m_health = 1.0f;
+            m_hitstop = 0.2f;
+            m_events.push_back({EventKind::SecondWind, m_position});
+        }
+        if (m_health <= 0.0f) {
+            m_health = 0.0f;
+            m_action = PlayerAction::Dead;
+            m_actionTime = 0.0f;
+            m_outcome = RunOutcome::Died;
+            m_events.push_back({EventKind::PlayerDied, m_position, m_souls});
+            return;
+        }
+        m_events.push_back({EventKind::PlayerHit, m_position, int(damage)});
+        // Two-handed heavies don't flinch; armour's poise soaks blows until it breaks
+        if (m_action == PlayerAction::HeavyAttack && weaponDef().superArmor) return;
+        m_poiseTimer = 0.0f;
+        m_poiseDamage += damage;
+        if (m_poiseDamage < poise()) {
+            m_events.push_back({EventKind::PoiseHeld, m_position});
+            return;
+        }
+        m_poiseDamage = 0.0f;
+        m_action = PlayerAction::Hit;
+        m_actionTime = 0.0f;
+        m_comboStep = 0;
+        m_yaw = yawOf(from - m_position);
+    }
+
+    void Game::updateAttack() {
+        const PlayerRules& pr = rules.player;
+        const WeaponDef& w = weaponDef();
+        if (m_action == PlayerAction::Riposte) {
+            if (!m_projectileFired && m_actionTime >= pr.riposteHit) {
+                m_projectileFired = true;
+                if (m_riposteTarget >= 0 && std::size_t(m_riposteTarget) < m_enemies.size()) {
+                    Enemy& e = m_enemies[std::size_t(m_riposteTarget)];
+                    if (e.alive()) {
+                        float dmg = attackDamage(w.heavy) * pr.riposteDamage *
+                                    (weaponScaling(weapon()).backstab / 2.0f) * classDef().backstab;
+                        dmg *= 1.0f + 0.5f * relicScale(Relic::AssassinMark);
+                        m_hitstop = std::max(m_hitstop, 0.16f);
+                        m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 1});
+                        damageEnemy(std::size_t(m_riposteTarget), dmg, true, m_position, true);
+                    }
+                }
+            }
+            if (m_actionTime >= pr.riposteTime) m_action = PlayerAction::Move;
+            return;
+        }
+        const bool heavy = m_action == PlayerAction::HeavyAttack;
+        const AttackDef& a = currentAttack();
+        const bool finisher = !heavy && w.comboLength == 3 && m_comboStep == 2;
+
+        if (w.grip == Grip::Magic) {
+            if (!m_projectileFired && m_actionTime >= a.hitStart) {
+                m_projectileFired = true;
+                const glm::vec3 from = m_position + glm::vec3(0.0f, 1.4f, 0.0f) +
+                                       glm::vec3(std::sin(m_yaw), 0, std::cos(m_yaw)) * 0.7f;
+                // Soft aim: the nearest enemy within a narrow cone
+                glm::vec3 dir(std::sin(m_yaw), 0.0f, std::cos(m_yaw));
+                float best = 18.0f;
+                for (const Enemy& e : m_enemies) {
+                    if (!e.alive()) continue;
+                    const float d = flatDistance(e.position, m_position);
+                    if (d < best && inReach(m_position, m_yaw, e.position, 18.0f, 30.0f)) {
+                        best = d;
+                        dir = glm::normalize(e.position +
+                                             glm::vec3(0, chestHeight(rules.stats(e.kind).scale), 0) - from);
+                    }
+                }
+                const float dmg = attackDamage(a);
+                if (heavy && w.magicHeavy == MagicHeavy::Nova) {
+                    for (std::size_t i = 0; i < m_enemies.size(); ++i)
+                        if (m_enemies[i].alive() && flatDistance(m_enemies[i].position, m_position) <
+                                                        a.reach + rules.stats(m_enemies[i].kind).radius)
+                            damageEnemy(i, dmg, true, m_position);
+                    m_hitstop = std::max(m_hitstop, 0.08f);
+                    m_events.push_back({EventKind::Nova, m_position, int(a.reach * 10.0f)});
+                } else if (heavy && w.magicHeavy == MagicHeavy::Spread) {
+                    for (const float spread : {-0.26f, 0.0f, 0.26f}) {
+                        const glm::vec3 d =
+                            glm::vec3(glm::cos(spread) * dir.x + glm::sin(spread) * dir.z, dir.y,
+                                      -glm::sin(spread) * dir.x + glm::cos(spread) * dir.z);
+                        m_bolts.push_back({from, glm::normalize(d) * w.boltSpeed, dmg, 2.0f, true});
+                    }
+                } else {
+                    m_bolts.push_back({from, dir * w.boltSpeed, dmg, 2.0f, true});
+                }
+                m_events.push_back({EventKind::EnemyCast, from, 1});
+            }
+        } else if (m_actionTime >= a.hitStart && m_actionTime < a.hitEnd) {
+            bool landed = false, critical = false;
+            for (std::size_t i = 0; i < m_enemies.size(); ++i) {
+                const Enemy& e = m_enemies[i];
+                if (!e.alive() || m_hitThisSwing[i]) continue;
+                const float reach = a.reach + rules.stats(e.kind).radius;
+                if (!inReach(m_position, m_yaw, e.position, reach, a.cone)) continue;
+                m_hitThisSwing[i] = true;
+                // Backstab: behind an enemy that isn't swinging
+                const float angleFromFront = std::abs(wrapAngle(yawOf(m_position - e.position) - e.yaw));
+                const bool behind = angleFromFront > glm::radians(110.0f);
+                const bool backstab = behind && !e.attacking() && !isBoss(e.kind);
+                float dmg = attackDamage(a);
+                if (backstab) {
+                    dmg *= weaponScaling(weapon()).backstab * classDef().backstab *
+                           (e.aggressive() ? 1.0f : 1.5f);
+                    dmg *= 1.0f + 0.5f * relicScale(Relic::AssassinMark);
+                    critical = true;
+                    m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
+                } else if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) {
+                    dmg *= 0.5f;
+                }
+                landed = true;
+                damageEnemy(i, dmg, heavy || finisher, m_position, backstab);
+            }
+            // Barrels and crates break
+            for (std::size_t b = 0; b < m_dungeon.breakables().size(); ++b) {
+                if (m_dungeon.propBroken(int(b))) continue;
+                const glm::vec3 p = m_dungeon.breakables()[b].position;
+                if (!inReach(m_position, m_yaw, p, a.reach + 0.9f, a.cone)) continue;
+                m_dungeon.breakProp(int(b));
+                m_events.push_back({EventKind::PropBroken, p, int(b)});
+                mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(b), 0xb4e4u));
+                const float roll = rng.nextFloat01();
+                if (roll < 0.55f)
+                    m_pickups.push_back({p + glm::vec3(0, 0.3f, 0), PickupKind::Souls, 10 + 6 * m_depth});
+                else if (roll < 0.75f)
+                    m_pickups.push_back(
+                        {p + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(maxHealth() * 0.12f)});
+                landed = true;
+            }
+            if (landed) {
+                if (hasRelic(Relic::StaminaLeech))
+                    m_stamina = std::min(maxStamina(), m_stamina + 6.0f * relicScale(Relic::StaminaLeech));
+                m_hitstop = std::max(m_hitstop, critical ? 0.14f : (heavy || finisher ? 0.09f : 0.05f));
+            }
+            // Echo Strike: the finisher's shockwave
+            if (finisher && hasRelic(Relic::EchoStrike) && !m_projectileFired) {
+                m_projectileFired = true;
+                for (std::size_t i = 0; i < m_enemies.size(); ++i)
+                    if (m_enemies[i].alive() && !m_hitThisSwing[i] &&
+                        flatDistance(m_enemies[i].position, m_position) < 3.5f)
+                        damageEnemy(i, 25.0f * damageMultiplier(), true, m_position);
+                m_events.push_back({EventKind::Shockwave, m_position});
+            }
+        }
+        if (m_actionTime >= a.time) {
+            if (m_action == PlayerAction::LightAttack && m_comboQueued && m_comboStep + 1 < w.comboLength &&
+                spend(attackCost(w.combo[std::size_t(m_comboStep + 1)]))) {
+                ++m_comboStep;
+                m_actionTime = 0.0f;
+                m_comboQueued = false;
+                m_projectileFired = false;
+                std::fill(m_hitThisSwing.begin(), m_hitThisSwing.end(), false);
+                if (m_lockOn) {
+                    // Keep facing the target through the combo (set by the view's lockYaw last step)
+                }
+                m_events.push_back({EventKind::Attack, m_position, 0});
+            } else {
+                m_action = PlayerAction::Move;
+                m_comboStep = 0;
+                m_comboQueued = false;
+            }
+        }
+    }
+
+    void Game::damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
+                           bool critical) {
+        Enemy& e = m_enemies[index];
+        if (!e.alive()) return;
+        const EnemyStats& stats = rules.stats(e.kind);
+        e.health -= damage;
+        e.memory = 8.0f;
+        e.lastSeen = m_position;
+        const float push = (heavy ? 6.0f : 3.0f) * (isBoss(e.kind) ? 0.25f : 1.0f);
+        e.knockback = flatDir(from, e.position) * push;
+        if (hasRelic(Relic::BloodFang) && from == m_position)
+            m_health = std::min(maxHealth(), m_health + 3.0f * relicScale(Relic::BloodFang));
+        m_events.push_back(
+            {EventKind::EnemyHit, e.position + glm::vec3(0, chestHeight(stats.scale), 0), int(damage)});
+        if (e.health <= 0.0f) {
+            killEnemy(index);
+            return;
+        }
+        alertNear(e.position, 8.0f);
+        if (e.state == EnemyState::Parried) return; // Still open
+        bool stagger = false;
+        if (stats.poise <= 0.0f) {
+            stagger = heavy || critical || !e.aggressive();
+        } else {
+            e.poiseDamage += damage * (critical ? 2.0f : 1.0f);
+            if (e.poiseDamage >= stats.poise) {
+                stagger = true;
+                e.poiseDamage = 0.0f;
+            }
+        }
+        if (stagger) {
+            e.state = EnemyState::Stagger;
+            e.timer = 0.0f;
+            e.combo = 0;
+            e.path.clear();
+            m_events.push_back({EventKind::EnemyStaggered, e.position});
+        } else if (!e.attacking() && e.state != EnemyState::Recover) {
+            e.state = EnemyState::Chase;
+            e.timer = 0.0f;
+        }
+    }
+
+    void Game::killEnemy(std::size_t index) {
+        Enemy& e = m_enemies[index];
+        e.state = EnemyState::Dead;
+        e.timer = 0.0f;
+        e.knockback *= 0.5f;
+        float souls = float(rules.scaledSouls(e.kind, m_depth));
+        if (e.elite != Elite::None) souls *= 2.5f;
+        if (e.summoned) souls *= 0.3f;
+        souls *= 1.0f + 0.5f * relicScale(Relic::SoulSiphon);
+        if (hasRelic(Relic::HollowCrown)) souls *= 1.5f;
+        if (m_soulLure) souls *= rules.items.lureSouls;
+        m_souls += int(souls);
+        ++m_kills;
+        if (hasRelic(Relic::VampirePact)) m_health = std::min(maxHealth(), m_health + maxHealth() * 0.1f);
+        m_events.push_back({EventKind::EnemyKilled, e.position, int(souls)});
+        mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(index), 0xd20bu));
+        if (e.elite == Elite::Explosive) e.fuse = rules.explosionFuse;
+        if (e.elite != Elite::None && rng.nextFloat01() < 0.35f) {
+            if (rng.nextFloat01() < 0.5f)
+                m_armorPickups.push_back({e.position, randomArmor(rng.nextU32()), false});
+            else
+                m_weaponPickups.push_back({e.position, WeaponId(rng.nextBounded(kWeaponCount)), false});
+        } else if (!isBoss(e.kind) && rng.nextFloat01() < 0.08f)
+            m_pickups.push_back(
+                {e.position + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(maxHealth() * 0.12f)});
+        if (isBoss(e.kind)) {
+            m_events.push_back({EventKind::BossDefeated, e.position, m_depth});
+            for (Enemy& other : m_enemies)
+                if (other.summoned && other.alive()) {
+                    other.state = EnemyState::Dead;
+                    other.timer = 0.0f;
+                }
+            if (m_depth >= kFinalDepth) {
+                m_outcome = RunOutcome::Victory;
+                m_events.push_back({EventKind::Victory, e.position});
+            }
+        }
+    }
+
+    void Game::explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer) {
+        m_events.push_back({EventKind::Explosion, position, int(radius * 10.0f)});
+        for (std::size_t i = 0; i < m_enemies.size(); ++i)
+            if (m_enemies[i].alive() && flatDistance(m_enemies[i].position, position) < radius)
+                damageEnemy(i, damage, true, position);
+        if (hurtsPlayer && flatDistance(m_position, position) < radius) hitPlayer(damage, position, true);
+        for (std::size_t b = 0; b < m_dungeon.breakables().size(); ++b)
+            if (!m_dungeon.propBroken(int(b)) &&
+                flatDistance(m_dungeon.breakables()[b].position, position) < radius) {
+                m_dungeon.breakProp(int(b));
+                m_events.push_back({EventKind::PropBroken, m_dungeon.breakables()[b].position, int(b)});
+            }
+    }
+
+    void Game::updateBolts() {
+        const float dt = kStep;
+        std::vector<Bolt> bursts; // Firebombs that landed (burst() may add hazards, not bolts)
+        for (Bolt& b : m_bolts) {
+            if (b.kind == BoltKind::Firebomb) b.velocity.y -= rules.items.gravity * dt;
+            const glm::vec3 step = b.velocity * dt;
+            const float len = glm::length(step);
+            b.life -= dt;
+            const bool landed = b.kind == BoltKind::Firebomb && b.position.y + step.y <= m_position.y;
+            if (landed ||
+                (len > 0.0f && m_dungeon.collider().raycast(mge::Ray(b.position, step / len), len)) ||
+                (b.life <= 0.0f && b.kind == BoltKind::Firebomb)) {
+                b.life = 0.0f;
+                if (b.kind == BoltKind::Firebomb)
+                    bursts.push_back(b);
+                else
+                    m_events.push_back({EventKind::BoltFizzled, b.position});
+                continue;
+            }
+            b.position += step;
+            if (b.fromPlayer) {
+                for (std::size_t i = 0; i < m_enemies.size(); ++i) {
+                    const Enemy& e = m_enemies[i];
+                    const float scale = rules.stats(e.kind).scale;
+                    if (!e.alive() ||
+                        glm::length(b.position - (e.position + glm::vec3(0, chestHeight(scale), 0))) >
+                            rules.boltRadius + rules.stats(e.kind).radius + 0.3f * scale)
+                        continue;
+                    b.life = 0.0f;
+                    if (b.kind == BoltKind::Firebomb) {
+                        bursts.push_back(b);
+                        break;
+                    }
+                    damageEnemy(i, b.damage, false, b.position - b.velocity);
+                    if (hasRelic(Relic::StaminaLeech))
+                        m_stamina =
+                            std::min(maxStamina(), m_stamina + 4.0f * relicScale(Relic::StaminaLeech));
+                    m_hitstop = std::max(m_hitstop, 0.03f);
+                    m_events.push_back({EventKind::BoltHit, b.position, 1});
+                    break;
+                }
+                continue;
+            }
+            const glm::vec3 chest = m_position + glm::vec3(0.0f, 1.1f, 0.0f);
+            if (!dead() && glm::length(b.position - chest) < rules.boltRadius + rules.player.radius + 0.2f) {
+                b.life = 0.0f;
+                if (invulnerable()) continue; // Rolled through
+                hitPlayer(b.damage, b.position - b.velocity);
+                m_events.push_back({EventKind::BoltHit, b.position, 0});
+            }
+        }
+        m_bolts.erase(
+            std::remove_if(m_bolts.begin(), m_bolts.end(), [](const Bolt& b) { return b.life <= 0.0f; }),
+            m_bolts.end());
+        for (const Bolt& b : bursts) burst(b);
+    }
+
+    void Game::updateHazards() {
+        const float dt = kStep;
+        for (Hazard& h : m_hazards) {
+            h.life -= dt;
+            if (h.hurtsPlayer) {
+                if (!dead() && !invulnerable() &&
+                    flatDistance(h.position, m_position) < h.radius + rules.player.radius) {
+                    m_health -= rules.fireDps * dt;
+                    if (m_health <= 0.0f) {
+                        m_health = 0.5f;
+                        hitPlayer(1.0f, h.position, true);
+                    }
+                }
+                continue;
+            }
+            for (std::size_t i = 0; i < m_enemies.size(); ++i) {
+                Enemy& e = m_enemies[i];
+                if (!e.alive() ||
+                    flatDistance(h.position, e.position) > h.radius + rules.stats(e.kind).radius)
+                    continue;
+                e.health -= rules.fireDps * damageMultiplier(DamageType::Magic) * dt;
+                if (e.health <= 0.0f) killEnemy(i);
+            }
+        }
+        m_hazards.erase(std::remove_if(m_hazards.begin(), m_hazards.end(),
+                                       [](const Hazard& h) { return h.life <= 0.0f; }),
+                        m_hazards.end());
+    }
+
+} // namespace hd
