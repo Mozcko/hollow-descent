@@ -51,7 +51,9 @@
   instead (`obstructionLift` 40°, the chosen pitch kept). Judge it in play.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes.
-- Repository size: `assets-src/quaternius` adds ~690 MB of history; it can be pruned.
+- Repository size: `assets-src/quaternius` was pruned from the history (2026-12-20, ~400 MB). GitHub keeps the
+  old objects reachable through `refs/pull/1/head` until its support removes them. The deleted KayKit packs and
+  placeholders still add ~40 MB of history.
 - Engine gaps (fix in miniGameEngine, not here): per-draw tint for meshes; glTF upload decodes every image even if
   unused; no texture sharing across models; morph targets for faces.
 
