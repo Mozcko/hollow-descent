@@ -27,8 +27,10 @@
 
 ## Decisions already taken (don't reopen without the owner)
 - Roguelike (no power between runs). Isaac-style floors with a boss each floor.
-- Art: our own low-poly models, made from scratch with Blender (MCP), one palette, realistic proportions; packs are
-  reference only, except the Quaternius rig + animations. KayKit goes away gradually.
+- Art: our own low-poly models, made from scratch with Blender (MCP or scripts), one palette, realistic proportions;
+  packs are reference only. Everything the game draws is ours, on our own universal rig
+  (`tools/blender/universal_rig.glb`); KayKit and the Quaternius models are gone (2026-12-19). Animations: the
+  Universal Animation Library clips plus our own (`hd_clips.glb`).
 - A FromSoft-like character creator later, built on body + modular outfit layers (Actor layers already exist).
 - A class is only the start of a run (attributes, kit, one small lasting trait); gear and attributes (Vigor,
   Endurance, Strength, Dexterity, Intelligence) can take it into any build. The race is fixed for the run.
