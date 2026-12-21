@@ -47,7 +47,7 @@
   panning), then footsteps per surface (stone, earth, planks, iron, crystal; mail under heavy armour) and an
   ambience per stratum (a looping bed and distant sounds), creature voices (beast, spirit, construct: alert, hurt,
   idle) and footfalls; waiting for the owner's listen.
-- The camera used to crowd the character against walls in small rooms; since engine v1.3.3 it rises over the wall
+- The camera used to crowd the character against walls in small rooms; since engine v1.4.0 it rises over the wall
   instead (`obstructionLift` 40°, the chosen pitch kept). Judge it in play.
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes.
