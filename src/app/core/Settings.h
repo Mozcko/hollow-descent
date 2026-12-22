@@ -5,6 +5,7 @@
 
 #include <glm/vec2.hpp>
 
+#include <array>
 #include <filesystem>
 
 namespace hd {
@@ -18,12 +19,15 @@ namespace hd {
         Custom
     };
     inline constexpr int kQualityPresets = 4; // Low..Ultra
+    // The frame rate caps the menu offers (0 = unlimited)
+    inline constexpr std::array<int, 7> kFrameCaps{30, 60, 100, 120, 180, 240, 0};
     const char* qualityName(Quality quality);
 
     struct Settings {
         // General
         bool fullscreen = false;
         bool vsync = true;
+        int maxFps = 0;              // Frame rate cap, one of kFrameCaps (0 = unlimited)
         glm::ivec2 resolution{0, 0}; // Window size picked in the menu (0 = the size the window opened at)
         int uiSize = 1;              // Index into the UI size presets (kUiSizes, App.h)
         int performance = 0;         // Overlay: 0 off, 1 FPS, 2 detailed

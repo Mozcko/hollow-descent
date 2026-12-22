@@ -13,6 +13,7 @@ namespace hd {
         template <class S, class F> void fields(S& s, F&& f) {
             f("fullscreen", s.fullscreen);
             f("vsync", s.vsync);
+            f("max_fps", s.maxFps);
             f("width", s.resolution.x);
             f("height", s.resolution.y);
             f("ui_size", s.uiSize);
@@ -89,6 +90,7 @@ namespace hd {
     void Settings::clamp() {
         resolution = {std::max(resolution.x, 0), std::max(resolution.y, 0)};
         uiSize = std::clamp(uiSize, 0, 3);
+        if (std::find(kFrameCaps.begin(), kFrameCaps.end(), maxFps) == kFrameCaps.end()) maxFps = 0;
         performance = std::clamp(performance, 0, 2);
         sensitivity = std::clamp(sensitivity, 0.03f, 0.5f);
         cameraShake = std::clamp(cameraShake, 0.0f, 1.0f);

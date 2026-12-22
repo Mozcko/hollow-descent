@@ -46,6 +46,8 @@ namespace hd::app {
         if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
         m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
         if (!m_headless) m_settings.load(m_settingsFile);
+        if (const char* file = std::getenv("HD_SETTINGS"))
+            m_settings.load(file);                                    // Debug: a copy, never saved
         if (std::getenv("HD_WINDOW")) m_settings.resolution = {0, 0}; // The debug size wins
         if (const char* v = std::getenv("HD_VISIBILITY")) m_settings.visibility = float(std::atof(v));
         if (m_audio) m_audio->setMasterVolume(m_settings.volume);
@@ -353,7 +355,11 @@ namespace hd::app {
     // Window title, size, vsync and fixed rate, from the settings and the HD_WINDOW variable
     auto HollowDescentApp::makeConfig() -> mge::ApplicationConfig {
         mge::ApplicationConfig config;
+#ifdef NDEBUG
         config.title = "Hollow Descent";
+#else
+        config.title = "Hollow Descent (debug build: slow, play the release build)";
+#endif
         config.width = 1280;
         config.height = 720;
         if (const char* size = std::getenv("HD_WINDOW")) { // "WxH", to try the UI at other sizes

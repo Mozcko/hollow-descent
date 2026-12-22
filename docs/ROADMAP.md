@@ -18,7 +18,7 @@
 - **Lore & Audio:** Auto-played first-time Prologue (`Progress` v3), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
-- **Look:** 211 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
+- **Look:** 212 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
 - **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).
@@ -44,13 +44,19 @@
 - Animations: drawn between the 60 Hz steps, walk / jog / sprint at the speed that keeps the feet on the ground,
   our own strafe and backpedal clips (`HD_Strafe_L/R`, `HD_Backpedal`, built from the jog), an upper-body layer
   (guard raised while walking, drinking on the move, a flinch when struck without being stunned, hero and
-  creatures), eased crossfades that never jump. Still to judge in play: clip timings.
+  creatures), eased crossfades that never jump, our own backstab (hero and victim) and flask drink with the flask
+  in hand (2026-12-21). Still to judge in play: clip timings; the victim's kneel on the non-human creatures.
 - Sounds were all remade (2026-12-19: 26 layered sounds, one per kind of event, stone reverb, pitch variation,
   panning), then footsteps per surface (stone, earth, planks, iron, crystal; mail under heavy armour) and an
   ambience per stratum (a looping bed and distant sounds), creature voices (beast, spirit, construct: alert, hurt,
   idle) and footfalls; waiting for the owner's listen.
 - The camera used to crowd the character against walls in small rooms; since engine v1.4.0 it rises over the wall
-  instead (`obstructionLift` 40°, the chosen pitch kept). Judge it in play.
+  instead (`obstructionLift` 40°, the chosen pitch kept). Seen since: right against a wall, the wall's top face can
+  fill the lower half of the screen (the camera above it, looking down). A cutaway (hide or fade the wall pieces
+  between camera and hero) would fix it.
+- Performance (2026-12-21): the release build runs ~200 FPS on the owner's settings (RTX 3070, 1366×768, 4096
+  shadows × 4 cascades); the Debug build ~35 (skeleton animation unoptimized), which with VSync showed as 30.
+  Settings → General → Max FPS caps it (engine v1.5.0).
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes.
 - Repository size: `assets-src/quaternius`, the KayKit packs and the placeholders were pruned from the history
@@ -60,9 +66,11 @@
   unused; no texture sharing across models; morph targets for faces.
 
 ## Next steps (in order unless the owner says otherwise)
-1. Sounds: tune from the owner's listen.
-2. Animations: clip timings from the owner's play.
-3. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
-4. Floors: play-test the 12–18 rooms (the owner may want 24) and the gentler creatures deep down; tune rosters,
+1. The owner's play-test of 2026-12-21: settings and options (what feels unfinished, in detail), the camera
+   cutaway against walls, more interaction animations (consumables in hand, chests, levers).
+2. Sounds: tune from the owner's listen.
+3. Animations: clip timings from the owner's play.
+4. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.
+5. Floors: play-test the 12–18 rooms (the owner may want 24) and the gentler creatures deep down; tune rosters,
    threat costs and the per-floor growth from that.
-5. The Custodian, codex notes (ask the owner first; see `docs/LORE.md`).
+6. The Custodian, codex notes (ask the owner first; see `docs/LORE.md`).

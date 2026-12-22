@@ -7,15 +7,15 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - `cmake --preset dev && cmake --build --preset dev && ./build/hollow_descent`; tests: `ctest --preset dev`
   (doctest rules tests in `tests/` + a 120-frame offscreen smoke test). Must stay **warning-free**
   (`-Wall -Wextra -Wshadow`; `ci` preset adds `-Werror`). Format with `.clang-format`.
-- `dev` is Debug (asserts, ~4x slower): measure performance on `release` (`./build-release/hollow_descent`) with
+- `dev` is Debug (asserts, ~6x slower; the window title says so): the owner plays `release`: measure performance on `release` (`./build-release/hollow_descent`) with
   `HD_BENCH=1` (demo run, no vsync, logs fps / frame / update / render / culling every 2 s).
-- The engine comes from FetchContent `v1.4.0`, or a local checkout:
-  `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v1.4.0` tag or newer).
+- The engine comes from FetchContent `v1.5.0`, or a local checkout:
+  `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v1.5.0` tag or newer).
   Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.
 - Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
 - Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
   quit), `HD_SHOWCASE=1` (all 16 native abyss enemies lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
-  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..19`, `HD_ARMOR=0..8` (a full modular armor or robe set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..19`, `HD_ARMOR=0..8` (a full modular armor or robe set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_SETTINGS=file` (debug runs load a copy of a settings file, never saved: bench with the owner's settings); `HD_POSE=clip:seconds` (+ `HD_POSE_YAW=deg`, with `HD_SCREEN=8`: the inventory preview frozen at that moment of a clip, real gear, no menu); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
   Look at captures yourself before claiming a visual fix works.
 
 ## Layout
@@ -33,7 +33,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   (`AppWorld` building models, `Kit` model loading), `animation/` (`AppAnimation`, `Actor`: body + outfit layers +
   attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`), `ui/`
   (`AppHud`, `AppMenus`, `AppRunMenus` bonfire / inventory / forge / shops / dialogue / codex), `audio/` (`Music`, `Voice` Animalese typewriter blips).
-- `assets/` – `game/` (211 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
+- `assets/` – `game/` (212 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
 - `assets-src/custom/` – Blender generator scripts for every model and SFX. `tools/` – `blender/` (`universal_rig.glb`, `body_metrics.py`, `hd_build.py`, `palette.py`, `rig_helper.py`, `qpreview.py`), `check_rig.py`, `audit_models.py`. KayKit, Quaternius placeholders, and `qwen-art/` have been removed.
 
 ## Rules of the project
@@ -45,7 +45,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - **Follow `docs/ART_DIRECTION.md`**: low poly, flat shading, the 64-colour palette (`tools/blender/palette.py`),
   realistic proportions, the 4 m grid, front = −Y in Blender, pivots on the ground.
 - **Models are made from scratch** (packs are reference only) – Blender via MCP or scripts in `assets-src/custom/`.
-- Humanoids are skinned to the standalone 65-bone universal rig (`tools/blender/universal_rig.glb`, imported via `tools/blender/rig_helper.py`; never edit, rename or re-orient bones). Check with `python3 tools/check_rig.py <file> --ref tools/blender/universal_rig.glb` and audit all 211 GLBs with `blender -b --python tools/audit_models.py`.
+- Humanoids are skinned to the standalone 65-bone universal rig (`tools/blender/universal_rig.glb`, imported via `tools/blender/rig_helper.py`; never edit, rename or re-orient bones). Check with `python3 tools/check_rig.py <file> --ref tools/blender/universal_rig.glb` and audit all 212 GLBs with `blender -b --python tools/audit_models.py`.
 - The game picks our models by name: heroes are `body_<race>_<sex>` + modular `armor_<piece>` + `hair_*`,
   weapons `assets/game/weapons/wpn_<weapon>.glb` (20 weapons + 6 shields).
 - Dungeon pieces: `assets-src/custom/env_kit.py` builds `assets/game/env/env_<piece>_a<act>.glb` (floor, floor_alt,
@@ -53,7 +53,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   them per stratum (four, `_a1`..`_a4`, `Kit::actPiece`). Rebuild: `blender -b --python assets-src/custom/env_kit.py --
   assets/game/env`.
 - Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
-  wall torch, banners a/b/c, bonfire, floor items, souls, 11 consumables, `prop_lore_tablet`, chests skinned with clips, forge and store-room
+  wall torch, banners a/b/c, bonfire, floor items, souls, 11 consumables, `prop_hand_flask` (held while drinking), `prop_lore_tablet`, chests skinned with clips, forge and store-room
   pieces, the soul altar and the Peddler's stall). `assets-src/custom/relics_kit.py` builds the 32 `prop_relic_*.glb`. `assets-src/custom/strata_decor.py` builds each stratum's corner decoration (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds all 26 `wpn_*.glb` (20 weapons + 6 shields, grip at the origin).
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds all 16
   `assets/game/characters/crt_*.glb` (10 ordinary: crawler, skitterer, carapace, stalker, lancer, echo, spitter, husk, golem, shade; 6 bosses: shellback, matron, gilded, weaver, colossus, warden) on the universal rig; `lookFor()` in `src/app/core/App.h` picks them. Never name a mesh node like a bone.

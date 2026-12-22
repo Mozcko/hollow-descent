@@ -420,6 +420,18 @@ namespace hd::app {
             heading("DISPLAY");
             graphics |= m_ui.toggle("Fullscreen", st.fullscreen);
             graphics |= m_ui.toggle("VSync", st.vsync);
+            {
+                std::vector<std::string> caps;
+                int cap = 0;
+                for (std::size_t i = 0; i < hd::kFrameCaps.size(); ++i) {
+                    caps.push_back(hd::kFrameCaps[i] > 0 ? std::to_string(hd::kFrameCaps[i]) : "Unlimited");
+                    if (hd::kFrameCaps[i] == st.maxFps) cap = int(i);
+                }
+                if (stepper("Max FPS", cap, caps)) {
+                    st.maxFps = hd::kFrameCaps[std::size_t(cap)];
+                    graphics = true;
+                }
+            }
             graphics |= resolutionStepper();
             std::vector<std::string> sizes;
             for (const UiSize& size : kUiSizes) sizes.emplace_back(size.name);
@@ -587,6 +599,7 @@ namespace hd::app {
         }
         const bool vsync = st.vsync && !m_bench; // The benchmark runs as fast as it can
         if (m_gpu && m_gpu->vsync() != vsync) m_gpu->setVsync(vsync);
+        setMaxFps(m_bench ? 0.0 : double(st.maxFps)); // The frame rate cap (the engine's loop waits it out)
         if (m_platform && !m_headless) {
             // Fullscreen is borderless at the monitor's own size (changing the monitor's mode shuffles
             // windows between monitors); the resolution sizes the window, centred on its own monitor

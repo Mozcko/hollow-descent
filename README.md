@@ -74,15 +74,23 @@ in the boss room.
 Needs CMake ≥ 3.25, a C++17 compiler, Ninja, `glslang`, GLM and stb (`libglm-dev libstb-dev glslang-tools` on
 Ubuntu; SDL3 is used from the system or built from source by the engine).
 
+To play, build the release version (fetches miniGameEngine v1.5.0):
+
 ```bash
-cmake --preset dev            # fetches miniGameEngine v1.4.0
-cmake --build --preset dev
+cmake --preset release && cmake --build --preset release
+./build-release/hollow_descent
+```
+
+To develop, the `dev` preset is a Debug build (asserts on, about 6x slower: around 35 FPS where release runs
+200+; its window title says "debug build"):
+
+```bash
+cmake --preset dev && cmake --build --preset dev
 ./build/hollow_descent
 ctest --preset dev            # rules tests (headless) + a 120-frame smoke test
 ```
 
-`dev` is a Debug build (asserts on, several times slower). To play, use the release build:
-`cmake --preset release && cmake --build --preset release && ./build-release/hollow_descent`.
+Settings > General > Max FPS caps the frame rate (30 to 240, or unlimited), with or without VSync.
 Settings > Graphics > Performance shows the frame rate, or where the frame time goes ("Detailed"), and
 `HD_BENCH=1` plays a demo run without vsync, logging the same numbers every two seconds.
 
@@ -105,6 +113,6 @@ The code is organised by system, and every folder under `src/` has a README with
 
 ## Credits
 
-All 211 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
+All 212 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
 character skeletons use the standalone 65-bone `tools/blender/universal_rig.glb` with the Universal Animation Library
 (`assets/anim/`). Obsolete KayKit, Quaternius placeholders, and `qwen-art/` assets have been removed.
