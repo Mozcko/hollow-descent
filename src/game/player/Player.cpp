@@ -199,10 +199,10 @@ namespace hd {
         return out;
     }
 
-    // Invulnerable during a riposte and during the roll's i-frames (a window inside the roll; the Feather
-    // Step relic lengthens it by 0.12 s per copy).
+    // Invulnerable during a riposte or a backstab and during the roll's i-frames (a window inside the roll;
+    // the Feather Step relic lengthens it by 0.12 s per copy).
     bool Player::invulnerable() const {
-        if (m_action == PlayerAction::Riposte) return true;
+        if (m_action == PlayerAction::Riposte || m_action == PlayerAction::Backstab) return true;
         const float end = rules.player.rollIFrameEnd + 0.12f * relicScale(Relic::FeatherStep);
         return m_action == PlayerAction::Roll && m_actionTime >= rules.player.rollIFrameStart &&
                m_actionTime < end;
@@ -288,12 +288,16 @@ namespace hd {
                                 2.4f + rules.stats(e.kind).radius, 120.0f))
                         target = int(i);
                 }
+                const int behind =
+                    target >= 0 ? -1 : game.backstabTarget(input.lockOn ? input.lockYaw : m_yaw);
                 if (target >= 0) {
                     m_action = PlayerAction::Riposte;
                     m_actionTime = 0.0f;
                     m_riposteTarget = target;
                     m_yaw = yawOf(game.m_enemies[std::size_t(target)].position - m_position);
                     game.m_events.push_back({EventKind::Attack, m_position, 2});
+                } else if (behind >= 0) {
+                    game.startBackstab(behind);
                 } else if (input.block && canParry()) {
                     if (game.spend(pr.parryCost)) {
                         m_action = PlayerAction::Parry;
@@ -398,6 +402,15 @@ namespace hd {
                 }
             }
             if (m_actionTime >= pr.rollTime) m_action = PlayerAction::Move;
+            break;
+        // Backstab: slide into place behind the victim, facing its back; Game lands the blow
+        case PlayerAction::Backstab:
+            delta = game.backstabStep(dt);
+            game.updateBackstab();
+            if (m_actionTime >= pr.backstabTime) {
+                m_action = PlayerAction::Move;
+                m_riposteTarget = -1;
+            }
             break;
         case PlayerAction::LightAttack:
         case PlayerAction::HeavyAttack:

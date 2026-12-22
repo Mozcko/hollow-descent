@@ -182,6 +182,8 @@ namespace hd::app {
             }
             break;
         case PlayerAction::Roll: normalized(c.roll, t, pr.rollTime); break;
+        // The backstab's thrust is timed to the rules: our clip lands at backstabHit by construction
+        case PlayerAction::Backstab: normalized(c.backstab, t, pr.backstabTime); break;
         case PlayerAction::LightAttack:
             normalized(g.combo[std::clamp(m_game->player().comboStep(), 0, 2)], t,
                        m_game->player().currentAttack().time);
@@ -226,6 +228,12 @@ namespace hd::app {
             else
                 p.playUpper(-1, 0.0f, false, 0.0f, 0.15f);
         }
+        // The flask shows in the hand only while drinking it
+        const bool drinking = m_game->player().action() == PlayerAction::Flask;
+        if (drinking && m_heldFlask.empty())
+            m_heldFlask = p.attach(m_registry, m_kit.model("prop_hand_flask"), "hand_l", flaskGrip());
+        else if (!drinking && !m_heldFlask.empty())
+            hd::Actor::detach(m_registry, m_heldFlask);
         if (m_game->player().health() < m_playerLastHealth) m_playerFlash = 1.0f;
         m_playerLastHealth = m_game->player().health();
         m_playerFlash = std::max(0.0f, m_playerFlash - dt * kFlashFade);
@@ -309,6 +317,16 @@ namespace hd::app {
                        std::clamp(e.timer / stats.stagger, 0.0f, 1.0f) * a.duration(named("Hit_Knockback")),
                        false, 0.08f);
                 break;
+            // Held through the hero's backstab: arched by the blow, down on one knee, up again
+            case EnemyState::Backstabbed: {
+                const int clip = named("HD_Backstabbed");
+                if (clip >= 0)
+                    a.play(clip, std::min(e.timer, a.duration(clip)), false, 0.08f);
+                else
+                    a.play(named("Hit_Knockback"), std::min(e.timer, a.duration(named("Hit_Knockback"))),
+                           false, 0.08f);
+                break;
+            }
             case EnemyState::Parried:
                 a.play(named("Idle_Shield_Break"),
                        std::min(e.timer * 0.4f, a.duration(named("Idle_Shield_Break")) * 0.6f), false, 0.08f);

@@ -66,6 +66,9 @@ stateDiagram-v2
     Windup --> Parried: the hero parried
     Strike --> Parried: the hero parried
     Parried --> Chase: open to a riposte meanwhile
+    Idle --> Backstabbed: the hero's backstab
+    Chase --> Backstabbed: the hero's backstab
+    Backstabbed --> Chase: backstabTime + backstabGetUp (held, the blow at backstabHit)
     Chase --> Dead: health 0
     Dead --> [*]
 ```

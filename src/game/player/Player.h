@@ -22,6 +22,7 @@ namespace hd {
         LightAttack,
         HeavyAttack,
         Riposte,
+        Backstab, // From behind a creature: one long thrust, invulnerable (the target is the riposte's)
         Hit,
         GuardBreak,
         Parry, // Block + light: deflects a blow in its window, else open until it ends
@@ -180,7 +181,7 @@ namespace hd {
         bool m_comboQueued = false;
         // A spell's bolt leaves once per cast
         bool m_projectileFired = false;
-        // The parried enemy being riposted (index into Game's enemies)
+        // The enemy being riposted or backstabbed (index into Game's enemies)
         int m_riposteTarget = -1;
         glm::vec2 m_rollDirection{0.0f};
         float m_emberTimer = 0.0f;

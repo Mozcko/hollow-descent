@@ -37,5 +37,10 @@ from the planted foot). Playing a clip at `speed / clip speed` keeps the feet fr
 Facing a target (lock-on or the shield up) the hero can move sideways or backwards without turning: then
 `HD_Strafe_L` / `HD_Strafe_R` (the jog with the hips turned toward the side and the chest kept to the front) or
 `HD_Backpedal` (the jog backwards in time, leaning back) play at the jog's rate; slow backing off plays the walk
-in reverse. All three are built from the jog by `assets-src/custom/anim_hd_clips.py`. To add a clip,
+in reverse. All three are built from the jog by `assets-src/custom/anim_hd_clips.py`, which also poses
+`HD_Backstab` (grab, draw back, the thrust at `backstabHit`, twist, yank; 1.3 s = `backstabTime`),
+`HD_Backstabbed` (the victim arched by the blow, down on one knee, up again; 1.9 s) and `HD_Drink` (the flask from
+the belt to the mouth with the shield turned aside, the heal at `flaskHealAt`; 1.1 s = `flaskTime`). While the
+hero drinks, `prop_hand_flask` rides its left hand. `HD_POSE=clip:seconds` (+ `HD_POSE_YAW=degrees`) freezes
+the inventory preview at that moment of a clip, with the real gear, to check a pose. To add a clip,
 put it in `assets/anim/` (or author an `HD_` clip) and choose it in `AppAnimation.cpp`.

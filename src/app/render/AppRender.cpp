@@ -53,9 +53,27 @@ namespace hd::app {
         const bool magic = hd::weaponDef(weapon).grip == hd::Grip::Magic;
         int idle = m_preview.clip(magic ? "Spell_Simple_Idle_Loop" : "Sword_Idle");
         if (idle < 0) idle = m_preview.clip("Idle_Loop");
-        m_preview.play(idle, m_clock, true, 0.2f);
-        m_preview.update(m_registry, dt, kPreviewSpot, std::sin(m_clock * 0.45f) * 1.1f,
-                         raceBuild(m_look.race));
+        float yaw = std::sin(m_clock * 0.45f) * 1.1f;
+        // HD_POSE=clip:seconds (debug): the preview frozen at that moment of a clip, side on, to check our
+        // clips with the real gear
+        const char* debugPose = std::getenv("HD_POSE");
+        const std::string spec = debugPose ? debugPose : "";
+        const int posed = spec.empty() ? -1 : m_preview.clip(spec.substr(0, spec.find(':')));
+        if (posed >= 0) {
+            static hd::Attachment debugFlask; // The drink is checked with the flask in hand
+            if (spec.rfind("HD_Drink", 0) == 0 && debugFlask.empty())
+                debugFlask =
+                    m_preview.attach(m_registry, m_kit.model("prop_hand_flask"), "hand_l", flaskGrip());
+            const std::size_t colon = spec.find(':');
+            m_preview.play(posed,
+                           colon == std::string::npos ? 0.0f : float(std::atof(spec.c_str() + colon + 1)),
+                           false, 0.0f);
+            const char* poseYaw = std::getenv("HD_POSE_YAW"); // Degrees: 0 faces the camera, 90 its left side
+            yaw = glm::radians(poseYaw ? float(std::atof(poseYaw)) : -90.0f);
+        } else {
+            m_preview.play(idle, m_clock, true, 0.2f);
+        }
+        m_preview.update(m_registry, dt, kPreviewSpot, yaw, raceBuild(m_look.race));
     }
 
     // Draws that preview (the hero alone, beside the menu) instead of the dungeon
@@ -71,7 +89,7 @@ namespace hd::app {
         }
         const float aspect = float(sceneW) / float(sceneH > 0 ? sceneH : 1);
         // The camera looks left of the hero, so it stands on the right of the screen beside the menu
-        const float shiftX = m_screen == Screen::Inventory ? -1.55f : -1.25f;
+        const float shiftX = std::getenv("HD_POSE") ? 0.0f : m_screen == Screen::Inventory ? -1.55f : -1.25f;
         const float distZ = m_screen == Screen::Inventory ? 4.3f : 4.6f;
         const glm::vec3 eye = kPreviewSpot + glm::vec3(0.0f, 1.25f, distZ);
         const glm::vec3 at = kPreviewSpot + glm::vec3(shiftX, 0.95f, 0.0f);

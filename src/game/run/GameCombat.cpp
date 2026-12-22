@@ -122,6 +122,75 @@ namespace hd {
     // fan), or a melee swing that checks every enemy and breakable prop in reach during the active frames
     // (hitStart..hitEnd of the AttackDef, Rules.h). At the end of the attack, a buffered light continues the
     // combo, otherwise back to Move.
+    int Game::backstabTarget(float yaw) const {
+        const PlayerRules& pr = rules.player;
+        int best = -1;
+        float bestDistance = 1e9f;
+        for (std::size_t i = 0; i < m_enemies.size(); ++i) {
+            const Enemy& e = m_enemies[i];
+            if (!e.alive() || isBoss(e.kind) || e.attacking() || e.state == EnemyState::Backstabbed) continue;
+            const float distance = flatDistance(m_player.m_position, e.position);
+            if (distance > pr.backstabReach + rules.stats(e.kind).radius || distance >= bestDistance)
+                continue;
+            const float fromFront = std::abs(wrapAngle(yawOf(m_player.m_position - e.position) - e.yaw));
+            if (fromFront <= glm::radians(pr.backstabBehind)) continue; // Not behind it
+            if (!inReach(m_player.m_position, yaw, e.position, distance + 0.1f, 140.0f))
+                continue; // Facing it
+            best = int(i);
+            bestDistance = distance;
+        }
+        return best;
+    }
+
+    void Game::startBackstab(int target) {
+        Enemy& e = m_enemies[std::size_t(target)];
+        m_player.m_action = PlayerAction::Backstab;
+        m_player.m_actionTime = 0.0f;
+        m_player.m_riposteTarget = target;
+        m_player.m_projectileFired = false;
+        m_player.m_comboStep = 0;
+        m_player.m_yaw = e.yaw; // Facing its back
+        // Held from now on: whether it had noticed the hero is kept for the damage
+        e.caughtUnaware = !e.aggressive();
+        e.state = EnemyState::Backstabbed;
+        e.timer = 0.0f;
+        e.knockback = glm::vec3(0.0f);
+        e.path.clear();
+        m_events.push_back({EventKind::Attack, m_player.m_position, 3});
+    }
+
+    glm::vec3 Game::backstabStep(float dt) {
+        const int target = m_player.m_riposteTarget;
+        if (target < 0 || std::size_t(target) >= m_enemies.size()) return glm::vec3(0.0f);
+        const Enemy& e = m_enemies[std::size_t(target)];
+        const glm::vec3 spot =
+            e.position - e.forward() * (rules.stats(e.kind).radius + rules.player.backstabDistance);
+        glm::vec3 to = spot - m_player.m_position;
+        to.y = 0.0f;
+        m_player.m_yaw = e.yaw;
+        return to * std::min(1.0f, dt * 14.0f); // Most of the way in the first few steps
+    }
+
+    void Game::updateBackstab() {
+        const PlayerRules& pr = rules.player;
+        const int target = m_player.m_riposteTarget;
+        if (m_player.m_projectileFired || m_player.m_actionTime < pr.backstabHit || target < 0 ||
+            std::size_t(target) >= m_enemies.size())
+            return;
+        m_player.m_projectileFired = true;
+        Enemy& e = m_enemies[std::size_t(target)];
+        if (!e.alive()) return;
+        float dmg =
+            m_player.attackDamage(m_player.weaponDef().heavy) * weaponScaling(m_player.weapon()).backstab *
+            (m_player.classDef().backstab + m_player.armorBackstabBonus()) * (e.caughtUnaware ? 1.5f : 1.0f);
+        dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark) +
+               (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f);
+        m_hitstop = std::max(m_hitstop, 0.16f);
+        m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
+        damageEnemy(std::size_t(target), dmg, true, m_player.m_position, true);
+        e.knockback *= 0.25f; // A stumble, not a shove out of the hero's reach
+    }
+
     void Game::updateAttack() {
         const PlayerRules& pr = rules.player;
         const WeaponDef& w = m_player.weaponDef();
@@ -203,33 +272,21 @@ namespace hd {
             // Melee: during the active frames, every enemy within reach and inside the swing's cone is hit
             // once
         } else if (m_player.m_actionTime >= a.hitStart && m_player.m_actionTime < a.hitEnd) {
-            bool landed = false, critical = false;
+            bool landed = false;
             for (std::size_t i = 0; i < m_enemies.size(); ++i) {
                 const Enemy& e = m_enemies[i];
                 if (!e.alive() || m_player.m_hitThisSwing[i]) continue;
                 const float reach = a.reach + rules.stats(e.kind).radius;
                 if (!inReach(m_player.m_position, m_player.m_yaw, e.position, reach, a.cone)) continue;
                 m_player.m_hitThisSwing[i] = true;
-                // Backstab: behind an enemy that isn't swinging
+                // Backstabs are their own action (startBackstab): a swing from behind is an ordinary blow.
+                // Armoured elites take half damage from the front
                 const float angleFromFront =
                     std::abs(wrapAngle(yawOf(m_player.m_position - e.position) - e.yaw));
-                const bool behind = angleFromFront > glm::radians(110.0f);
-                const bool backstab = behind && !e.attacking() && !isBoss(e.kind);
                 float dmg = m_player.attackDamage(a);
-                if (backstab) {
-                    dmg *= weaponScaling(m_player.weapon()).backstab *
-                           (m_player.classDef().backstab + m_player.armorBackstabBonus()) *
-                           (e.aggressive() ? 1.0f : 1.5f);
-                    dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark) +
-                           (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f);
-                    critical = true;
-                    m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
-                    // Armoured elites take half damage from the front
-                } else if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) {
-                    dmg *= 0.5f;
-                }
+                if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) dmg *= 0.5f;
                 landed = true;
-                damageEnemy(i, dmg, heavy || finisher, m_player.m_position, backstab);
+                damageEnemy(i, dmg, heavy || finisher, m_player.m_position, false);
             }
             // Barrels and crates break
             for (std::size_t b = 0; b < m_dungeon.breakables().size(); ++b) {
@@ -255,7 +312,7 @@ namespace hd {
                     m_player.m_stamina =
                         std::min(m_player.maxStamina(),
                                  m_player.m_stamina + 6.0f * m_player.relicScale(Relic::StaminaLeech));
-                m_hitstop = std::max(m_hitstop, critical ? 0.14f : (heavy || finisher ? 0.09f : 0.05f));
+                m_hitstop = std::max(m_hitstop, heavy || finisher ? 0.09f : 0.05f);
             }
             // Echo Strike: the finisher's shockwave
             if (finisher && m_player.hasRelic(Relic::EchoStrike) && !m_player.m_projectileFired) {
@@ -312,7 +369,7 @@ namespace hd {
             return;
         }
         alertNear(e.position, 8.0f);
-        if (e.state == EnemyState::Parried) return; // Still open
+        if (e.state == EnemyState::Parried || e.state == EnemyState::Backstabbed) return; // Still open / held
         bool stagger = false;
         if (stats.poise <= 0.0f) {
             stagger = heavy || critical || !e.aggressive();

@@ -14,6 +14,14 @@ skin only for a skinned mesh) and the clips; the game retargets them by joint na
                     the eyes stay on the target. Same length and ground speed as Jog_Fwd_Loop.
   HD_Backpedal      The jog's cycle played backwards in time, the chest leaning back instead of forward: running
                     backwards while facing the target. Same length and ground speed as Jog_Fwd_Loop.
+  HD_Backstab  1.30 s  The off hand grabs, the weapon arm draws back, drives in level at 0.55 s, twists, yanks out
+                    (PlayerRules::backstabTime / backstabHit).
+  HD_Backstabbed 1.90 s  The victim: seized, arched by the blow at 0.55 s, down on one knee (Fixing_Kneeling at
+                    1 s), held, up again (backstabTime + backstabGetUp).
+  HD_Drink  1.10 s  The left hand takes the flask from the belt and brings it to the mouth, the forearm turned out
+                    so the shield clears the face, the head tips back (the heal at 0.6 s), then it goes back.
+Check a clip on the hero with its real gear: HD_SCREEN=8 HD_POSE=HD_Drink:0.6 HD_POSE_YAW=-90 (the inventory
+preview, frozen at that moment).
 """
 import math
 import os
@@ -122,6 +130,48 @@ from_jog("HD_Strafe_R", strafe(-1))
 # The jog leans forward; backwards it should lean back a little (X: the character's left axis, + tips it back)
 from_jog("HD_Backpedal", [("spine_01", X, -14), ("spine_02", X, -6), ("Head", X, 8)], backwards=True)
 print("[hd_clips] jog cycle", cycle, "s,", len(jog_frames), "frames")
+
+# The backstab: the off hand grabs the shoulder, the weapon arm draws back, drives in at 0.55 s (the blow,
+# PlayerRules::backstabHit), twists, and yanks out with a shove; 1.3 s in all (backstabTime). On the sword idle.
+idle, idle_pelvis = sample("Sword_Idle", 0)
+reach = [("spine_02", Z, -14), ("spine_03", Z, -8), ("upperarm_l", X, -30), ("lowerarm_l", X, -30),
+         ("upperarm_r", X, 35), ("lowerarm_r", X, -70), ("hand_r", X, 60)]
+drive = [("spine_02", Z, 16), ("spine_03", Z, 8), ("spine_03", X, 14), ("upperarm_l", X, -12), ("lowerarm_l", X, -30),
+         ("upperarm_r", X, -85), ("lowerarm_r", X, 40), ("hand_r", X, 55), ("hand_r", Y, 35), ("Head", X, 8)]
+twist = drive + [("hand_r", Y, 45), ("spine_03", X, 6)]
+yank = [("spine_02", Z, -12), ("spine_03", X, -4), ("upperarm_l", X, -45), ("lowerarm_l", X, 5),
+        ("upperarm_r", X, 25), ("lowerarm_r", X, -50), ("hand_r", X, 45)]
+make_clip("HD_Backstab", [(0.0, idle, idle_pelvis, []), (0.22, idle, idle_pelvis, reach),
+                          (0.42, idle, idle_pelvis, [(b, a, d * 1.15) for b, a, d in reach]),
+                          (0.55, idle, idle_pelvis, drive), (0.80, idle, idle_pelvis, twist),
+                          (1.02, idle, idle_pelvis, yank), (1.30, idle, idle_pelvis, [])])
+
+# The victim: seized, arched by the blow at 0.55 s, slumps to its knees, held, gets up by 1.9 s (backstabTime +
+# backstabGetUp). On the plain idle and the kneel.
+stand, stand_pelvis = sample("Idle_Loop", 0)
+kneel, kneel_pelvis = sample("Fixing_Kneeling", 24)  # 1 s in: down on one knee
+seized = [("spine_02", X, -8), ("Head", X, -12), ("upperarm_l", X, -15), ("upperarm_r", X, -15)]
+arched = [("spine_01", X, -18), ("spine_02", X, -18), ("spine_03", X, -14), ("Head", X, -28),
+          ("upperarm_l", Y, 35), ("upperarm_r", Y, -35), ("lowerarm_l", X, -40), ("lowerarm_r", X, -40)]
+slump = [("spine_02", X, 6), ("Head", X, 15)]
+make_clip("HD_Backstabbed", [(0.0, stand, stand_pelvis, []), (0.25, stand, stand_pelvis, seized),
+                             (0.55, stand, stand_pelvis, arched), (0.72, stand, stand_pelvis, arched),
+                             (1.00, kneel, kneel_pelvis, slump), (1.35, kneel, kneel_pelvis, slump),
+                             (1.90, stand, stand_pelvis, [])])
+
+# The flask: the left hand takes it from the belt, brings it up, the head tips back to drink (the heal at
+# 0.6 s, PlayerRules::flaskHealAt), then it goes back; 1.1 s (flaskTime). Upper body only while walking.
+take = [("upperarm_l", X, 18), ("lowerarm_l", X, -45), ("spine_02", Z, 8), ("Head", X, 18)]
+# The forearm turns out so the shield on its back swings aside, clear of the face
+lift = [("upperarm_l", X, -45), ("upperarm_l", Y, -25), ("lowerarm_l", X, -110), ("lowerarm_l", Z, 70),
+        ("hand_l", X, -20), ("Head", X, 4)]
+sip = [("upperarm_l", X, -52), ("upperarm_l", Y, -30), ("lowerarm_l", X, -125), ("lowerarm_l", Z, 80),
+       ("hand_l", X, -35), ("spine_03", X, -10), ("Head", X, -30)]
+lower = [("upperarm_l", X, -15), ("lowerarm_l", X, -80), ("Head", X, 5)]
+make_clip("HD_Drink", [(0.0, idle, idle_pelvis, []), (0.20, idle, idle_pelvis, take),
+                       (0.40, idle, idle_pelvis, lift), (0.55, idle, idle_pelvis, sip),
+                       (0.78, idle, idle_pelvis, [(b, a, d * 1.08) for b, a, d in sip]),
+                       (0.95, idle, idle_pelvis, lower), (1.10, idle, idle_pelvis, [])])
 
 # Only our clips go into the file
 for a in list(bpy.data.actions):

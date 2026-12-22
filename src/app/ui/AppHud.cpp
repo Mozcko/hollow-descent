@@ -47,7 +47,9 @@ namespace hd::app {
         case Screen::Relic: relicMenu(); break;
         case Screen::Forge: forgeMenu(); break;
         case Screen::Shop: shopMenu(); break;
-        case Screen::Inventory: inventoryMenu(); break;
+        case Screen::Inventory:
+            if (!std::getenv("HD_POSE")) inventoryMenu(); // Debug poses show the hero alone
+            break;
         case Screen::Dialogue: dialogueMenu(); break;
         case Screen::Codex: codexMenu(); break;
         case Screen::Dead: deathMenu(); break;

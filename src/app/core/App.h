@@ -130,7 +130,7 @@ namespace hd::app {
         int combo[3] = {-1, -1, -1};
     };
     struct HeroClips {
-        int run, backpedal, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing;
+        int run, backpedal, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing, backstab;
     };
 
     inline std::string actName(int depth) {
@@ -205,6 +205,13 @@ namespace hd::app {
         mge::Transform t;
         t.position = {0.03f, 0.08f, 0.0f};
         t.rotation = glm::angleAxis(kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
+        return t;
+    }
+    // The Crimson Flask in the left hand while drinking (its neck along the fingers, like a hilt)
+    inline mge::Transform flaskGrip() {
+        mge::Transform t;
+        t.position = {0.03f, 0.09f, -0.02f};
+        t.rotation = glm::angleAxis(-kPi * 0.5f, glm::vec3(1.0f, 0.0f, 0.0f));
         return t;
     }
     inline mge::Transform shieldGrip() {
@@ -582,6 +589,7 @@ namespace hd::app {
         mge::Registry m_registry;
         hd::Actor m_player;
         std::vector<hd::Attachment> m_playerGear;
+        hd::Attachment m_heldFlask; // The flask in the hero's hand, only while drinking
         struct PreviewKey {
             int playerClass = -1; // -1: no preview
             Race race = Race::Human;

@@ -45,6 +45,7 @@ namespace hd::app {
     void HollowDescentApp::respawnPlayer() {
         for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
         m_playerGear.clear();
+        hd::Actor::detach(m_registry, m_heldFlask);
         m_player.destroy(m_registry);
         m_gearArmor = wornArmor();
         spawnHero(m_player, m_game->player().playerClass(), m_look, m_gearArmor);
@@ -53,10 +54,21 @@ namespace hd::app {
         auto ours = [&](const char* name) {
             return p.clip(name) >= 0 ? p.clip(name) : p.clip("Jog_Fwd_Loop");
         };
-        m_heroClips = {p.clip("Jog_Fwd_Loop"),      ours("HD_Backpedal"), ours("HD_Strafe_L"),
-                       ours("HD_Strafe_R"),         p.clip("Roll"),       p.clip("Hit_Chest"),
-                       p.clip("Idle_Shield_Break"), p.clip("Consume"),    p.clip("Death01"),
-                       p.clip("OverhandThrow")};
+        // Our drink and backstab, or the library's nearest if the file lacks them
+        auto oursOr = [&](const char* name, const char* fallback) {
+            return p.clip(name) >= 0 ? p.clip(name) : p.clip(fallback);
+        };
+        m_heroClips = {p.clip("Jog_Fwd_Loop"),
+                       ours("HD_Backpedal"),
+                       ours("HD_Strafe_L"),
+                       ours("HD_Strafe_R"),
+                       p.clip("Roll"),
+                       p.clip("Hit_Chest"),
+                       p.clip("Idle_Shield_Break"),
+                       oursOr("HD_Drink", "Consume"),
+                       p.clip("Death01"),
+                       p.clip("OverhandThrow"),
+                       oursOr("HD_Backstab", "Sword_Attack")};
         m_gearWeapon = hd::WeaponId::Count;
     }
 

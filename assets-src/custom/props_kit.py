@@ -641,6 +641,19 @@ def item_frost_flask():
     return [p.object()]
 
 
+def hand_flask():
+    """The Crimson Flask the hero drinks from (held in the hand while drinking): a round glass belly of glowing
+    red, a glass neck, a bronze collar and a cork. The grip (the origin) is the belly's middle; the neck points
+    +Z, the way a blade does, so it rides the hand like a weapon."""
+    p = hb.Part("prop_hand_flask")
+    p.ball((0, 0, 0), 0.08, "glow_red", detail=1)
+    p.ball((0, 0, 0.005), 0.087, "glass", detail=1, scale=(1.0, 1.0, 0.55))
+    p.tube((0, 0, 0.065), (0, 0, 0.135), 0.03, 0.022, "glass", sides=6)
+    p.tube((0, 0, 0.122), (0, 0, 0.142), 0.032, 0.032, "bronze", sides=6)
+    p.tube((0, 0, 0.142), (0, 0, 0.172), 0.021, 0.019, "wood_light", sides=6)
+    return [p.object()]
+
+
 def item_iron_elixir():
     p = hb.Part("prop_item_iron_elixir")
     p.tube((0, 0, -0.10), (0, 0, 0.06), 0.055, 0.050, "iron", sides=8)
@@ -716,6 +729,7 @@ PROPS = {
     "prop_item_throwing_knife": item_throwing_knife,
     "prop_item_frost_flask": item_frost_flask,
     "prop_item_iron_elixir": item_iron_elixir,
+    "prop_hand_flask": hand_flask,
     "prop_item_arcane_tonic": item_arcane_tonic,
     "prop_item_soul_shard": item_soul_shard,
     "prop_item_venom_dart": item_venom_dart,

@@ -123,6 +123,72 @@ TEST_CASE("Backstabs crit unaware enemies") {
     CHECK(hp - g.enemies()[0].health >= weaponDef(WeaponId::Sword).combo[0].damage * 1.9f);
 }
 
+TEST_CASE("A backstab is its own long thrust: the hero can't be hurt, the victim is held until it gets up") {
+    Game g = quiet();
+    g.addEnemy(EnemyKind::Warrior, ahead(g, 1.6f), kPi); // Facing away from the player
+    g.enemy(0).health = 10000.0f;                        // Survives the blow, to watch it get up
+    const PlayerRules& pr = g.rules.player;
+    g.step(press(&Input::light));
+    CHECK(g.player().action() == PlayerAction::Backstab);
+    CHECK(g.enemies()[0].state == EnemyState::Backstabbed);
+    CHECK(g.enemies()[0].caughtUnaware);
+    // Invulnerable from the first step to the last, and the victim never moves on its own
+    bool alwaysSafe = true, held = true;
+    for (int i = 0; i < int((pr.backstabTime - 0.05f) / Game::kStep); ++i) {
+        g.step({});
+        alwaysSafe &= g.player().invulnerable() && g.player().action() == PlayerAction::Backstab;
+        held &= g.enemies()[0].state == EnemyState::Backstabbed;
+    }
+    CHECK(alwaysSafe);
+    CHECK(held);
+    CHECK(hasEvent(g, EventKind::Critical));
+    CHECK(g.enemies()[0].health < 10000.0f);
+    // The hero settled right behind it, facing its back
+    const Enemy& e = g.enemies()[0];
+    const glm::vec3 back = g.player().position() - e.position;
+    CHECK(glm::dot(glm::normalize(glm::vec3(back.x, 0, back.z)), e.forward()) < -0.9f);
+    CHECK(glm::length(glm::vec2(back.x, back.z)) ==
+          doctest::Approx(g.rules.stats(e.kind).radius + pr.backstabDistance).epsilon(0.15));
+    // The hero is free first (the blow's hitstop froze both clocks for a moment); the victim gets up later
+    run(g, 0.3f);
+    CHECK(g.player().action() == PlayerAction::Move);
+    CHECK(g.enemies()[0].state == EnemyState::Backstabbed);
+    run(g, pr.backstabGetUp);
+    CHECK(g.enemies()[0].state != EnemyState::Backstabbed);
+    CHECK_FALSE(g.enemies()[0].caughtUnaware);
+}
+
+TEST_CASE("No backstab from the front, on a creature mid-swing, or on a boss") {
+    auto lightOn = [](EnemyKind kind, float yaw, EnemyState state) {
+        Game g = quiet();
+        g.addEnemy(kind, ahead(g, 1.6f + g.rules.stats(kind).radius * 0.5f), yaw);
+        g.enemy(0).state = state;
+        g.step(press(&Input::light));
+        return g.player().action();
+    };
+    CHECK(lightOn(EnemyKind::Warrior, kPi, EnemyState::Idle) == PlayerAction::Backstab);
+    CHECK(lightOn(EnemyKind::Warrior, 0.0f, EnemyState::Idle) ==
+          PlayerAction::LightAttack); // Facing the hero
+    CHECK(lightOn(EnemyKind::Warrior, kPi * 0.5f, EnemyState::Idle) == PlayerAction::LightAttack); // Side on
+    CHECK(lightOn(EnemyKind::Warrior, kPi, EnemyState::Windup) == PlayerAction::LightAttack);
+    CHECK(lightOn(bossOfDepth(1), kPi, EnemyState::Idle) == PlayerAction::LightAttack);
+}
+
+TEST_CASE("A creature that had noticed the hero takes a smaller backstab") {
+    auto blow = [](EnemyState state) {
+        Game g = quiet();
+        g.addEnemy(EnemyKind::Warrior, ahead(g, 1.6f), kPi);
+        g.enemy(0).health = 10000.0f;
+        g.enemy(0).state = state;
+        g.step(press(&Input::light));
+        run(g, g.rules.player.backstabHit + 0.1f);
+        return 10000.0f - g.enemies()[0].health;
+    };
+    const float unaware = blow(EnemyState::Idle), aware = blow(EnemyState::Chase);
+    CHECK(aware > 0.0f);
+    CHECK(unaware == doctest::Approx(aware * 1.5f).epsilon(0.02));
+}
+
 namespace {
     // Block + light: the parry input (Shift + LMB, LB + RB)
     Input parryInput() {

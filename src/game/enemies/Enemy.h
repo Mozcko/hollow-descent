@@ -27,8 +27,9 @@ namespace hd {
         Strike,
         Recover,
         Stagger,
-        Parried, // Open to a riposte
-        Return,  // Lost the player: back home
+        Parried,     // Open to a riposte
+        Backstabbed, // Held while the hero's backstab plays out, then gets up
+        Return,      // Lost the player: back home
         Dead
     };
 
@@ -80,7 +81,8 @@ namespace hd {
         int attacks = 0;          // Attacks made (bosses alternate abilities)
         bool phase2 = false;      // The Warden below half health
         bool summoned = false;
-        float fuse = -1.0f; // Explosive elites: seconds left after death (−1 = none)
+        bool caughtUnaware = false; // Backstabbed before it had noticed the hero (the blow hits harder)
+        float fuse = -1.0f;         // Explosive elites: seconds left after death (−1 = none)
         // Navmesh waypoints toward the current target, and the time until the path is recomputed
         std::vector<glm::vec3> path;
         float repath = 0.0f;

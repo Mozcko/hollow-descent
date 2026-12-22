@@ -455,6 +455,14 @@ namespace hd {
         float parryCost = 10.0f, parryTime = 0.6f, parryStart = 0.05f, parryWindow = 0.2f;
         float bareParryBonus = 0.05f; // Extra window for bare-handed parries (the rogue)
         float riposteTime = 0.9f, riposteHit = 0.35f, riposteDamage = 3.0f; // × the heavy attack
+        // Backstab (a light from behind a creature that isn't swinging, not a boss): its own action,
+        // invulnerable throughout; the hero settles behind the victim, the blow lands at backstabHit (the
+        // heavy's damage × the weapon's and class's backstab, × 1.5 on one that hadn't noticed), and the
+        // victim, held all along, gets up backstabGetUp after the hero is done
+        float backstabTime = 1.3f, backstabHit = 0.55f, backstabGetUp = 0.6f;
+        float backstabReach = 1.4f;     // Beyond the creature's radius
+        float backstabBehind = 110.0f;  // Degrees from its front: further round than this is behind
+        float backstabDistance = 0.55f; // The hero settles this far behind the creature's radius
         int flasks = 3;
         float flaskHeal = 0.45f; // Of max health
         float flaskTime = 1.1f, flaskHealAt = 0.6f;

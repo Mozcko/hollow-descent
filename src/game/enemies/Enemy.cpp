@@ -381,6 +381,15 @@ namespace hd {
                 e.memory = std::max(e.memory, 3.0f);
             }
             break;
+        // Backstabbed: held while the hero's thrust plays out, then gets up and turns on it
+        case EnemyState::Backstabbed:
+            if (e.timer >= game.rules.player.backstabTime + game.rules.player.backstabGetUp) {
+                e.state = EnemyState::Chase;
+                e.timer = 0.0f;
+                e.memory = std::max(e.memory, 4.0f);
+                e.caughtUnaware = false;
+            }
+            break;
         // Parried: open to a riposte for a while (shorter for bosses)
         case EnemyState::Parried:
             if (e.timer >= (boss ? 1.2f : 1.6f)) {

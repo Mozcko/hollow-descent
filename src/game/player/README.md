@@ -20,6 +20,7 @@ flowchart LR
     R -- "yes, stamina" --> ROLL["Roll"]
     R -- no --> L{"light?"}
     L -- "a parried enemy in front" --> RIP["Riposte"]
+    L -- "behind a creature not swinging (no boss)" --> BS["Backstab"]
     L -- "holding block, can parry" --> PAR["Parry"]
     L -- "otherwise, stamina" --> LA["LightAttack"]
     L -- no --> H{"heavy?"}
@@ -46,6 +47,8 @@ stateDiagram-v2
     Move --> Hit: a blow breaks its poise
     Attack --> Hit: a blow breaks its poise
     Move --> GuardBreak: blocking without stamina
+    Move --> Backstab: light from behind
+    Backstab --> Move: backstabTime (invulnerable throughout)
     Hit --> Move: hitStunTime
     GuardBreak --> Move: guardBreakTime
     Hit --> Dead: health 0

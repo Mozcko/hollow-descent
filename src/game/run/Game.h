@@ -317,6 +317,11 @@ namespace hd {
 
         // GameCombat.cpp: the hero's attacks, blows both ways, bolts, fire
         void updateAttack();
+        // The creature a light attack would backstab now (facing `yaw`), or -1
+        int backstabTarget(float yaw) const;
+        void startBackstab(int target);
+        glm::vec3 backstabStep(float dt); // The hero's move this step: into place behind the victim
+        void updateBackstab();            // The blow at backstabHit
         void updateBolts();
         void updateHazards();
         // GameFloor.cpp: traps, pickups, the boss room, the map
