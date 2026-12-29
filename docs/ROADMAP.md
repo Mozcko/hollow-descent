@@ -56,14 +56,15 @@
   between camera and hero) would fix it.
 - Performance (2026-12-21): the release build runs ~200 FPS on the owner's settings (RTX 3070, 1366×768, 4096
   shadows × 4 cascades); the Debug build ~35 (skeleton animation unoptimized), which with VSync showed as 30.
-  Settings → General → Max FPS caps it (engine v1.5.0).
+  Settings → General → Max FPS caps it (engine v1.5.0). Engine v2.1.0 (2026-12-29) draws the same image 15–25 %
+  faster (~255 → ~307 FPS in the demo run at depth 1).
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes.
 - Repository size: `assets-src/quaternius`, the KayKit packs and the placeholders were pruned from the history
   (2026-12-20, ~440 MB; the pack is ~25 MB now). GitHub keeps the old objects reachable through
   `refs/pull/1/head` until its support removes them.
-- Engine gaps (fix in miniGameEngine, not here): per-draw tint for meshes; glTF upload decodes every image even if
-  unused; no texture sharing across models; morph targets for faces.
+- Engine gaps (fix in miniGameEngine, not here): glTF upload decodes every image even if unused. Closed by v2.1.0 and
+  not used here yet: textures shared between models (`TextureCache`), morph targets and faces (`Face`).
 
 ## Next steps (in order unless the owner says otherwise)
 1. The owner's play-test of 2026-12-21: settings and options (what feels unfinished, in detail), the camera

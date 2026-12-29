@@ -8,13 +8,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Engine: an installed package, or FetchContent of a release tag
 # (local checkout: -DFETCHCONTENT_SOURCE_DIR_MGE=/path/to/miniGameEngine)
-find_package(mge 1.2 QUIET)
+find_package(mge 2.1 QUIET)
 if(NOT mge_FOUND AND NOT TARGET mge::core)
     include(FetchContent)
     FetchContent_Declare(
         mge
         GIT_REPOSITORY https://github.com/Mozcko/miniGameEngine.git
-        GIT_TAG v1.5.0
+        GIT_TAG v2.1.0
     )
     FetchContent_MakeAvailable(mge)
 endif()
