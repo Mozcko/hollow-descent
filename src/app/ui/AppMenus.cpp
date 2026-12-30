@@ -1,159 +1,54 @@
-// Menus and their widgets: title, prologue, class choice, relic choice, pause, settings, death, victory
+// The menus outside the fight: title, prologue, class choice, the choice of three, pause, dialogue, codex,
+// death and victory. Their widgets are in AppWidgets.cpp, the settings in AppSettingsMenu.cpp
 #include "app/core/App.h"
 
 namespace hd::app {
 
-    // Pixels scaled by the UI size setting (every UI measure goes through this)
-    auto HollowDescentApp::px(float v) const -> float {
-        return v * m_uiScale;
-    }
+    using mge::ui::Align;
+    using mge::ui::Anchor;
+    using mge::ui::Axis;
+    using mge::ui::Rect;
+    using mge::ui::Size;
 
-    // Opens a menu panel at the UI scale, shrunk if it did not fit last time (see endMenu)
-    void HollowDescentApp::beginMenu(std::string_view id, mge::ui::Anchor anchor, glm::vec2 size,
-                                     mge::ui::Axis axis, glm::vec2 offset) {
-        m_menuId = std::string(id);
-        const auto it = m_panelFit.find(m_menuId);
-        m_menuFit = it == m_panelFit.end() ? 1.0f : it->second;
-        const float scale = m_uiScale * m_menuFit;
-        m_menuOffset = 2.0f * std::abs(offset.y) * scale; // A centred panel moved down needs it twice
-        m_ui.setScale(scale);
-        size *= scale;
-        size.x = std::min(size.x, m_uiScreen.x - 2.0f * kUiMargin);
-        m_ui.beginPanel(id, anchor, size, axis, offset * scale);
-        m_ui.spacer(0.0f);
-        m_menuTop = m_ui.lastRect().pos.y;
-    }
-
-    // Closes the panel; if its content did not fit the screen, the menu is drawn smaller from the next frame
-    void HollowDescentApp::endMenu() {
-        m_ui.spacer(0.0f);
-        const float content = m_ui.lastRect().pos.y - m_menuTop;
-        m_ui.endPanel();
-        const float scale = m_uiScale * m_menuFit;
-        const float needed = content + 2.0f * m_ui.style().padding * scale + m_menuOffset;
-        const float natural = needed / std::max(m_menuFit, 0.01f); // Its height at full size
-        const float available = m_uiScreen.y - 2.0f * kUiMargin;
-        m_panelFit[m_menuId] = std::clamp(available / std::max(natural, 1.0f), 0.35f, 1.0f);
-        m_ui.setScale(m_uiScale);
-    }
-
-    auto HollowDescentApp::stepper(const char* label, int& index, const std::vector<std::string>& names)
-        -> bool {
-        const int count = int(names.size());
-        const int before = index;
-        m_ui.pushId(label);
-        m_ui.beginRow();
-        m_ui.nextSize(mge::ui::Size::percent(0.38f), mge::ui::Size::autoSize());
-        m_ui.label(label);
-        m_ui.nextSize(mge::ui::Size::percent(0.12f), mge::ui::Size::autoSize());
-        if (m_ui.button("<") && count > 0) index = (index + count - 1) % count;
-        m_ui.nextSize(mge::ui::Size::percent(0.38f), mge::ui::Size::autoSize());
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        m_ui.label(count > 0 ? names[std::size_t(std::clamp(index, 0, count - 1))] : std::string(), center);
-        if (m_ui.button(">") && count > 0) index = (index + 1) % count;
-        m_ui.endLayout();
-        m_ui.popId();
-        return index != before;
-    }
-
-    // Window sizes offered in the settings (those that fit the display)
-    auto HollowDescentApp::resolutions() const -> std::vector<glm::ivec2> {
-        glm::ivec2 usable{1920, 1040};
-        if (m_platform) {
-            SDL_Rect bounds{};
-            if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(m_platform->getWindow().getSDLWindow()),
-                                           &bounds))
-                usable = {bounds.w, bounds.h};
-        }
-        constexpr int kTitleBar = 48;
-        std::vector<glm::ivec2> sizes;
-        for (const glm::ivec2 size :
-             {glm::ivec2{960, 540}, glm::ivec2{1280, 720}, glm::ivec2{1366, 768}, glm::ivec2{1600, 900},
-              glm::ivec2{1920, 1080}, glm::ivec2{2560, 1440}, glm::ivec2{3200, 1800}, glm::ivec2{3840, 2160}})
-            if (size.x <= usable.x && size.y + kTitleBar <= usable.y) sizes.push_back(size);
-        if (sizes.empty()) sizes.push_back({960, 540});
-        return sizes;
-    }
-
-    auto HollowDescentApp::valueSlider(const char* label, float& value, float min, float max, float step,
-                                       const std::string& shown) -> bool {
-        m_ui.beginRow();
-        m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
-        m_ui.label(label);
-        m_ui.nextSize(mge::ui::Size::percent(0.3f), mge::ui::Size::autoSize());
-        const bool changed = m_ui.slider(std::string("##") + label, value, min, max, step);
-        mge::ui::TextOptions right;
-        right.align = mge::ui::Align::Right;
-        right.muted = true;
-        m_ui.label(shown, right);
-        m_ui.endLayout();
-        return changed;
-    }
-
-    // Small text helpers for menus: a heading, a percentage, a note, a wrapped paragraph
-    void HollowDescentApp::heading(const char* text) {
-        mge::ui::TextOptions o;
-        o.align = mge::ui::Align::Center;
-        o.muted = true;
-        m_ui.spacer(px(4.0f));
-        m_ui.label(text, o);
-    }
-
-    auto HollowDescentApp::percent(float v) -> std::string {
-        return std::to_string(int(std::lround(v * 100.0f))) + "%";
-    }
-
-    void HollowDescentApp::note(const std::string& text, bool centered) {
-        mge::ui::TextOptions o;
-        o.wrap = true;
-        o.muted = true;
-        if (centered) o.align = mge::ui::Align::Center;
-        m_ui.label(text, o);
-    }
-
-    void HollowDescentApp::wrapped(const std::string& text) {
-        mge::ui::TextOptions o;
-        o.wrap = true;
-        o.align = mge::ui::Align::Center;
-        m_ui.label(text, o);
-    }
-
-    // Title screen: new run, settings, quit
+    // Title screen, at the left of the world behind it (openTitle): new run, codex, settings, quit
     void HollowDescentApp::titleMenu() {
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        beginMenu("title", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 60});
-        center.wrap = true;
-        m_ui.label("A soulslike roguelike", center);
-        if (m_progress.runs > 0)
-            m_ui.label("Runs " + std::to_string(m_progress.runs) + "   Deepest " +
-                           std::to_string(m_progress.bestDepth) + "   Victories " +
-                           std::to_string(m_progress.victories),
-                       center);
-        if (m_ui.button("Descend")) {
+        const float x = 90.0f;
+        beginMenu("title", Anchor::TopLeft, {300, 0}, Axis::Column, {x, 230});
+        if (option("Descend")) {
             m_pickAct = false;
             m_screen = Screen::ClassSelect;
         }
-        if (m_ui.button("Codex (" + std::to_string(m_progress.codexCount()) + "/" +
-                        std::to_string(hd::lore::kCodexCount) + ")"))
-            openCodex(Screen::Title);
-        if (m_ui.button("Prologue")) startPrologue(Screen::Title);
-        if (m_ui.button("Settings")) {
+        RowLook codex;
+        codex.value = std::to_string(m_progress.codexCount()) + "/" + std::to_string(hd::lore::kCodexCount);
+        codex.valueColour = ink::kMuted;
+        if (row("Codex", codex).pressed) openCodex(Screen::Title);
+        if (option("Prologue")) startPrologue(Screen::Title);
+        if (option("Settings")) {
             m_settingsFromTitle = true;
             m_screen = Screen::Settings;
         }
-        if (m_ui.button("Quit")) requestStop();
+        if (option("Quit")) requestStop();
         endMenu();
+        textIn({{px(x), px(118.0f)}, {m_uiScreen.x - px(2.0f * x), px(80.0f)}}, "Hollow Descent", ink::kGold,
+               66.0f, Align::Left, true);
+        if (m_progress.runs > 0)
+            textIn({{px(x + 4.0f), m_uiScreen.y - px(60.0f)}, {px(600.0f), px(24.0f)}},
+                   "Runs " + std::to_string(m_progress.runs) + "  ·  Deepest " +
+                       std::to_string(m_progress.bestDepth) + "  ·  Victories " +
+                       std::to_string(m_progress.victories),
+                   ink::kMuted, kNoteSize);
     }
 
-    // The prologue's pages of story
+    // The prologue's buttons (its text is drawn by drawUi): next block, or skip it all
     void HollowDescentApp::prologueMenu() {
-        beginMenu("prologue", mge::ui::Anchor::Bottom, {420, 0}, mge::ui::Axis::Row, {0, -60});
+        beginMenu("prologue", Anchor::Bottom, {420, 0}, Axis::Column, {0, -60}, Panel::Bare);
         const bool last = m_prologueBlock + 1 >= int(hd::lore::kPrologue.size());
-        const auto half = mge::ui::Size::percent(last ? 1.0f : 0.5f);
-        m_ui.nextSize(half, mge::ui::Size::autoSize());
-        if (m_ui.button(last ? "Descend" : "Continue")) {
+        const int picked = optionsRow(last ? std::vector<std::string>{"Descend"}
+                                           : std::vector<std::string>{"Continue", "Skip"});
+        endMenu();
+        if (picked == 1) {
+            endPrologue();
+        } else if (picked == 0) {
             if (!m_speech.finished()) {
                 m_speech.revealAll();
             } else if (last) {
@@ -165,69 +60,106 @@ namespace hd::app {
                                VoiceProfile::Narrator);
             }
         }
-        m_ui.nextSize(half, mge::ui::Size::autoSize());
-        if (!last && m_ui.button("Skip")) endPrologue();
-        endMenu();
     }
 
     // Choosing class, race, sex and starting act, with the hero previewed beside the menu
     void HollowDescentApp::classMenu() {
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        beginMenu("classes", mge::ui::Anchor::Center, {620, 0}, mge::ui::Axis::Column,
-                  {m_pickAct ? 0.0f : -260.0f, 60});
-        if (!m_pickAct) {
-            m_ui.label("CHOOSE YOUR CLASS", center);
-            m_ui.beginRow();
-            m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
-            if (m_ui.button(std::string("Race: ") + std::string(hd::raceDef(m_look.race).name)))
-                m_look.race = Race((int(m_look.race) + 1) % hd::kRaceCount);
-            m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
-            if (m_ui.button(m_look.female ? "Body: female" : "Body: male")) m_look.female = !m_look.female;
-            m_ui.endLayout();
-            const hd::lore::People& people = hd::lore::people(m_look.race);
-            m_ui.label(std::string(people.title), center);
-            note(std::string(people.motive), true);
-            note(std::string(hd::raceDef(m_look.race).description), true);
-            for (int c = 0; c < hd::kClassCount; ++c) {
-                const auto pc = hd::PlayerClass(c);
-                const hd::ClassDef& def = hd::classDef(pc);
-                const bool unlocked = m_unlockAll || m_progress.classUnlocked(pc);
-                m_ui.pushId(def.name);
-                const bool pressed = m_ui.button(unlocked ? std::string(def.name) : std::string("Locked"));
-                if (unlocked && (m_ui.lastHovered() || m_ui.lastFocused())) m_previewClass = pc;
-                if (pressed) {
-                    if (!unlocked) {
-                        play(m_sndClick, 0.3f);
-                    } else {
-                        m_class = pc;
-                        if (actsUnlocked() > 1)
-                            m_pickAct = true;
-                        else
-                            newRun(pc, 0);
-                    }
-                }
-                note(unlocked ? std::string(def.description) + " " + std::string(def.trait)
-                              : hd::Progress::unlockHint(pc),
-                     true);
-                m_ui.popId();
-            }
-        } else {
-            m_ui.label("WHERE DO YOU BEGIN?", center);
+        if (m_pickAct) {
+            beginMenu("acts", Anchor::Center, {520, 0});
+            menuTitle("Where do you begin?");
             for (int a = 0; a < actsUnlocked(); ++a) {
-                if (m_ui.button(std::string("Act ") + romanAct(a) + "  -  " +
-                                actName(hd::firstDepthOfAct(a))))
+                RowLook look;
+                look.note = a > 0 ? "Starts with " + std::to_string(2 * a) + " relic picks" : "From the top";
+                if (row(std::string("Act ") + romanAct(a) + "  ·  " + actName(hd::firstDepthOfAct(a)), look)
+                        .pressed)
                     newRun(m_class, a);
-                if (a > 0) note("Starts with " + std::to_string(2 * a) + " relic picks", true);
+            }
+            if (option("Back") || backPressed()) m_pickAct = false;
+            endMenu();
+            return;
+        }
+        beginMenu("classes", Anchor::Left, {500, 0}, Axis::Column, {70, 0});
+        menuTitle("Who descends?");
+        std::string title, text, more;
+        for (int c = 0; c < hd::kClassCount; ++c) {
+            const auto pc = hd::PlayerClass(c);
+            const hd::ClassDef& def = hd::classDef(pc);
+            const bool unlocked = m_unlockAll || m_progress.classUnlocked(pc);
+            RowLook look;
+            look.id = "class" + std::to_string(c);
+            look.enabled = unlocked;
+            look.icon = ownWeapon(def.weapon);
+            look.height = 42.0f;
+            look.marked = unlocked && pc == m_previewClass;
+            const Hit h = row(unlocked ? std::string(def.name) : std::string("Locked"), look);
+            if (h.chosen && unlocked) m_previewClass = pc;
+            if (h.chosen && !unlocked) {
+                title = "Locked";
+                text = hd::Progress::unlockHint(pc);
+            }
+            if (!h.pressed) continue;
+            if (!unlocked) {
+                play(m_sndClick, 0.3f);
+            } else {
+                m_class = pc;
+                if (actsUnlocked() > 1)
+                    m_pickAct = true;
+                else
+                    newRun(pc, 0);
             }
         }
-        if (m_ui.button("Back") || m_ui.backPressed()) {
-            if (m_pickAct)
-                m_pickAct = false;
-            else
-                m_screen = Screen::Title;
+        m_ui.spacer(4.0f);
+        std::vector<std::string> races;
+        for (int r = 0; r < hd::kRaceCount; ++r) races.emplace_back(hd::raceDef(Race(r)).name);
+        int race = int(m_look.race), body = m_look.female ? 1 : 0;
+        m_help.clear();
+        stepper("Race", race, races, "race");
+        const bool aboutRace = !m_help.empty();
+        stepper("Body", body, {"Male", "Female"});
+        m_look.race = Race(race);
+        m_look.female = body == 1;
+        if (aboutRace) {
+            const hd::lore::People& people = hd::lore::people(m_look.race);
+            title = people.title;
+            text = people.motive;
+            more = hd::raceDef(m_look.race).description;
+        } else if (title.empty()) {
+            const hd::ClassDef& def = hd::classDef(m_previewClass);
+            title = def.name;
+            text = def.description;
+            more = def.trait;
         }
+        // What is chosen, in a space of its own so the rows never move
+        const float s = m_ui.scale();
+        const Rect about = m_ui.allocate({0.0f, 128.0f * s});
+        textIn({about.pos + glm::vec2(0.0f, 4.0f * s), {about.size.x, 26.0f * s}}, title, ink::kGold, 19.0f,
+               Align::Center, true);
+        const float used = paragraph({about.pos + glm::vec2(0.0f, 32.0f * s), about.size}, text, ink::kText,
+                                     17.0f, Align::Center);
+        paragraph({about.pos + glm::vec2(0.0f, 36.0f * s + used), about.size}, more, ink::kMuted, 17.0f,
+                  Align::Center);
+        if (option("Back") || backPressed()) openTitle();
         endMenu();
+    }
+
+    // One of the cards of a choice: the model, its name, its rarity and what it does
+    auto HollowDescentApp::card(const std::string& id, const std::string& icon, const std::string& name,
+                                const std::string& kind, const glm::vec4& kindColour, const std::string& text)
+        -> Hit {
+        const float s = m_ui.scale();
+        const Hit h = hit(id, 330.0f, Size::fixed(248.0f));
+        m_ui.drawNineSlice(h.rect, m_skin.slabSlice(h.chosen), glm::vec4(1.0f));
+        const float side = (h.chosen ? 132.0f : 120.0f) * s;
+        drawIcon({{h.rect.center().x - side * 0.5f, h.rect.pos.y + 86.0f * s - side * 0.5f}, glm::vec2(side)},
+                 icon);
+        const Rect inner{h.rect.pos + glm::vec2(20.0f * s, 0.0f), h.rect.size - glm::vec2(40.0f * s, 0.0f)};
+        textIn({{inner.pos.x, inner.pos.y + 160.0f * s}, {inner.size.x, 28.0f * s}}, name,
+               h.chosen ? ink::kBright : ink::kGold, 20.0f, Align::Center, true);
+        textIn({{inner.pos.x, inner.pos.y + 187.0f * s}, {inner.size.x, 20.0f * s}}, kind, kindColour,
+               kNoteSize, Align::Center);
+        paragraph({{inner.pos.x, inner.pos.y + 216.0f * s}, inner.size}, text, ink::kText, 18.0f,
+                  Align::Center);
+        return h;
     }
 
     // The choice of three (relics, a tempering, consumables) after a chest or a boss
@@ -237,78 +169,73 @@ namespace hd::app {
             resume();
             return;
         }
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        // Low on the screen: the relics on offer float above it, over the hero
-        beginMenu("relic", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -40});
-        m_ui.label("CHOOSE ONE", center);
+        constexpr float kWidth = 3.0f * 248.0f + 2.0f * 20.0f;
+        beginMenu("relic", Anchor::Center, {kWidth, 0}, Axis::Column, {0, 0}, Panel::Bare);
+        textIn(m_ui.allocate({0.0f, 60.0f * m_ui.scale()}), "Choose one", ink::kGold, 34.0f, Align::Center,
+               true);
         const std::array<hd::Offer, 3> choice = g.relicChoice();
-        int hovered = -1;
+        int picked = -2;
+        m_ui.style().spacing = 20.0f;
+        m_ui.beginRow();
         for (int i = 0; i < 3; ++i) {
             const hd::Offer offer = choice[std::size_t(i)];
-            const hd::Relic r = offer.relic;
-            std::string label = "A pile of souls", description = amount(80 * g.depth()) + " souls";
-            if (offer.kind == hd::OfferKind::Consumable) {
-                const hd::ConsumableInfo info = hd::consumableInfo(offer.item);
-                label = std::string(info.name) + " x" + std::to_string(offer.count);
-                description = info.description;
-                if (const int have = g.player().consumables(offer.item); have > 0)
-                    description += " (have " + std::to_string(have) + ")";
+            auto [name, text] = offerText(offer);
+            std::string kind;
+            glm::vec4 colour = ink::kMuted;
+            if (offer.kind == hd::OfferKind::Relic) {
+                const hd::Rarity rarity = hd::relicInfo(offer.relic).rarity;
+                kind = rarityName(rarity);
+                if (rarity == hd::Rarity::Rare) colour = ink::kRare;
+                if (rarity == hd::Rarity::Cursed) colour = ink::kCursed;
+            } else if (offer.kind == hd::OfferKind::Consumable) {
+                kind = "Consumable";
             } else if (offer.kind == hd::OfferKind::WeaponUpgrade) {
-                const std::string weapon(g.player().weaponDef().name);
-                label = "Temper the " + weapon;
-                description =
-                    "Your " + weapon + " becomes +" + std::to_string(g.player().weaponLevel() + 1) + ", free";
-            } else if (offer.kind == hd::OfferKind::Relic) {
-                const hd::RelicInfo info = hd::relicInfo(r);
-                label = std::string(info.name) + " (" + rarityName(info.rarity) + ")";
-                description = info.description;
-                if (const int copies = g.player().relicCopies(r); copies > 0)
-                    description += " (have " + std::to_string(copies) +
-                                   (info.kind == hd::RelicKind::Softcap ? ", each adds less)" : ")");
+                kind = "Tempering";
+            } else if (offer.kind == hd::OfferKind::Souls) {
+                name = "A pile of souls";
+                text = amount(80 * g.depth()) + " souls";
+                kind = "Souls";
             }
-            m_ui.pushId(std::to_string(i));
-            if (m_ui.button(label)) {
-                g.chooseRelic(i);
-                for (const hd::Event& e : g.events()) onEvent(e);
-                g.events().clear();
-            }
-            if (m_ui.lastHovered() || m_ui.lastFocused()) hovered = i;
-            note(description, true);
-            m_ui.popId();
+            if (card("card" + std::to_string(i), offerModel(offer), name, kind, colour, text).pressed)
+                picked = i;
         }
-        if (m_ui.button("Leave it")) g.chooseRelic(-1);
+        m_ui.endLayout();
+        m_ui.style().spacing = 5.0f;
+        m_ui.spacer(10.0f);
+        m_ui.beginRow();
+        m_ui.spacer((kWidth - 230.0f) * 0.5f);
+        RowLook leave;
+        leave.centred = true;
+        leave.width = Size::fixed(220.0f);
+        if (row("Leave it", leave).pressed) picked = -1;
+        m_ui.endLayout();
         endMenu();
-        m_relicHover = hovered;
+        if (picked > -2) {
+            g.chooseRelic(picked);
+            for (const hd::Event& e : g.events()) onEvent(e);
+            g.events().clear();
+        }
         if (!g.choosingRelic()) resume();
     }
 
-    // Pause: resume, inventory, settings, abandon the run
+    // Pause: resume, codex, settings, abandon the run
     void HollowDescentApp::pauseMenu() {
-        beginMenu("pause", mge::ui::Anchor::Center, {300, 0});
-        mge::ui::TextOptions title;
-        title.align = mge::ui::Align::Center;
-        m_ui.label("PAUSED", title);
-        if (m_ui.button("Resume")) resume();
-        if (m_ui.button("Codex (" + std::to_string(m_progress.codexCount()) + "/" +
-                        std::to_string(hd::lore::kCodexCount) + ")"))
-            openCodex(Screen::Pause);
-        if (m_ui.button("Settings")) {
+        beginMenu("pause", Anchor::Center, {340, 0});
+        menuTitle("Paused");
+        if (option("Resume") || backPressed()) resume();
+        if (option("Codex")) openCodex(Screen::Pause);
+        if (option("Settings")) {
             m_settingsFromTitle = false;
             m_screen = Screen::Settings;
         }
-        if (m_ui.button("Abandon run")) {
+        const bool abandon = option("Abandon run");
+        if (option("Quit")) requestStop();
+        endMenu();
+        if (abandon) {
             m_progress.totalKills += m_game->kills();
             saveProgress();
-            clearFloor();
-            for (hd::Attachment& a : m_playerGear) hd::Actor::detach(m_registry, a);
-            m_playerGear.clear();
-            m_player.destroy(m_registry);
-            m_game.reset();
-            m_screen = Screen::Title;
+            openTitle();
         }
-        if (m_ui.button("Quit")) requestStop();
-        endMenu();
     }
 
     void HollowDescentApp::startDialogue(hd::lore::Dialogue dialogue, VoiceProfile voice, Screen returnTo) {
@@ -327,45 +254,45 @@ namespace hd::app {
         m_platform->setCursorLocked(false);
     }
 
+    // Someone speaks (or a tablet does): the slab at the bottom, its text typed out
     void HollowDescentApp::dialogueMenu() {
-        if (m_dialogue.pages.empty()) {
+        auto leave = [&] {
+            m_speech.clear();
             m_screen = m_dialogueReturn;
             if (m_screen == Screen::Game) resume();
+        };
+        if (m_dialogue.pages.empty()) {
+            leave();
             return;
         }
         const int idx = std::clamp(m_dialoguePage, 0, int(m_dialogue.pages.size()) - 1);
         const hd::lore::DialoguePage& page = m_dialogue.pages[std::size_t(idx)];
         const bool last = idx + 1 >= int(m_dialogue.pages.size());
-        beginMenu("dialogue", mge::ui::Anchor::Bottom, {820, 0}, mge::ui::Axis::Column, {0, -40});
-        m_ui.label(std::string(page.speaker));
-        mge::ui::TextOptions body;
-        body.wrap = true;
-        m_ui.label(std::string(m_speech.visible()), body);
-        m_ui.beginRow();
-        m_ui.nextSize(mge::ui::Size::percent(last ? 1.0f : 0.65f), mge::ui::Size::autoSize());
-        if (m_ui.button(m_speech.finished() ? (last ? "Close" : "Continue") : "Reveal")) {
+        beginMenu("dialogue", Anchor::Bottom, {860, 0}, Axis::Column, {0, -40});
+        const float s = m_ui.scale();
+        textIn(m_ui.allocate({0.0f, 30.0f * s}), page.speaker, ink::kGold, 22.0f, Align::Left, true);
+        // As tall as the whole page from the start, so the slab doesn't grow while it is typed
+        const auto lines = mge::ui::wrapText(m_skin.body.font, page.text, m_menuWidth,
+                                             kBodySize * s / m_skin.body.font.size());
+        const Rect r = m_ui.allocate({0.0f, (float(lines.size()) * kBodySize * 1.22f + 10.0f) * s});
+        paragraph(r, m_speech.visible(), ink::kText, kBodySize);
+        const std::string next = m_speech.finished() ? (last ? "Close" : "Continue") : "Reveal";
+        const int picked =
+            optionsRow(last ? std::vector<std::string>{next} : std::vector<std::string>{next, "Leave"});
+        endMenu();
+        if (picked == 1 || backPressed()) {
+            leave();
+        } else if (picked == 0) {
             if (!m_speech.finished()) {
                 m_speech.revealAll();
             } else if (last) {
-                m_speech.clear();
-                m_screen = m_dialogueReturn;
-                if (m_screen == Screen::Game) resume();
+                leave();
             } else {
                 ++m_dialoguePage;
                 m_speech.start(std::string(m_dialogue.pages[std::size_t(m_dialoguePage)].text),
                                m_dialogueVoice);
             }
         }
-        if (!last) {
-            m_ui.nextSize(mge::ui::Size::percent(0.35f), mge::ui::Size::autoSize());
-            if (m_ui.button("Leave")) {
-                m_speech.clear();
-                m_screen = m_dialogueReturn;
-                if (m_screen == Screen::Game) resume();
-            }
-        }
-        m_ui.endLayout();
-        endMenu();
     }
 
     void HollowDescentApp::openCodex(Screen from) {
@@ -374,290 +301,68 @@ namespace hd::app {
         m_platform->setCursorLocked(false);
     }
 
+    // The codex: the entries at the left, the one chosen at the right
     void HollowDescentApp::codexMenu() {
-        beginMenu("codex", mge::ui::Anchor::Center, {820, 0}, mge::ui::Axis::Column, {0, 0});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        m_ui.label("CODEX (" + std::to_string(m_progress.codexCount()) + "/" +
-                       std::to_string(hd::lore::kCodexCount) + ")",
-                   center);
-        m_ui.beginScroll("codex_entries", 460.0f);
+        beginMenu("codex", Anchor::Center, {980, 0});
+        menuTitle("Codex");
+        const float s = m_ui.scale();
+        m_ui.beginRow();
+        m_ui.beginColumn(Size::fixed(330.0f));
+        m_ui.beginScroll("codex_entries", 420.0f);
         for (int i = 0; i < hd::lore::kCodexCount; ++i) {
-            const hd::lore::CodexEntry& entry = hd::lore::kCodex[std::size_t(i)];
-            const bool unlocked = m_unlockAll || m_progress.hasCodex(i);
-            heading(unlocked ? std::string(entry.title).c_str() : "???");
-            if (unlocked) {
-                note("[" + std::string(entry.category) + "] " + std::string(entry.text));
-            } else {
-                note("Explore tablets and speak with travellers in the abyss.");
-            }
+            const bool known = m_unlockAll || m_progress.hasCodex(i);
+            RowLook look;
+            look.id = "entry" + std::to_string(i);
+            look.enabled = known;
+            look.marked = i == m_codexEntry;
+            const std::string title(hd::lore::kCodex[std::size_t(i)].title);
+            if (row(known ? title : std::string("Unknown"), look).chosen) m_codexEntry = i;
         }
         m_ui.endScroll();
-        if (m_ui.button("Back") || m_ui.backPressed()) m_screen = m_codexFrom;
+        m_ui.endLayout();
+        const Rect page = m_ui.allocate({m_menuWidth - 335.0f * s, 420.0f * s});
+        const hd::lore::CodexEntry& entry = hd::lore::kCodex[std::size_t(m_codexEntry)];
+        const bool known = m_unlockAll || m_progress.hasCodex(m_codexEntry);
+        const Rect inner{page.pos + glm::vec2(24.0f * s, 0.0f), page.size - glm::vec2(30.0f * s, 0.0f)};
+        textIn({inner.pos, {inner.size.x, 34.0f * s}}, known ? entry.title : "Unknown", ink::kGold, 23.0f,
+               Align::Left, true);
+        textIn({inner.pos + glm::vec2(0.0f, 32.0f * s), {inner.size.x, 22.0f * s}},
+               known ? entry.category : "", ink::kAccent, kNoteSize);
+        paragraph({inner.pos + glm::vec2(0.0f, 64.0f * s), inner.size},
+                  known ? entry.text : "Read the tablets and speak with the travellers of the abyss.",
+                  known ? ink::kText : ink::kMuted, kBodySize);
+        m_ui.endLayout();
+        note(std::to_string(m_progress.codexCount()) + " of " + std::to_string(hd::lore::kCodexCount) +
+                 " found",
+             true);
+        if (option("Back") || backPressed()) m_screen = m_codexFrom;
         endMenu();
     }
 
-    // Settings tabs: graphics, display, audio, controls, interface (saved to settings.cfg)
-    void HollowDescentApp::settingsMenu() {
-        hd::Settings& st = m_settings;
-        beginMenu("settings", mge::ui::Anchor::Center, {900, 0});
-        mge::ui::TextOptions title;
-        title.align = mge::ui::Align::Center;
-        m_ui.label("SETTINGS", title);
-        // Tabs: the open one is marked and does nothing
-        static constexpr const char* kTabs[] = {"General", "Graphics", "Advanced"};
-        m_ui.beginRow();
-        for (int t = 0; t < 3; ++t) {
-            m_ui.nextSize(mge::ui::Size::percent(0.33f), mge::ui::Size::autoSize());
-            const std::string name = t == m_settingsTab ? std::string("- ") + kTabs[t] + " -" : kTabs[t];
-            if (m_ui.button(name + "##tab" + std::to_string(t))) m_settingsTab = t;
-        }
-        m_ui.endLayout();
-        bool graphics = false;
-        m_ui.beginRow();
-        m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-        if (m_settingsTab == 0) {
-            heading("DISPLAY");
-            graphics |= m_ui.toggle("Fullscreen", st.fullscreen);
-            graphics |= m_ui.toggle("VSync", st.vsync);
-            {
-                std::vector<std::string> caps;
-                int cap = 0;
-                for (std::size_t i = 0; i < hd::kFrameCaps.size(); ++i) {
-                    caps.push_back(hd::kFrameCaps[i] > 0 ? std::to_string(hd::kFrameCaps[i]) : "Unlimited");
-                    if (hd::kFrameCaps[i] == st.maxFps) cap = int(i);
-                }
-                if (stepper("Max FPS", cap, caps)) {
-                    st.maxFps = hd::kFrameCaps[std::size_t(cap)];
-                    graphics = true;
-                }
-            }
-            graphics |= resolutionStepper();
-            std::vector<std::string> sizes;
-            for (const UiSize& size : kUiSizes) sizes.emplace_back(size.name);
-            stepper("UI size", st.uiSize, sizes);
-            m_ui.endLayout();
-            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-            heading("CONTROLS");
-            valueSlider("Sensitivity", st.sensitivity, 0.03f, 0.5f, 0.01f, percent(st.sensitivity / 0.15f));
-            m_ui.toggle("Invert Y", st.invertY);
-            valueSlider("Camera shake", st.cameraShake, 0.0f, 1.0f, 0.1f, percent(st.cameraShake));
-            heading("AUDIO");
-            if (valueSlider("Volume", st.volume, 0.0f, 1.0f, 0.05f, percent(st.volume)) && m_audio)
-                m_audio->setMasterVolume(st.volume);
-        } else if (m_settingsTab == 1) {
-            heading("QUALITY");
-            // Low..Ultra; Custom shows when the values match none (picking moves to a preset)
-            std::vector<std::string> names;
-            for (int q = 0; q <= hd::kQualityPresets; ++q)
-                names.emplace_back(hd::qualityName(hd::Quality(q)));
-            int quality = int(st.quality());
-            if (stepper("Preset", quality, names)) {
-                if (quality == int(hd::Quality::Custom)) quality = 0; // Wraps past Custom
-                st.applyQuality(hd::Quality(quality));
-                graphics = true;
-            }
-            graphics |=
-                valueSlider("Render scale", st.renderScale, 0.5f, 1.0f, 0.05f, percent(st.renderScale));
-            graphics |= valueSlider("Brightness", st.brightness, 0.5f, 1.8f, 0.05f, percent(st.brightness));
-            graphics |= valueSlider("Visibility", st.visibility, 0.0f, 1.0f, 0.05f, percent(st.visibility));
-            heading("MONITORING");
-            static const std::vector<std::string> kPerf{"Off", "FPS", "Detailed"};
-            stepper("Overlay", st.performance, kPerf);
-            m_ui.endLayout();
-            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-            heading("EFFECTS");
-            graphics |= m_ui.toggle("Shadows", st.shadows);
-            graphics |= m_ui.toggle("Bloom", st.bloom);
-            graphics |= m_ui.toggle("Anti-aliasing", st.antiAliasing);
-            graphics |= m_ui.toggle("Vignette", st.vignette);
-        } else {
-            heading("SHADOWS");
-            static const std::vector<std::string> kShadowSizes{"1024", "2048", "4096"};
-            int size = st.shadowResolution <= 1024 ? 0 : st.shadowResolution <= 2048 ? 1 : 2;
-            if (stepper("Detail", size, kShadowSizes)) {
-                st.shadowResolution = 1024 << size;
-                graphics = true;
-            }
-            static const std::vector<std::string> kCascades{"1", "2", "3", "4"};
-            int cascades = st.shadowCascades - 1;
-            if (stepper("Cascades", cascades, kCascades)) {
-                st.shadowCascades = cascades + 1;
-                graphics = true;
-            }
-            graphics |= valueSlider("Distance", st.shadowDistance, 15.0f, 80.0f, 5.0f,
-                                    decimal(st.shadowDistance, 0) + " m");
-            heading("CAMERA");
-            valueSlider("Field of view", st.fieldOfView, 45.0f, 80.0f, 1.0f, decimal(st.fieldOfView, 0));
-            m_ui.endLayout();
-            m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-            heading("POST-PROCESSING");
-            graphics |=
-                valueSlider("Bloom", st.bloomIntensity, 0.0f, 1.5f, 0.05f, decimal(st.bloomIntensity, 2));
-            graphics |= valueSlider("Bloom from", st.bloomThreshold, 0.5f, 2.0f, 0.05f,
-                                    decimal(st.bloomThreshold, 2));
-            graphics |= valueSlider("Contrast", st.contrast, 0.8f, 1.4f, 0.01f, decimal(st.contrast, 2));
-            graphics |= valueSlider("Saturation", st.saturation, 0.0f, 1.5f, 0.05f, percent(st.saturation));
-            graphics |= valueSlider("Warmth", st.warmth, -0.5f, 0.5f, 0.01f, decimal(st.warmth, 2));
-            graphics |=
-                valueSlider("Vignette", st.vignetteStrength, 0.0f, 1.0f, 0.05f, percent(st.vignetteStrength));
-        }
-        m_ui.endLayout();
-        m_ui.endLayout();
-        if (m_settingsTab == 2 && m_ui.button("Reset advanced")) {
-            st.resetAdvanced();
-            graphics = true;
-        }
-        if (graphics) applyGraphics();
-        if (m_ui.button("Back") || m_ui.backPressed()) {
-            if (!m_headless) st.save(m_settingsFile);
-            m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
-        }
+    // The end of a run, either way: its summary, another one or the title
+    void HollowDescentApp::endMenuFor(const char* id, const std::string& summary, const char* again) {
+        beginMenu(id, Anchor::Center, {420, 0}, Axis::Column, {0, 170});
+        wrapped(summary);
+        divider();
+        const bool more = option(again), title = option("Title");
         endMenu();
+        if (more) {
+            m_pickAct = false;
+            m_screen = Screen::ClassSelect;
+        }
+        if (title) openTitle();
     }
 
-    // The resolution picker; true when it changed
-    auto HollowDescentApp::resolutionStepper() -> bool {
-        if (m_settings.fullscreen) { // Always the monitor's own size
-            int only = 0;
-            stepper("Resolution", only, {"Desktop"});
-            return false;
-        }
-        const std::vector<glm::ivec2> sizes = resolutions();
-        std::vector<std::string> names;
-        int current = -1;
-        for (std::size_t i = 0; i < sizes.size(); ++i) {
-            names.push_back(std::to_string(sizes[i].x) + "x" + std::to_string(sizes[i].y));
-            if (sizes[i] == m_settings.resolution) current = int(i);
-        }
-        const bool custom = current < 0;
-        if (custom) {
-            names.insert(names.begin(),
-                         std::to_string(int(m_uiScreen.x)) + "x" + std::to_string(int(m_uiScreen.y)));
-            current = 0;
-        }
-        if (!stepper("Resolution", current, names) || (custom && current == 0)) return false;
-        m_settings.resolution = sizes[std::size_t(custom ? current - 1 : current)];
-        return true;
-    }
-
-    // Big numbers kept short for the UI (12.3k, 4.5M)
-    auto HollowDescentApp::amount(long long n) -> std::string {
-        char text[32];
-        const long long a = n < 0 ? -n : n;
-        if (a < 10'000) {
-            std::snprintf(text, sizeof(text), "%lld", n);
-            std::string s = text; // Thousands separator
-            const std::size_t digits = s.size() - (n < 0 ? 1 : 0);
-            if (digits > 3) s.insert(s.size() - 3, ",");
-            return s;
-        }
-        if (a < 100'000)
-            std::snprintf(text, sizeof(text), "%.1fk", double(n) / 1e3);
-        else if (a < 1'000'000)
-            std::snprintf(text, sizeof(text), "%lldk", n / 1000);
-        else if (a < 100'000'000)
-            std::snprintf(text, sizeof(text), "%.1fM", double(n) / 1e6);
-        else
-            std::snprintf(text, sizeof(text), "%lldM", n / 1'000'000);
-        return text;
-    }
-
-    // A number with a fixed count of decimals
-    auto HollowDescentApp::decimal(float v, int places) -> std::string {
-        char text[32];
-        std::snprintf(text, sizeof(text), "%.*f", places, double(v));
-        return text;
-    }
-
-    // Applies the graphics settings to the renderers (shadows, post-processing, window, vsync)
-    void HollowDescentApp::applyGraphics() {
-        const hd::Settings& st = m_settings;
-        if (m_post) {
-            mge::PostSettings post;
-            post.renderScale = st.renderScale;
-            post.bloom = st.bloom;
-            post.bloomThreshold = st.bloomThreshold;
-            post.bloomIntensity = st.bloomIntensity;
-            post.tonemap = mge::Tonemap::Aces;
-            post.exposure = st.brightness;
-            post.colorGrading = true;
-            post.grade.contrast = st.contrast;
-            post.grade.saturation = st.saturation;
-            post.grade.temperature = st.warmth;
-            post.vignette = st.vignette ? st.vignetteStrength : 0.0f;
-            post.fxaa = st.antiAliasing;
-            post.dither = false;
-            m_post->setSettings(post);
-        }
-        if (m_shadows) {
-            mge::ShadowSettings shadows = m_shadows->settings();
-            shadows.resolution = std::uint32_t(st.shadowResolution);
-            shadows.cascadeCount = st.shadowCascades;
-            shadows.maxDistance = st.shadowDistance;
-            m_shadows->setSettings(shadows);
-        }
-        const bool vsync = st.vsync && !m_bench; // The benchmark runs as fast as it can
-        if (m_gpu && m_gpu->vsync() != vsync) m_gpu->setVsync(vsync);
-        setMaxFps(m_bench ? 0.0 : double(st.maxFps)); // The frame rate cap (the engine's loop waits it out)
-        if (m_platform && !m_headless) {
-            // Fullscreen is borderless at the monitor's own size (changing the monitor's mode shuffles
-            // windows between monitors); the resolution sizes the window, centred on its own monitor
-            SDL_Window* window = m_platform->getWindow().getSDLWindow();
-            const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
-            if (st.fullscreen != m_appliedFullscreen) {
-                SDL_SetWindowFullscreenMode(window, nullptr);
-                SDL_SetWindowFullscreen(window, st.fullscreen);
-                m_appliedFullscreen = st.fullscreen;
-                m_appliedResolution = {0, 0}; // Back in a window: size it again
-            }
-            if (!st.fullscreen && st.resolution.x > 0 && st.resolution != m_appliedResolution) {
-                // A saved size that doesn't fit this monitor becomes the largest one that does
-                const std::vector<glm::ivec2> sizes = resolutions();
-                if (std::find(sizes.begin(), sizes.end(), st.resolution) == sizes.end()) {
-                    glm::ivec2 fit = sizes.front();
-                    for (const glm::ivec2 size : sizes)
-                        if (size.x <= st.resolution.x && size.y <= st.resolution.y) fit = size;
-                    m_settings.resolution = fit;
-                }
-                SDL_SetWindowSize(window, st.resolution.x, st.resolution.y);
-                // Wayland doesn't let a window place itself: the compositor keeps it where it is
-                const char* driver = SDL_GetCurrentVideoDriver();
-                if (!driver || std::string_view(driver) != "wayland")
-                    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
-                                          SDL_WINDOWPOS_CENTERED_DISPLAY(display));
-                m_appliedResolution = st.resolution;
-            }
-        }
-    }
-
-    // "You died": the run's summary, back to the title
     void HollowDescentApp::deathMenu() {
-        beginMenu("dead", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        wrapped("Fell at depth " + std::to_string(m_game->depth()) + "  -  " +
-                std::to_string(m_game->kills()) + " kills");
-        if (m_ui.button("Descend again")) {
-            m_pickAct = false;
-            m_screen = Screen::ClassSelect;
-        }
-        if (m_ui.button("Title")) m_screen = Screen::Title;
-        endMenu();
+        endMenuFor("dead",
+                   "Fell at depth " + std::to_string(m_game->depth()) + "  ·  " +
+                       std::to_string(m_game->kills()) + " kills",
+                   "Descend again");
     }
 
-    // The end of the descent
     void HollowDescentApp::victoryMenu() {
-        beginMenu("victory", mge::ui::Anchor::Center, {420, 0}, mge::ui::Axis::Column, {0, 140});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        wrapped("The Hollow Heart is still. " + std::to_string(m_game->kills()) + " kills");
-        if (m_ui.button("A new descent")) {
-            m_pickAct = false;
-            m_screen = Screen::ClassSelect;
-        }
-        if (m_ui.button("Title")) m_screen = Screen::Title;
-        endMenu();
+        endMenuFor("victory", "The Hollow Heart is still  ·  " + std::to_string(m_game->kills()) + " kills",
+                   "A new descent");
     }
 
 } // namespace hd::app

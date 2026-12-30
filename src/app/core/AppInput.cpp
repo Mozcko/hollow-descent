@@ -191,4 +191,26 @@ namespace hd::app {
         return input;
     }
 
+    // HD_KEYS="Down Down Return" (SDL's key names): presses them one after another, 8 frames apart from frame
+    // 20, to go through the menus in a capture
+    void HollowDescentApp::debugKeys() {
+        static const std::vector<SDL_Scancode> keys = [] {
+            std::vector<SDL_Scancode> out;
+            const char* list = std::getenv("HD_KEYS");
+            std::istringstream names(list ? list : "");
+            for (std::string name; names >> name;) out.push_back(SDL_GetScancodeFromName(name.c_str()));
+            return out;
+        }();
+        const std::uint64_t frame = time().frameCount();
+        if (frame < 20 || (frame - 20) / 8 >= keys.size()) return;
+        const std::uint64_t phase = (frame - 20) % 8;
+        if (phase != 0 && phase != 4) return;
+        SDL_Event e{};
+        e.type = phase == 0 ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.scancode = keys[std::size_t((frame - 20) / 8)];
+        e.key.key = SDL_GetKeyFromScancode(e.key.scancode, SDL_KMOD_NONE, false);
+        e.key.down = phase == 0;
+        SDL_PushEvent(&e);
+    }
+
 } // namespace hd::app

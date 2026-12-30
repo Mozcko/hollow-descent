@@ -50,7 +50,6 @@ namespace hd::app {
             m_settings.load(file);                                    // Debug: a copy, never saved
         if (std::getenv("HD_WINDOW")) m_settings.resolution = {0, 0}; // The debug size wins
         if (const char* v = std::getenv("HD_VISIBILITY")) m_settings.visibility = float(std::atof(v));
-        if (m_audio) m_audio->setMasterVolume(m_settings.volume);
 
         mge::GpuDevice& device = m_gpu->device();
         const SDL_GPUTextureFormat format = m_gpu->swapchainFormat();
@@ -66,6 +65,10 @@ namespace hd::app {
         if (!m_renderer->valid() || !m_ui2d->valid() || !m_particles->valid() || !m_palette->valid() ||
             !m_instances->valid())
             return false;
+        if (!m_skin.load(device)) {
+            MGE_LOG_ERROR("HollowDescent", "Interface files missing (assets/fonts, assets/game/ui)");
+            return false;
+        }
         mge::ShadowSettings shadows;
         shadows.enabled = true;
         shadows.maxDistance = 35.0f;
@@ -110,11 +113,8 @@ namespace hd::app {
             }
             if (const char* screen = std::getenv("HD_SCREEN")) openScreen(std::atoi(screen));
         } else {
-            m_platform->setCursorLocked(false);
-            if (!m_progress.seenPrologue)
-                startPrologue(Screen::Title);
-            else
-                m_screen = Screen::Title;
+            openTitle();
+            if (!m_progress.seenPrologue) startPrologue(Screen::Title);
         }
         return true;
     }
@@ -201,6 +201,7 @@ namespace hd::app {
     void HollowDescentApp::onUpdate(float dt) {
         const Timed timed(m_perf.updateAcc);
         m_clock += dt;
+        debugKeys();
         updateMusic();
         updateAmbience(dt);
         m_speech.update(dt, m_audio);
@@ -219,9 +220,11 @@ namespace hd::app {
             } else if (m_screen == Screen::Codex)
                 m_screen = m_codexFrom;
             else if (m_screen == Screen::Settings)
-                m_screen = m_settingsFromTitle ? Screen::Title : Screen::Pause;
+                closeSettings();
+            else if (m_screen == Screen::ClassSelect && m_pickAct)
+                m_pickAct = false;
             else if (m_screen == Screen::ClassSelect)
-                m_screen = Screen::Title;
+                openTitle();
             else if (m_screen == Screen::Prologue)
                 endPrologue();
             else if (m_screen == Screen::Inventory)
@@ -264,7 +267,7 @@ namespace hd::app {
         m_camera.update(paused ? 0.0f : dt, heroPose().position, look);
 
         // Effects that live in the world (particles, shakes, health-bar ghosts)
-        const float simDt = paused ? 0.0f : dt;
+        const float simDt = paused && !m_backdrop ? 0.0f : dt;
         m_shake = std::max(0.0f, m_shake - dt * 3.0f);
         updateSlowMotion();
         m_playerGhost.update(m_game->player().health() / m_game->player().maxHealth(), dt);
@@ -348,6 +351,7 @@ namespace hd::app {
         m_palette.reset();
         m_particles.reset();
         m_ui2d.reset();
+        m_skin = {};
         m_renderer.reset();
         m_post.reset();
     }
@@ -441,7 +445,7 @@ namespace hd::app {
             m_songExplore[std::size_t(act)] = m_audio->addSong(hd::music::explore(act));
             m_songBoss[std::size_t(act)] = m_audio->addSong(hd::music::boss(act));
         }
-        m_audio->setBusVolume(mge::AudioBus::Music, 0.55f);
+        applyAudio();
         // Our own takes (assets-src/custom/sfx_kit.py); the engine's synth presets only if a file is missing
         namespace sfx = mge::sfx;
         m_sndSwing = loadTakes("swing", sfx::mutate(sfx::click(), 0.4f, 7));
@@ -496,6 +500,7 @@ namespace hd::app {
 
     // Starts a run: a new Game with a fresh seed, the hero's model for its race and gear, the first floor
     void HollowDescentApp::newRun(hd::PlayerClass playerClass, int startAct) {
+        m_backdrop = false;
         m_playerGhost = {};
         m_slowTimer = 0.0f;
         m_playerFlash = 0.0f;
@@ -537,6 +542,40 @@ namespace hd::app {
         buildFloor();
         m_screen = Screen::Game;
         m_platform->setCursorLocked(!m_headless);
+    }
+
+    // The title screen, over a floor of its own: the hero stands by the bonfire and nothing moves but the
+    // fire. The camera looks from where there is the most room
+    void HollowDescentApp::openTitle() {
+        m_screen = Screen::Title;
+        m_platform->setCursorLocked(false);
+        if (m_backdrop) return;
+        m_lockedEnemy = -1;
+        m_camera.clearLockOn();
+        m_game = std::make_unique<hd::Game>(std::uint32_t(m_progress.runs) + 7u,
+                                            hd::RunConfig{m_class, 0, m_look.race});
+        m_backdrop = true;
+        const hd::Dungeon& d = m_game->dungeon();
+        const glm::vec3 fire = d.bonfire();
+        float best = -1.0f;
+        for (int i = 0; i < 24; ++i) {
+            const float yaw = glm::two_pi<float>() * float(i) / 24.0f;
+            const glm::vec3 out(std::sin(yaw), 0.0f, std::cos(yaw));
+            const auto wall = d.collider().raycast(mge::Ray(fire + glm::vec3(0.0f, 1.7f, 0.0f), out), 7.0f);
+            const float room = wall ? wall->distance : 7.0f;
+            if (room > best) {
+                best = room;
+                m_titleYaw = yaw;
+            }
+        }
+        m_titleDistance = std::clamp(best - 0.8f, 2.5f, 5.5f);
+        const glm::vec3 out(std::sin(m_titleYaw), 0.0f, std::cos(m_titleYaw));
+        const glm::vec3 right(out.z, 0.0f, -out.x);
+        const glm::vec3 stand = right * 1.2f - out * 0.5f;
+        m_game->setPlayer(fire + stand, std::atan2(-stand.x, -stand.z));
+        respawnPlayer();
+        buildFloor();
+        m_bannerTimer = m_messageTimer = m_fade = 0.0f;
     }
 
     // Writes the meta save (unlocks only: this is a roguelike, no power carries over)
@@ -585,7 +624,11 @@ namespace hd::app {
 
     // Jumps to a menu (HD_SCREEN), with whatever it needs set up, for testing the UI
     void HollowDescentApp::openScreen(int screen) {
-        const auto s = Screen(std::clamp(screen, 0, int(Screen::Shop)));
+        const auto s = Screen(std::clamp(screen, 0, int(Screen::Codex)));
+        if (s == Screen::Title) {
+            openTitle();
+            return;
+        }
         if (s == Screen::Shop) { // The floor's altar, or else its Peddler
             const hd::Dungeon& d = m_game->dungeon();
             if (!d.hasAltar() && !d.hasMerchant()) return;

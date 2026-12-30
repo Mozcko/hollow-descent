@@ -3,41 +3,73 @@
 
 namespace hd::app {
 
-    // A bar with a "ghost": the lost part lingers in a pale colour before it drains (shows how much a hit
-    // took)
-    void HollowDescentApp::ghostBar(float fraction, float ghost, const std::string& overlay,
-                                    const glm::vec4& colour) {
-        m_ui.progressBar(ghost, {}, kGhostColour);
-        const mge::ui::Rect r = m_ui.lastRect();
-        m_ui.drawRect({r.pos, {r.size.x * std::clamp(fraction, 0.0f, 1.0f), r.size.y}}, colour);
-        if (overlay.empty()) return;
-        const glm::vec2 size{mge::ui::lineWidth(m_ui.font(), overlay, m_ui.textScale()), m_ui.lineHeight()};
-        m_ui.drawText(glm::round(r.center() - size * 0.5f), overlay, glm::vec4(1.0f));
+    // A thin bar: what is left, the "ghost" of what was just lost (it lingers before it drains, so a blow
+    // shows how much it took), a gold edge, and the lozenge at its end
+    void HollowDescentApp::thinBar(const mge::ui::Rect& r, float fraction, float ghost,
+                                   const glm::vec4& colour, bool ends) {
+        const float s = m_uiScale;
+        fraction = std::clamp(fraction, 0.0f, 1.0f);
+        ghost = std::clamp(ghost, 0.0f, 1.0f);
+        const float line = std::max(1.0f, std::round(s));
+        m_ui.drawRect({r.pos - glm::vec2(line), r.size + glm::vec2(2.0f * line)}, {0.0f, 0.0f, 0.0f, 0.65f});
+        if (ghost > fraction) m_ui.drawRect({r.pos, {r.size.x * ghost, r.size.y}}, kGhostColour);
+        const glm::vec4 low(glm::vec3(colour) * 0.68f, colour.a); // Two tones, as the models are shaded
+        m_ui.drawRect({r.pos, {r.size.x * fraction, r.size.y}}, low);
+        m_ui.drawRect({r.pos, {r.size.x * fraction, r.size.y * 0.5f}}, colour);
+        if (!ends) return;
+        m_ui.drawOutline({r.pos - glm::vec2(line), r.size + glm::vec2(2.0f * line)}, ink::kLine, line);
+        lozenge({r.max().x + line, r.center().y}, 12.0f * s);
     }
 
-    // The same, as a small bar over a creature's head
-    void HollowDescentApp::ghostHealthBar(const glm::vec2& centre, float fraction, float ghost,
-                                          const glm::vec2& size, const glm::vec4& colour) {
-        m_ui.healthBar(centre, ghost, size, kGhostColour);
-        m_ui.healthBar(centre, fraction, size, colour);
+    // A line of text over a dark band that fades out at both ends (prompts, messages): no panel while playing
+    void HollowDescentApp::hudLine(float y, const std::string& text, const char* action) {
+        const float s = m_uiScale;
+        const float width = mge::ui::lineWidth(m_skin.body.font, text, 20.0f * s / m_skin.body.font.size());
+        const float height = 34.0f * s;
+        const mge::InputGlyph glyph =
+            action ? mge::inputGlyph(m_platform->actions(), m_platform->input(), action) : mge::InputGlyph{};
+        const float key = action ? m_ui.glyphSize(glyph, 28.0f * s).x + 12.0f * s : 0.0f;
+        const float total = std::min(width + key, m_uiScreen.x * 0.94f);
+        const float x = (m_uiScreen.x - total) * 0.5f;
+        m_ui.drawImage({{x - 70.0f * s, y}, {total + 140.0f * s, height}}, &m_skin.line, {0, 0}, {1, 1},
+                       {0.0f, 0.0f, 0.0f, 0.7f});
+        if (action) keyGlyph({x + (key - 12.0f * s) * 0.5f, y + height * 0.5f}, 28.0f * s, action);
+        textIn({{x + key, y}, {total - key + 1.0f, height}}, text, ink::kText, 20.0f);
     }
 
     // All the 2D on top of the scene: the HUD while playing, or the menu of the current screen, banners,
     // the prologue, fades and the performance overlay
     void HollowDescentApp::drawUi(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
-                                  std::uint32_t height, const glm::mat4& viewProj, bool titleOnly) {
+                                  std::uint32_t height, const glm::mat4& viewProj) {
+        static const bool hidden = std::getenv("HD_NOUI") != nullptr; // Debug: the scene alone
+        if (hidden) return;
         const glm::vec2 screen{float(width), float(height)};
         // The UI follows the window: 1 at 1280 x 720, times the player's "UI size"
         m_uiScreen = screen;
         m_uiScale = std::clamp(std::min(screen.x / 1280.0f, screen.y / 720.0f), 0.5f, 3.0f) *
                     kUiSizes[std::size_t(m_settings.uiSize)].scale;
         m_ui.setScale(m_uiScale);
+        applySkin();
+        m_help.clear();
         const bool menu = m_screen != Screen::Game;
-        m_ui.begin(screen, menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{});
-        const bool inRun = m_game && !titleOnly && m_screen != Screen::ClassSelect &&
-                           m_screen != Screen::Inventory && m_screen != Screen::Prologue &&
-                           m_screen != Screen::Codex;
-        if (inRun) hud(viewProj, screen);
+        mge::ui::UiInput input = menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{};
+        // A menu that opens in the middle of a fight ignores the buttons being mashed for a moment
+        if (m_screen != m_shownScreen) {
+            if (m_shownScreen == Screen::Game) m_menuGuard = 0.3f;
+            m_shownScreen = m_screen;
+        }
+        if (m_menuGuard > 0.0f) {
+            m_menuGuard -= time().unscaledDelta();
+            input.confirm = input.mousePressed = false;
+        }
+        m_mouseMoved = menu && input.mouse != m_lastMouse;
+        m_lastMouse = input.mouse;
+        m_ui.begin(screen, input);
+        const bool inRun = m_game && !m_backdrop && m_screen != Screen::Title &&
+                           m_screen != Screen::ClassSelect && m_screen != Screen::Inventory &&
+                           m_screen != Screen::Prologue && m_screen != Screen::Codex;
+        // Behind a menu only the scene is seen, but for what the end of a run says
+        if (inRun && (!menu || m_screen == Screen::Dead)) hud(viewProj, screen);
         switch (m_screen) {
         case Screen::Title: titleMenu(); break;
         case Screen::ClassSelect: classMenu(); break;
@@ -59,91 +91,112 @@ namespace hd::app {
         }
         if (m_settings.performance > 0) perfOverlay();
         m_ui.end();
+        // One soft tick as the choice moves
+        if (menu && m_ui.focused() != m_shownFocus && m_ui.focused() != 0 && m_shownFocus != 0)
+            play(m_sndClick, 0.12f);
+        m_shownFocus = menu ? m_ui.focused() : 0;
+
         m_ui2d->begin(width, height, 1);
-        if (titleOnly) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
-        if (inRun) minimap(screen);
+        if (!m_game) m_ui2d->rect({0, 0}, screen, {0.02f, 0.02f, 0.03f, 1.0f});
+        backgroundShade(screen);
+        if (inRun && m_screen == Screen::Game) minimap(screen);
         if (m_fade > 0.0f) m_ui2d->rect({0, 0}, screen, {0, 0, 0, std::min(1.0f, m_fade)});
-        if (m_game && m_bannerTimer > 0.0f && m_screen == Screen::Game) {
-            const float a = std::min(1.0f, m_bannerTimer);
-            const float band = px(m_bannerEpitaph.empty() ? 80.0f : 130.0f);
-            m_ui2d->rect({0, screen.y * 0.22f - px(16.0f)}, {screen.x, band}, {0, 0, 0, 0.55f * a});
-            centeredText(screen, m_bannerTitle, screen.y * 0.22f, 4.0f, {0.9f, 0.8f, 0.6f, a});
-            if (!m_bannerSubtitle.empty())
-                centeredText(screen, m_bannerSubtitle, screen.y * 0.22f + px(44.0f), 2.0f,
-                             {0.8f, 0.75f, 0.7f, a});
-            // The floor's epitaph fades in after the name
-            const float e = std::clamp((5.0f - m_bannerTimer) / 0.8f, 0.0f, 1.0f) * a;
-            float y = screen.y * 0.22f + px(76.0f);
-            for (const std::string& line : wrapLines(m_bannerEpitaph, screen.x * 0.8f, px(2.0f))) {
-                centeredText(screen, line, y, 2.0f, {0.65f, 0.62f, 0.6f, e});
-                y += px(22.0f);
-            }
-        }
+        if (m_game && m_bannerTimer > 0.0f && m_screen == Screen::Game) banner(screen);
         if (m_screen == Screen::Prologue) {
             m_ui2d->rect({0, 0}, screen, {0.01f, 0.01f, 0.015f, 1.0f});
             const float a = std::clamp((m_clock - m_prologueStart) / 0.5f, 0.0f, 1.0f);
             const std::string shown = m_speech.active()
                                           ? std::string(m_speech.visible())
                                           : std::string(hd::lore::kPrologue[std::size_t(m_prologueBlock)]);
-            const std::vector<std::string> lines =
-                wrapLines(shown, std::min(screen.x * 0.8f, px(1100.0f)), px(2.5f));
-            float y = screen.y * 0.42f - float(lines.size()) * px(15.0f);
-            for (const std::string& line : lines) {
-                centeredText(screen, line, y, 2.5f, {0.85f, 0.8f, 0.7f, a});
-                y += px(30.0f);
-            }
+            centredLines(screen, shown, screen.y * 0.40f, 27.0f, std::min(screen.x * 0.8f, px(900.0f)),
+                         glm::vec4(glm::vec3(ink::kText), a), true);
         }
-        if (m_game && m_bossLineTimer > 0.0f && m_screen == Screen::Game && m_bossSpeech.active()) {
-            const float a = std::min(1.0f, m_bossLineTimer);
-            const std::vector<std::string> lines =
-                wrapLines(std::string(m_bossSpeech.visible()), screen.x * 0.75f, px(2.0f));
-            float y = screen.y - px(150.0f) - float(lines.size()) * px(22.0f);
-            m_ui2d->rect({0, y - px(10.0f)}, {screen.x, float(lines.size()) * px(24.0f) + px(20.0f)},
-                         {0, 0, 0, 0.5f * a});
-            for (const std::string& line : lines) {
-                centeredText(screen, line, y, 2.0f, {0.95f, 0.78f, 0.52f, a});
-                y += px(24.0f);
-            }
+        if (m_game && m_bossLineTimer > 0.0f && m_screen == Screen::Game && m_bossSpeech.active())
+            centredLines(screen, std::string(m_bossSpeech.visible()), screen.y - px(210.0f), 22.0f,
+                         screen.x * 0.7f, {0.95f, 0.78f, 0.52f, std::min(1.0f, m_bossLineTimer)}, true);
+        if (!m_backdrop && m_game && m_screen != Screen::ClassSelect) {
+            if (m_game->player().dead())
+                bigText(screen, "You died", {0.75f, 0.13f, 0.1f}, m_deathTimer / 1.5f);
+            if (m_game->outcome() == hd::RunOutcome::Victory)
+                bigText(screen, "Light returns", glm::vec3(ink::kGold), m_victoryTimer / 1.5f);
         }
-        if (m_game && m_game->player().dead())
-            bigText(screen, "YOU DIED", {0.75f, 0.1f, 0.08f}, m_deathTimer / 1.5f);
-        if (m_game && m_game->outcome() == hd::RunOutcome::Victory)
-            bigText(screen, "LIGHT RETURNS", {0.95f, 0.8f, 0.4f}, m_victoryTimer / 1.5f);
-        if (titleOnly || m_screen == Screen::Title || (m_screen == Screen::ClassSelect && m_pickAct))
-            centeredText(screen, "HOLLOW DESCENT", screen.y * 0.12f, 7.0f, {0.85f, 0.75f, 0.55f, 1.0f});
-        mge::drawUi(*m_ui2d, m_ui.drawList());
+        mge::drawUi(*m_ui2d, m_ui.drawList(),
+                    {{&m_skin.body.font, &m_skin.body}, {&m_skin.title.font, &m_skin.title}});
         m_ui2d->flush(cmd, target);
     }
 
-    // Text helpers: centred, wrapped to a width, big titles
-    void HollowDescentApp::centeredText(const glm::vec2& screen, const std::string& text, float y,
-                                        float scale, const glm::vec4& color) {
-        scale = std::min(scale * m_uiScale, screen.x * 0.95f / std::max(1.0f, float(text.size()) * 8.0f));
-        m_ui2d->text({screen.x * 0.5f - float(text.size()) * 4.0f * scale, y}, text, color, scale);
+    // The scene darkened behind the menus: from the left on the title, all of it behind a slab
+    void HollowDescentApp::backgroundShade(const glm::vec2& screen) {
+        switch (m_screen) {
+        case Screen::Title:
+            m_ui2d->rect({0, 0}, screen, {0.0f, 0.0f, 0.0f, 0.15f});
+            m_ui2d->image(&m_skin.fade, {0, 0}, {screen.x * 0.8f, screen.y}, {0, 0}, {1, 1},
+                          {0.0f, 0.0f, 0.0f, 0.9f});
+            break;
+        case Screen::Pause:
+        case Screen::Settings:
+        case Screen::Codex:
+        case Screen::Relic: m_ui2d->rect({0, 0}, screen, {0.0f, 0.0f, 0.0f, 0.6f}); break;
+        case Screen::Bonfire:
+        case Screen::Forge:
+        case Screen::Shop: m_ui2d->rect({0, 0}, screen, {0.0f, 0.0f, 0.0f, 0.4f}); break;
+        default: break;
+        }
     }
 
-    auto HollowDescentApp::wrapLines(const std::string& text, float width, float scale)
-        -> std::vector<std::string> {
-        const std::size_t perLine = std::max<std::size_t>(8, std::size_t(width / (8.0f * scale)));
-        std::vector<std::string> lines;
-        std::string line, word;
-        std::istringstream words(text);
-        while (words >> word) {
-            if (!line.empty() && line.size() + 1 + word.size() > perLine) {
-                lines.push_back(line);
-                line.clear();
-            }
-            line += (line.empty() ? "" : " ") + word;
+    // A dark band across the screen, solid in the middle
+    void HollowDescentApp::band(const glm::vec2& screen, float y, float height, float alpha) {
+        m_ui2d->image(&m_skin.line, {0, y}, {screen.x, height}, {0, 0}, {1, 1}, {0.0f, 0.0f, 0.0f, alpha});
+    }
+
+    // The name of a floor or a boss, with the floor's epitaph fading in after it
+    void HollowDescentApp::banner(const glm::vec2& screen) {
+        const float a = std::min(1.0f, m_bannerTimer);
+        const float top = screen.y * 0.2f;
+        band(screen, top - px(14.0f), px(m_bannerEpitaph.empty() ? 104.0f : 150.0f), 0.75f * a);
+        centeredText(screen, m_bannerTitle, top, 46.0f, glm::vec4(glm::vec3(ink::kGold), a), true);
+        if (!m_bannerSubtitle.empty())
+            centeredText(screen, m_bannerSubtitle, top + px(56.0f), 23.0f,
+                         glm::vec4(glm::vec3(ink::kText), a));
+        if (m_bannerEpitaph.empty()) return;
+        const float e = std::clamp((5.0f - m_bannerTimer) / 0.8f, 0.0f, 1.0f) * a;
+        centredLines(screen, m_bannerEpitaph, top + px(90.0f), 20.0f, screen.x * 0.7f,
+                     glm::vec4(glm::vec3(ink::kMuted), e), false);
+    }
+
+    // One centred line; `size` in pixels at 1280 x 720, capped to the screen's width
+    void HollowDescentApp::centeredText(const glm::vec2& screen, const std::string& text, float y, float size,
+                                        const glm::vec4& color, bool title) {
+        const mge::GpuFont& font = title ? m_skin.title : m_skin.body;
+        float scale = px(size) / font.font.size();
+        const float width = std::max(1.0f, mge::ui::lineWidth(font.font, text, scale));
+        const float fit = std::min(1.0f, screen.x * 0.95f / width);
+        scale *= fit;
+        mge::TextEffects shadow;
+        shadow.shadow = {0.0f, px(2.0f)};
+        shadow.shadowSoftness = px(3.0f);
+        shadow.shadowColor = {0.0f, 0.0f, 0.0f, 0.8f * color.a};
+        m_ui2d->text(font, {(screen.x - width * fit) * 0.5f, y}, text, color, scale, shadow);
+    }
+
+    // Centred lines that fit `width`, from `y` down, over a band of shade if asked
+    void HollowDescentApp::centredLines(const glm::vec2& screen, const std::string& text, float y, float size,
+                                        float width, const glm::vec4& color, bool shade) {
+        const std::vector<std::string> lines =
+            mge::ui::wrapText(m_skin.body.font, text, width, px(size) / m_skin.body.font.size());
+        const float step = px(size * 1.25f);
+        if (shade) band(screen, y - px(12.0f), float(lines.size()) * step + px(24.0f), 0.6f * color.a);
+        for (const std::string& line : lines) {
+            centeredText(screen, line, y, size, color);
+            y += step;
         }
-        if (!line.empty()) lines.push_back(line);
-        return lines;
     }
 
     void HollowDescentApp::bigText(const glm::vec2& screen, const std::string& text, const glm::vec3& color,
                                    float alpha) {
         const float a = std::clamp(alpha, 0.0f, 1.0f);
-        m_ui2d->rect({0, screen.y * 0.4f}, {screen.x, screen.y * 0.2f}, {0, 0, 0, 0.7f * a});
-        centeredText(screen, text, screen.y * 0.5f - px(24.0f), 6.0f, glm::vec4(color, a));
+        band(screen, screen.y * 0.36f, screen.y * 0.2f, 0.85f * a);
+        centeredText(screen, text, screen.y * 0.46f - px(46.0f), 76.0f, glm::vec4(color, a), true);
     }
 
     // The minimap (or the big map with M): the cells seen so far, rooms by role, the hero and known targets
@@ -157,9 +210,8 @@ namespace hd::app {
                                     : px(std::min(9.0f, 150.0f / float(std::max(d.width(), d.height()))));
         const glm::vec2 size(float(d.width()) * cell, float(d.height()) * cell);
         const glm::vec2 origin =
-            m_bigMap ? (screen - size) * 0.5f : glm::vec2(screen.x - size.x - px(16.0f), px(16.0f));
-        m_ui2d->rect(origin - glm::vec2(6.0f), size + glm::vec2(12.0f),
-                     {0.0f, 0.0f, 0.0f, m_bigMap ? 0.8f : 0.45f});
+            m_bigMap ? (screen - size) * 0.5f : glm::vec2(screen.x - size.x - px(24.0f), px(24.0f));
+        if (m_bigMap) m_ui2d->rect({0, 0}, screen, {0.0f, 0.0f, 0.0f, 0.75f});
         const hd::Room& boss = d.rooms()[std::size_t(d.bossRoom())];
         for (int z = 0; z < d.height(); ++z)
             for (int x = 0; x < d.width(); ++x) {
@@ -189,7 +241,10 @@ namespace hd::app {
                     }
                 }
                 if (!m_game->seen(c)) color.a *= 0.55f; // Known from the map, not yet visited
-                m_ui2d->rect(origin + glm::vec2(float(x), float(z)) * cell, glm::vec2(cell - 1.0f), color);
+                const glm::vec2 at = origin + glm::vec2(float(x), float(z)) * cell;
+                if (!m_bigMap) // A dark edge instead of a panel, so it reads over a bright floor
+                    m_ui2d->rect(at - glm::vec2(1.0f), glm::vec2(cell + 1.0f), {0.0f, 0.0f, 0.0f, 0.5f});
+                m_ui2d->rect(at, glm::vec2(cell - 1.0f), color);
             }
         auto marker = [&](const glm::vec3& p, const glm::vec4& color, float s) {
             const glm::vec2 m = origin + glm::vec2(p.x, p.z) / hd::kCell * cell;
@@ -207,10 +262,27 @@ namespace hd::app {
         for (const hd::TabletSpawn& tab : d.tablets())
             if (m_game->seen(hd::Dungeon::cellAt(tab.position)) || m_game->wayfinderBell())
                 marker(tab.position, {0.5f, 0.85f, 1.0f, 1.0f}, cell * 0.4f);
-        marker(m_game->player().position(), {1.0f, 1.0f, 1.0f, 1.0f}, cell * 0.55f);
-        if (m_bigMap)
-            centeredText(screen, "Orange bonfire  Gold treasure  Purple shrine  Red boss  Blue way down",
-                         origin.y + size.y + px(12.0f), 1.5f, {0.8f, 0.8f, 0.8f, 1.0f});
+        // The hero is the lozenge of the interface, in white
+        const glm::vec3 me = m_game->player().position();
+        const float mark = std::max(cell * 0.9f, px(9.0f));
+        m_ui2d->image(&m_skin.lozenge,
+                      origin + glm::vec2(me.x, me.z) / hd::kCell * cell - glm::vec2(mark * 0.5f),
+                      glm::vec2(mark), {0, 0}, {1, 1}, glm::vec4(3.0f, 3.0f, 3.0f, 1.0f));
+        const std::string depth = "Depth " + std::to_string(m_game->depth());
+        if (m_bigMap) {
+            centeredText(screen, depth + "  ·  " + actName(m_game->depth()), px(16.0f), 26.0f, ink::kGold,
+                         true);
+            centeredText(screen, "Orange bonfire   Gold treasure   Purple shrine   Red boss   Blue way down",
+                         screen.y - px(40.0f), 18.0f, ink::kMuted);
+        } else {
+            const float scale = px(17.0f) / m_skin.body.font.size();
+            const float width = mge::ui::lineWidth(m_skin.body.font, depth, scale);
+            mge::TextEffects shadow;
+            shadow.shadow = {0.0f, px(1.0f)};
+            shadow.shadowSoftness = px(2.0f);
+            m_ui2d->text(m_skin.body, {screen.x - px(24.0f) - width, origin.y + size.y + px(8.0f)}, depth,
+                         ink::kText, scale, shadow);
+        }
     }
 
     // The play HUD: creatures' health bars (only those in sight), the lock-on mark, the hero's bars and
@@ -224,139 +296,150 @@ namespace hd::app {
             const float scale = g.rules.stats(e.kind).scale;
             const bool locked = int(i) == m_lockedEnemy;
             if (e.health < e.maxHealth || locked || e.elite != hd::Elite::None)
-                if (auto p =
-                        mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0), screen))
-                    ghostHealthBar(*p, e.health / e.maxHealth,
-                                   i < m_enemyGhosts.size() ? m_enemyGhosts[i].ghost : 0.0f, {px(64), px(6)},
-                                   e.elite != hd::Elite::None ? glm::vec4(0.95f, 0.65f, 0.1f, 1.0f)
-                                                              : glm::vec4(0.85f, 0.2f, 0.2f, 1.0f));
+                if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0),
+                                                    screen)) {
+                    const glm::vec2 size{px(64.0f), px(5.0f)};
+                    thinBar({*p - size * 0.5f, size}, e.health / e.maxHealth,
+                            i < m_enemyGhosts.size() ? m_enemyGhosts[i].ghost : 0.0f,
+                            e.elite != hd::Elite::None ? glm::vec4(0.95f, 0.65f, 0.1f, 1.0f) : kHealth,
+                            false);
+                }
             if (e.state == EnemyState::Parried)
                 if (auto p =
                         mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.9f * scale, 0), screen))
-                    m_ui.healthBar(*p, 1.0f, {px(16), px(16)}, {1.0f, 0.9f, 0.3f, 0.9f});
+                    lozenge(*p, px(24.0f));
         }
         if (m_lockedEnemy >= 0 && std::size_t(m_lockedEnemy) < g.enemies().size()) {
             const hd::Enemy& e = g.enemies()[std::size_t(m_lockedEnemy)];
             const float scale = g.rules.stats(e.kind).scale;
             if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 1.3f * scale, 0), screen))
-                m_ui.healthBar(*p, 1.0f, {px(8), px(8)}, {1.0f, 1.0f, 1.0f, 0.9f});
+                lozenge(*p, px(13.0f), glm::vec4(2.0f, 2.0f, 2.0f, 0.9f));
         }
+        heroBars();
+        heldItems(screen);
 
-        beginMenu("bars", mge::ui::Anchor::TopLeft, {380, 0}, mge::ui::Axis::Column, {16, 16});
-        ghostBar(g.player().health() / g.player().maxHealth(), m_playerGhost.ghost,
-                 "HP " + std::to_string(int(std::ceil(g.player().health()))), {0.75f, 0.15f, 0.12f, 1.0f});
-        m_ui.progressBar(g.player().stamina() / g.player().maxStamina(), "STAMINA",
-                         {0.25f, 0.7f, 0.3f, 1.0f});
-        // Short lines that wrap: the panel is narrow and class names, depths and flasks vary in length
-        mge::ui::TextOptions wrap;
-        wrap.wrap = true;
-        m_ui.label(std::string(g.player().classDef().name) + "   Depth " + std::to_string(g.depth()), wrap);
-        m_ui.label("Flasks " + std::to_string(g.player().flasks()) + "/" +
-                       std::to_string(g.player().maxFlasks()),
-                   wrap);
-        auto level = [](int l) { return l > 0 ? " +" + std::to_string(l) : std::string(); };
-        std::string weapons = std::string(g.player().weaponDef().name) + level(g.player().weaponLevel());
-        if (g.player().otherWeapon() != hd::WeaponId::Count)
-            weapons += "   [F] " + std::string(hd::weaponDef(g.player().otherWeapon()).name) +
-                       level(g.player().otherWeaponLevel());
-        m_ui.label(weapons, wrap);
-        // The consumable on the button, and what is running
-        if (const hd::Consumable c = g.player().selectedConsumable(); c != hd::Consumable::Count)
-            m_ui.label("[C] " + std::string(hd::consumableInfo(c).name) + " x" +
-                           std::to_string(g.player().consumables(c)),
-                       wrap);
-        std::string effects;
-        auto effect = [&](const char* name, float left) {
-            if (left > 0.0f)
-                effects += std::string(effects.empty() ? "" : "  ") + name + " " +
-                           std::to_string(int(std::ceil(left))) + "s";
-        };
-        effect("Oil", g.player().oilLeft());
-        effect("Ward", g.player().wardLeft());
-        effect("Draught", g.player().draughtLeft());
-        effect("Iron", g.player().ironLeft());
-        effect("Arcane", g.player().arcaneLeft());
-        effect("Shadow", g.player().shadowBonusLeft());
-        if (g.player().soulLure()) effects += std::string(effects.empty() ? "" : "  ") + "Lure";
-        if (!effects.empty()) m_ui.label(effects, wrap);
-        // The relics, count first (a long name is cut at its end); a long list ends in "+N more"
-        const std::vector<hd::Relic> relics = g.player().relics();
-        constexpr std::size_t kHudRelics = 10;
-        for (std::size_t k = 0; k < relics.size() && k < kHudRelics; ++k) {
-            const hd::RelicInfo info = hd::relicInfo(relics[k]);
-            const int copies = g.player().relicCopies(relics[k]);
-            m_ui.label(std::string(info.rarity == hd::Rarity::Cursed ? "! " : "* ") +
-                           (copies > 1 ? std::to_string(copies) + "x " : std::string()) +
-                           std::string(info.name),
-                       wrap);
-        }
-        if (relics.size() > kHudRelics)
-            m_ui.label("  +" + std::to_string(relics.size() - kHudRelics) + " more", wrap);
-        endMenu();
-
-        beginMenu("souls", mge::ui::Anchor::BottomRight, {200, 0});
-        mge::ui::TextOptions right;
-        right.align = mge::ui::Align::Right;
-        m_ui.label("Souls " + amount(g.player().souls()), right);
-        endMenu();
+        // The souls carried, at the bottom right
+        const std::string souls = amount(g.player().souls());
+        const float width = mge::ui::lineWidth(m_skin.body.font, souls, px(26.0f) / m_skin.body.font.size());
+        const glm::vec2 corner{screen.x - px(26.0f), screen.y - px(26.0f)};
+        textIn({{corner.x - width - 2.0f, corner.y - px(32.0f)}, {width + 2.0f, px(32.0f)}}, souls,
+               ink::kText, 26.0f);
+        drawIcon({{corner.x - width - px(40.0f), corner.y - px(33.0f)}, glm::vec2(px(32.0f))}, "prop_souls");
 
         if (g.bossIndex() >= 0 && g.bossFight()) {
             const hd::Enemy& boss = g.enemies()[std::size_t(g.bossIndex())];
-            beginMenu("boss", mge::ui::Anchor::Bottom, {640, 0}, mge::ui::Axis::Column, {0, -48});
-            m_ui.label(std::string(g.rules.stats(boss.kind).name));
-            ghostBar(boss.health / boss.maxHealth, m_bossGhost.ghost, {}, {0.7f, 0.12f, 0.1f, 1.0f});
-            endMenu();
+            const float w = std::min(px(640.0f), screen.x * 0.5f);
+            const glm::vec2 at{(screen.x - w) * 0.5f, screen.y - px(46.0f)};
+            textIn({{at.x, at.y - px(32.0f)}, {w, px(28.0f)}}, g.rules.stats(boss.kind).name, ink::kText,
+                   21.0f, mge::ui::Align::Center, true);
+            thinBar({at, {w, px(9.0f)}}, boss.health / boss.maxHealth, m_bossGhost.ghost, kHealth, true);
         }
 
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        center.wrap = true;
         if (m_screen == Screen::Game && !g.player().dead()) {
             std::string prompt;
             switch (g.interaction()) {
-            case hd::Game::Interaction::Chest: prompt = "E / A: open"; break;
+            case hd::Game::Interaction::Chest: prompt = "Open"; break;
             case hd::Game::Interaction::Weapon:
                 for (const hd::WeaponPickup& w : g.weaponPickups())
                     if (!w.taken && glm::distance(w.position, g.player().position()) < 2.0f)
-                        prompt = "E / A: take the " + std::string(hd::weaponDef(w.weapon).name);
+                        prompt = "Take the " + std::string(hd::weaponDef(w.weapon).name);
                 break;
             case hd::Game::Interaction::Armor:
                 for (const hd::ArmorPickup& a : g.armorPickups())
                     if (!a.taken && glm::distance(a.position, g.player().position()) < 2.0f)
-                        prompt = "E / A: take the " + std::string(hd::armorDef(a.armor).name);
+                        prompt = "Take the " + std::string(hd::armorDef(a.armor).name);
                 break;
-            case hd::Game::Interaction::Forge: prompt = "E / A: the forge"; break;
-            case hd::Game::Interaction::Altar: prompt = "E / A: the soul altar"; break;
-            case hd::Game::Interaction::Merchant: prompt = "E / A: talk to the Peddler"; break;
-            case hd::Game::Interaction::Lyra: prompt = "E / A: talk to Archivist Lyra"; break;
-            case hd::Game::Interaction::Krag: prompt = "E / A: talk to Forgemaster Krag"; break;
-            case hd::Game::Interaction::Tablet: prompt = "E / A: read carved tablet"; break;
+            case hd::Game::Interaction::Forge: prompt = "The forge"; break;
+            case hd::Game::Interaction::Altar: prompt = "The soul altar"; break;
+            case hd::Game::Interaction::Merchant: prompt = "Talk to the Peddler"; break;
+            case hd::Game::Interaction::Lyra: prompt = "Talk to Archivist Lyra"; break;
+            case hd::Game::Interaction::Krag: prompt = "Talk to Forgemaster Krag"; break;
+            case hd::Game::Interaction::Tablet: prompt = "Read carved tablet"; break;
             case hd::Game::Interaction::Bonfire:
-                prompt = g.restedHere() ? "E / A: the bonfire (level up)" : "E / A: rest at the bonfire";
+                prompt = g.restedHere() ? "The bonfire (level up)" : "Rest at the bonfire";
                 break;
             case hd::Game::Interaction::Descend:
-                prompt = "E / A: descend to depth " + std::to_string(g.depth() + 1);
+                prompt = "Descend to depth " + std::to_string(g.depth() + 1);
                 break;
             case hd::Game::Interaction::None: break;
             }
-            if (!prompt.empty()) {
-                beginMenu("prompt", mge::ui::Anchor::Bottom, {560, 0}, mge::ui::Axis::Column, {0, -130});
-                m_ui.label(prompt, center);
-                endMenu();
-            }
+            if (!prompt.empty()) hudLine(screen.y - px(150.0f), prompt, "Interact");
         }
-        if (m_messageTimer > 0.0f) {
-            beginMenu("message", mge::ui::Anchor::Top, {760, 0}, mge::ui::Axis::Column, {0, 150});
-            m_ui.label(m_message, center);
-            endMenu();
+        if (m_messageTimer > 0.0f) hudLine(px(130.0f), m_message, nullptr);
+    }
+
+    // Top left: health, stamina, what is running, and the relics with their copies
+    void HollowDescentApp::heroBars() {
+        const hd::Player& p = m_game->player();
+        const glm::vec2 at{px(28.0f), px(28.0f)};
+        // The bars grow with what they hold, as far as a third of the screen
+        const float health = std::min(px(150.0f + p.maxHealth() * 1.4f), m_uiScreen.x * 0.34f);
+        const float stamina = std::min(px(120.0f + p.maxStamina() * 1.1f), m_uiScreen.x * 0.3f);
+        thinBar({at, {health, px(11.0f)}}, p.health() / p.maxHealth(), m_playerGhost.ghost, kHealth, true);
+        thinBar({at + glm::vec2(0.0f, px(20.0f)), {stamina, px(6.0f)}}, p.stamina() / p.maxStamina(), 0.0f,
+                kStamina, true);
+        std::string effects;
+        auto effect = [&](const char* name, float left) {
+            if (left > 0.0f)
+                effects += std::string(effects.empty() ? "" : "   ") + name + " " +
+                           std::to_string(int(std::ceil(left))) + "s";
+        };
+        effect("Oil", p.oilLeft());
+        effect("Ward", p.wardLeft());
+        effect("Draught", p.draughtLeft());
+        effect("Iron", p.ironLeft());
+        effect("Arcane", p.arcaneLeft());
+        effect("Shadow", p.shadowBonusLeft());
+        if (p.soulLure()) effects += std::string(effects.empty() ? "" : "   ") + "Lure";
+        float y = at.y + px(36.0f);
+        if (!effects.empty()) {
+            textIn({{at.x, y}, {px(420.0f), px(22.0f)}}, effects, ink::kGold, 17.0f);
+            y += px(26.0f);
         }
+        constexpr int kPerRow = 10, kShown = 30;
+        const std::vector<hd::Relic> relics = p.relics();
+        const float side = px(30.0f);
+        for (int k = 0; k < std::min(int(relics.size()), kShown); ++k) {
+            const mge::ui::Rect cell{{at.x + float(k % kPerRow) * side, y + float(k / kPerRow) * side},
+                                     glm::vec2(side - px(2.0f))};
+            m_ui.drawRect(cell, {0.0f, 0.0f, 0.0f, 0.4f});
+            drawIcon(cell, relicModel(relics[std::size_t(k)]), {1.0f, 1.0f, 1.0f, 0.9f});
+            if (const int copies = p.relicCopies(relics[std::size_t(k)]); copies > 1)
+                textIn({cell.pos + glm::vec2(0.0f, side * 0.42f), {cell.size.x, side * 0.6f}},
+                       std::to_string(copies), ink::kBright, 15.0f, mge::ui::Align::Right);
+        }
+    }
+
+    // Bottom left: the flask, the consumable on the button and the weapons, each under its key
+    void HollowDescentApp::heldItems(const glm::vec2& screen) {
+        const hd::Player& p = m_game->player();
+        const float side = px(52.0f);
+        glm::vec2 at{px(26.0f), screen.y - px(26.0f) - side};
+        auto slot = [&](const std::string& icon, const std::string& count, const char* action, bool faded) {
+            const mge::ui::Rect r{at, glm::vec2(side)};
+            m_ui.drawRect(r, {0.05f, 0.05f, 0.06f, 0.6f});
+            m_ui.drawOutline(r, ink::kLine, std::max(1.0f, std::round(m_uiScale)));
+            drawIcon(r.shrink(px(4.0f)), icon, {1.0f, 1.0f, 1.0f, faded ? 0.35f : 1.0f});
+            if (!count.empty())
+                textIn({{r.pos.x, r.max().y - px(22.0f)}, {side - px(4.0f), px(22.0f)}}, count, ink::kBright,
+                       19.0f, mge::ui::Align::Right);
+            if (action) keyGlyph({r.center().x, r.pos.y - px(15.0f)}, px(23.0f), action, 0.85f);
+            at.x += side + px(8.0f);
+        };
+        auto level = [](int l) { return l > 0 ? "+" + std::to_string(l) : std::string(); };
+        slot("prop_hand_flask", std::to_string(p.flasks()), "Flask", p.flasks() == 0);
+        if (const hd::Consumable c = p.selectedConsumable(); c != hd::Consumable::Count)
+            slot(consumableModel(c), std::to_string(p.consumables(c)), "Item", false);
+        slot(ownWeapon(p.weapon()), level(p.weaponLevel()), nullptr, false);
+        if (p.otherWeapon() != hd::WeaponId::Count)
+            slot(ownWeapon(p.otherWeapon()), level(p.otherWeaponLevel()), "Swap", true);
     }
 
     // The FPS / timing overlay (toggled in the settings)
     void HollowDescentApp::perfOverlay() {
         const float fps = 1000.0f / std::max(m_perf.frameMs, 0.01f);
         beginMenu("perf", mge::ui::Anchor::Top, {m_settings.performance > 1 ? 440.0f : 160.0f, 0},
-                  mge::ui::Axis::Column, {0, 8});
+                  mge::ui::Axis::Column, {0, 8}, Panel::Bare);
         mge::ui::TextOptions center;
         center.align = mge::ui::Align::Center;
         if (m_settings.performance == 1) {

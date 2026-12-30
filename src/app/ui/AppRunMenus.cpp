@@ -3,39 +3,67 @@
 
 namespace hd::app {
 
+    using mge::ui::Align;
+    using mge::ui::Anchor;
+    using mge::ui::Axis;
+    using mge::ui::Rect;
+    using mge::ui::Size;
+
+    // The souls carried, with their icon, in the middle of a menu; `cost` (0: none) is the price of what is
+    // offered, red when it is too much
+    void HollowDescentApp::soulsLine(const std::string& costName, int cost) {
+        const float s = m_ui.scale();
+        const Rect r = m_ui.allocate({0.0f, 30.0f * s});
+        const int souls = m_game->player().souls();
+        const float half = cost > 0 ? r.size.x * 0.5f : r.size.x;
+        const std::string text = amount(souls);
+        const float w = mge::ui::lineWidth(m_skin.body.font, text, 21.0f * s / m_skin.body.font.size());
+        const float x = r.pos.x + (half - w - 30.0f * s) * 0.5f;
+        drawIcon({{x, r.pos.y}, glm::vec2(28.0f * s)}, "prop_souls");
+        textIn({{x + 32.0f * s, r.pos.y}, {w + 2.0f * s, r.size.y}}, text, ink::kText, 21.0f);
+        if (cost > 0)
+            textIn({{r.pos.x + half, r.pos.y}, {half, r.size.y}}, costName + "  " + amount(cost),
+                   cost > souls ? ink::kWarning : ink::kGold, 19.0f, Align::Center);
+    }
+
+    // The rules' events of a menu's action (a purchase, a level), handled at once
+    void HollowDescentApp::flushEvents() {
+        const std::vector<hd::Event> events = m_game->events();
+        m_game->events().clear();
+        for (const hd::Event& e : events) onEvent(e);
+    }
+
     // At a bonfire: rest, buy levels, inventory (gear changes happen only here)
     void HollowDescentApp::bonfireMenu() {
         hd::Game& g = *m_game;
-        beginMenu("bonfire", mge::ui::Anchor::Center, {440, 0});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        m_ui.label("BONFIRE", center);
-        // Two halves, so long numbers never push each other out of the panel
-        m_ui.beginRow();
-        m_ui.nextSize(mge::ui::Size::percent(0.5f), mge::ui::Size::autoSize());
-        m_ui.label("Souls " + amount(g.player().souls()), center);
-        m_ui.label("Next " + amount(g.player().nextLevelCost()), center);
-        m_ui.endLayout();
+        beginMenu("bonfire", Anchor::Center, {480, 0});
+        menuTitle("Bonfire");
+        soulsLine("Next level", g.player().nextLevelCost());
         const struct {
             hd::Stat stat;
             const char* name;
             const char* effect;
-        } stats[] = {{hd::Stat::Vigor, "Vigor", "health"},
-                     {hd::Stat::Endurance, "Endurance", "stamina"},
-                     {hd::Stat::Strength, "Strength", "heavy"},
-                     {hd::Stat::Dexterity, "Dexterity", "light"},
-                     {hd::Stat::Intelligence, "Intelligence", "magic"}};
+        } stats[] = {{hd::Stat::Vigor, "Vigor", "More health"},
+                     {hd::Stat::Endurance, "Endurance", "More stamina, heavier loads"},
+                     {hd::Stat::Strength, "Strength", "Heavy weapons hit harder"},
+                     {hd::Stat::Dexterity, "Dexterity", "Light weapons hit harder"},
+                     {hd::Stat::Intelligence, "Intelligence", "Magic hits harder"}};
         for (const auto& s : stats) {
-            const std::string label =
-                std::string(s.name) + " " + std::to_string(g.player().level(s.stat)) + "  (" + s.effect + ")";
-            if (m_ui.button(label)) play(g.levelUp(s.stat) ? m_sndRest : m_sndClick, 0.4f);
+            RowLook look;
+            look.note = s.effect;
+            look.height = 44.0f;
+            look.value = std::to_string(g.player().level(s.stat));
+            look.valueColour = ink::kGold;
+            if (row(s.name, look).pressed) play(g.levelUp(s.stat) ? m_sndRest : m_sndClick, 0.4f);
         }
-        note("In hand: " + weaponNeeds(g, g.player().weapon()), true);
-        if (m_ui.button("Equipment")) openInventory(Screen::Bonfire);
-        if (m_ui.button("Leave") || m_ui.backPressed()) resume();
+        m_ui.spacer(4.0f);
+        RowLook gear;
+        gear.icon = ownWeapon(g.player().weapon());
+        gear.note = std::string(g.player().weaponDef().name) + "   " + weaponNeeds(g, g.player().weapon());
+        if (row("Equipment", gear).pressed) openInventory(Screen::Bonfire);
+        if (option("Leave") || backPressed()) resume();
         endMenu();
-        for (const hd::Event& e : g.events()) onEvent(e);
-        g.events().clear();
+        flushEvents();
     }
 
     // Opens the inventory; `from` is the screen to return to
@@ -61,154 +89,175 @@ namespace hd::app {
         return out + factor;
     }
 
-    // Inventory: weapons in both hands and the bag, armour by slot, relics, consumables; equipping only
-    // works at a bonfire (Game::canChangeGear)
+    // What an armour piece gives, in one line; `slot`: its slot first
+    auto HollowDescentApp::pieceNote(hd::ArmorId a, bool slot) -> std::string {
+        const hd::ArmorDef& d = hd::armorDef(a);
+        std::string out = slot ? std::string(hd::armorSlotName(d.slot)) + "  ·  " : std::string();
+        if (d.slot == hd::ArmorSlot::Shield) // What gets through a block, and what it costs
+            out += "Chip " + percent(hd::shieldDef(a).chip) + "  Guard " +
+                   percent(1.0f / hd::shieldDef(a).stamina);
+        else
+            out += "Defence " + percent(d.defence) + "  Poise " + std::to_string(int(d.poise));
+        if (d.magicBonus > 0.0f) out += "  Magic +" + percent(d.magicBonus);
+        if (d.staminaRegen > 0.0f) out += "  Stamina +" + percent(d.staminaRegen);
+        if (d.backstabBonus > 0.0f) out += "  Critical +" + percent(d.backstabBonus);
+        return out + "  Weight " + std::to_string(int(std::lround(d.weight)));
+    }
+
+    // Inventory: what is worn at the left, consumables and the bag at the right, the hero beside the slab;
+    // equipping only works at a bonfire (Game::canChangeGear)
     void HollowDescentApp::inventoryMenu() {
         hd::Game& g = *m_game;
         const bool edit = g.canChangeGear();
-        auto pct = [](float f) { return std::to_string(int(std::lround(f * 100.0f))) + "%"; };
-        auto pieceNote = [&](hd::ArmorId a, bool slot) {
-            const hd::ArmorDef& d = hd::armorDef(a);
-            const std::string head = slot ? std::string(hd::armorSlotName(d.slot)) + ":  " : std::string();
-            std::string extra;
-            if (d.magicBonus > 0.0f) extra += "  mag +" + pct(d.magicBonus);
-            if (d.staminaRegen > 0.0f) extra += "  stam +" + pct(d.staminaRegen);
-            if (d.backstabBonus > 0.0f) extra += "  crit +" + pct(d.backstabBonus);
-            const std::string weight = "  wt " + std::to_string(int(std::lround(d.weight)));
-            if (d.slot == hd::ArmorSlot::Shield) // What gets through a block, and what it costs
-                return head + "chip " + pct(hd::shieldDef(a).chip) + "  guard " +
-                       pct(1.0f / hd::shieldDef(a).stamina) + extra + weight;
-            return head + "def " + pct(d.defence) + "  poise " + std::to_string(int(d.poise)) + extra +
-                   weight;
-        };
         auto weaponName = [](hd::WeaponId w, int level) {
             return std::string(hd::weaponDef(w).name) + (level > 0 ? " +" + std::to_string(level) : "");
         };
+        auto slot = [&](const std::string& id, const std::string& name, const std::string& icon,
+                        const std::string& text) {
+            RowLook look;
+            look.id = id;
+            look.icon = icon;
+            look.note = text;
+            look.height = 46.0f;
+            look.enabled = !icon.empty();
+            return row(name, look);
+        };
+        beginMenu("inventory", Anchor::Left, {830, 0}, Axis::Column, {30, 0});
+        menuTitle("Equipment");
+        // The totals, in four columns
+        const float s = m_ui.scale();
         const float load = g.player().loadFactor();
-        beginMenu("inventory", mge::ui::Anchor::Center, {760, 0}, mge::ui::Axis::Column, {-180, 10});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        m_ui.label("EQUIPMENT", center);
-        note(edit ? "At the bonfire: click a piece to put it on or take it off"
-                  : "Gear can only be changed at a bonfire",
-             true);
-        wrapped("Defence " + pct(g.player().defence()) + "   Poise " +
-                std::to_string(int(g.player().poise())) + "   Load " +
-                std::to_string(int(std::lround(g.player().equipLoad()))) + " (" +
-                (load < 0.34f   ? "light"
-                 : load < 0.75f ? "medium"
-                                : "heavy") +
-                ")   Speed " + pct(g.player().moveSpeed() / g.rules.player.runSpeed));
+        const std::pair<const char*, std::string> totals[] = {
+            {"Defence", percent(g.player().defence())},
+            {"Poise", std::to_string(int(g.player().poise()))},
+            {"Load", std::to_string(int(std::lround(g.player().equipLoad()))) + (load < 0.34f   ? " light"
+                                                                                 : load < 0.75f ? " medium"
+                                                                                                : " heavy")},
+            {"Speed", percent(g.player().moveSpeed() / g.rules.player.runSpeed)}};
+        const Rect strip = m_ui.allocate({0.0f, 44.0f * s});
+        for (int i = 0; i < 4; ++i) {
+            const glm::vec2 cell{strip.size.x * 0.25f, strip.size.y * 0.5f};
+            const glm::vec2 at = strip.pos + glm::vec2(cell.x * float(i), 0.0f);
+            textIn({at, cell}, totals[i].first, ink::kMuted, 15.0f, Align::Center);
+            textIn({at + glm::vec2(0.0f, cell.y - 2.0f * s), cell}, totals[i].second, ink::kGold, 20.0f,
+                   Align::Center);
+        }
         m_ui.beginRow();
-        m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-        m_ui.label("Hands");
+        m_ui.beginColumn(Size::percent(0.495f));
+        heading("Hands");
         for (int hand = 0; hand < 2; ++hand) {
             const hd::WeaponId w = g.player().weaponIn(hand);
-            m_ui.pushId("hand" + std::to_string(hand));
-            const std::string text = w == hd::WeaponId::Count ? std::string("(empty)")
-                                                              : weaponName(w, g.player().weaponLevelIn(hand));
-            if (m_ui.button(text) && edit && !g.storeWeapon(hand)) play(m_sndClick, 0.3f);
-            note(w == hd::WeaponId::Count
-                     ? std::string(hand == g.player().activeHand() ? "In hand" : "[F] to switch")
-                     : weaponNeeds(g, w),
-                 false);
-            m_ui.popId();
+            const bool none = w == hd::WeaponId::Count;
+            const bool active = hand == g.player().activeHand();
+            const std::string text = none ? std::string(active ? "In hand" : "The second weapon")
+                                          : (active ? "In hand  ·  " : "") + weaponNeeds(g, w);
+            const std::string name =
+                none ? std::string("Empty") : weaponName(w, g.player().weaponLevelIn(hand));
+            const bool pressed =
+                slot("hand" + std::to_string(hand), name, none ? "" : ownWeapon(w), text).pressed;
+            if (pressed && edit && !g.storeWeapon(hand)) play(m_sndClick, 0.3f);
         }
-        m_ui.label("Armour");
-        for (int slot = 0; slot < hd::kArmorSlotCount; ++slot) {
-            const hd::ArmorId a = g.player().armor(hd::ArmorSlot(slot));
-            m_ui.pushId("slot" + std::to_string(slot));
-            if (m_ui.button(a == hd::ArmorId::Count
-                                ? std::string("(no ") + hd::armorSlotName(hd::ArmorSlot(slot)) + ")"
-                                : std::string(hd::armorDef(a).name)) &&
-                edit)
-                g.unequipArmor(hd::ArmorSlot(slot));
-            if (a != hd::ArmorId::Count) note(pieceNote(a, false));
-            m_ui.popId();
+        heading("Armour");
+        for (int i = 0; i < hd::kArmorSlotCount; ++i) {
+            const hd::ArmorId a = g.player().armor(hd::ArmorSlot(i));
+            const bool none = a == hd::ArmorId::Count;
+            const std::string name =
+                none ? std::string(hd::armorSlotName(hd::ArmorSlot(i))) : std::string(hd::armorDef(a).name);
+            const bool pressed = slot("slot" + std::to_string(i), name, none ? "" : pieceModel(a),
+                                      none ? "Nothing worn" : pieceNote(a, false))
+                                     .pressed;
+            if (pressed && edit && !none) g.unequipArmor(hd::ArmorSlot(i));
         }
         m_ui.endLayout();
-        m_ui.beginColumn(mge::ui::Size::percent(0.5f));
-        m_ui.label("Consumables");
-        bool anyItem = false;
+        m_ui.beginColumn(Size::fill());
+        m_ui.beginScroll("bag", 400.0f);
+        heading("Consumables");
+        bool any = false;
         for (int i = 0; i < hd::kConsumableCount; ++i) {
             const auto c = hd::Consumable(i);
             if (g.player().consumables(c) == 0) continue;
-            anyItem = true;
-            m_ui.pushId("item" + std::to_string(i));
-            const bool marked = c == g.player().selectedConsumable();
-            if (m_ui.button((marked ? "> " : "") + std::string(hd::consumableInfo(c).name) + " x" +
-                            std::to_string(g.player().consumables(c))))
+            any = true;
+            const hd::ConsumableInfo info = hd::consumableInfo(c);
+            RowLook look;
+            look.icon = consumableModel(c);
+            look.note = info.description;
+            look.height = 46.0f;
+            look.value = "x" + std::to_string(g.player().consumables(c));
+            look.marked = c == g.player().selectedConsumable();
+            if (row(std::string(info.name), look).pressed)
                 g.selectConsumable(c); // Anywhere, not only at a bonfire
-            if (marked) note("[C] " + std::string(hd::consumableInfo(c).description));
-            m_ui.popId();
         }
-        if (!anyItem) note("None");
-        m_ui.label("Bag");
-        m_ui.beginScroll("bag", 420.0f);
+        if (!any) note("None");
+        heading("Bag");
         if (g.player().storedWeapons().empty() && g.player().storedArmor().empty()) note("Empty");
         for (std::size_t i = 0; i < g.player().storedWeapons().size(); ++i) {
-            const hd::StoredWeapon& w = g.player().storedWeapons()[i];
-            m_ui.pushId("weapon" + std::to_string(i));
-            if (m_ui.button(weaponName(w.weapon, w.level)) && edit) {
-                // Into an empty hand, else the one not in use
-                const int hand = g.player().weaponIn(1 - g.player().activeHand()) == hd::WeaponId::Count
-                                     ? 1 - g.player().activeHand()
-                                 : g.player().weaponIn(g.player().activeHand()) == hd::WeaponId::Count
-                                     ? g.player().activeHand()
-                                     : 1 - g.player().activeHand();
-                g.equipWeapon(i, hand);
-                m_ui.popId();
-                break; // The bag changed
-            }
-            note(weaponNeeds(g, w.weapon));
-            m_ui.popId();
+            const hd::StoredWeapon w = g.player().storedWeapons()[i];
+            if (!slot("weapon" + std::to_string(i), weaponName(w.weapon, w.level), ownWeapon(w.weapon),
+                      weaponNeeds(g, w.weapon))
+                     .pressed ||
+                !edit)
+                continue;
+            // Into an empty hand, else the one not in use
+            const int active = g.player().activeHand();
+            const bool useActive = g.player().weaponIn(1 - active) != hd::WeaponId::Count &&
+                                   g.player().weaponIn(active) == hd::WeaponId::Count;
+            g.equipWeapon(i, useActive ? active : 1 - active);
+            break; // The bag changed
         }
         for (std::size_t i = 0; i < g.player().storedArmor().size(); ++i) {
             const hd::ArmorId a = g.player().storedArmor()[i];
-            m_ui.pushId("armor" + std::to_string(i));
-            if (m_ui.button(std::string(hd::armorDef(a).name)) && edit) {
+            if (slot("armor" + std::to_string(i), std::string(hd::armorDef(a).name), pieceModel(a),
+                     pieceNote(a, true))
+                    .pressed &&
+                edit) {
                 g.equipArmor(i);
-                m_ui.popId();
                 break;
             }
-            note(pieceNote(a, true));
-            m_ui.popId();
         }
         m_ui.endScroll();
         m_ui.endLayout();
         m_ui.endLayout();
-        if (m_ui.button("Back") || m_ui.backPressed()) {
+        note(edit ? "Choose a piece to put it on or take it off" : "Gear can only be changed at a bonfire",
+             true);
+        if (option("Back") || backPressed()) {
             m_screen = m_inventoryFrom;
             if (m_screen == Screen::Game) resume();
         }
         endMenu();
-        for (const hd::Event& e : g.events()) onEvent(e);
-        g.events().clear();
+        flushEvents();
     }
 
     // The forge: temper the weapon in hand for souls
     void HollowDescentApp::forgeMenu() {
         hd::Game& g = *m_game;
-        beginMenu("forge", mge::ui::Anchor::Center, {460, 0});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        m_ui.label("FORGE", center);
-        m_ui.label("Souls " + amount(g.player().souls()), center);
-        const std::string name =
-            std::string(g.player().weaponDef().name) + " +" + std::to_string(g.player().weaponLevel());
-        if (g.player().weaponLevel() >= hd::kMaxWeaponLevel) {
-            wrapped(name + "  (fully reinforced)");
+        const int level = g.player().weaponLevel();
+        const bool done = level >= hd::kMaxWeaponLevel;
+        beginMenu("forge", Anchor::Center, {460, 0});
+        menuTitle("Forge");
+        soulsLine("", 0);
+        const float s = m_ui.scale();
+        const Rect r = m_ui.allocate({0.0f, 176.0f * s});
+        const float side = 120.0f * s;
+        drawIcon({{r.center().x - side * 0.5f, r.pos.y}, glm::vec2(side)}, ownWeapon(g.player().weapon()));
+        textIn({{r.pos.x, r.pos.y + side}, {r.size.x, 28.0f * s}}, g.player().weaponDef().name, ink::kGold,
+               21.0f, Align::Center, true);
+        for (int i = 0; i < hd::kMaxWeaponLevel; ++i) // One lozenge per tempering
+            lozenge({r.center().x + (float(i) - float(hd::kMaxWeaponLevel - 1) * 0.5f) * 22.0f * s,
+                     r.pos.y + side + 42.0f * s},
+                    14.0f * s, i < level ? glm::vec4(1.0f) : glm::vec4(0.42f, 0.42f, 0.48f, 1.0f));
+        if (done) {
+            note("Fully reinforced", true);
         } else {
-            wrapped(name + "  ->  +" + std::to_string(g.player().weaponLevel() + 1));
-            note("+12% damage", true);
-            if (m_ui.button("Reinforce  -  " + amount(g.upgradeCost()) + " souls")) {
-                if (!g.upgradeWeapon()) play(m_sndClick, 0.3f);
-            }
+            RowLook look;
+            look.note = "+12% damage";
+            look.value = amount(g.upgradeCost());
+            look.valueColour = g.upgradeCost() > g.player().souls() ? ink::kWarning : ink::kGold;
+            if (row("Reinforce to +" + std::to_string(level + 1), look).pressed && !g.upgradeWeapon())
+                play(m_sndClick, 0.3f);
         }
-        if (m_ui.button("Leave") || m_ui.backPressed()) resume();
+        if (option("Leave") || backPressed()) resume();
         endMenu();
-        for (const hd::Event& e : g.events()) onEvent(e);
-        g.events().clear();
+        flushEvents();
     }
 
     // Name and description of an offer (relic, consumable, tempering) for menus
@@ -226,27 +275,15 @@ namespace hd::app {
             return {std::string(info.name) + " x" + std::to_string(offer.count),
                     std::string(info.description)};
         }
-        case hd::OfferKind::Armor: {
-            const hd::ArmorDef& d = hd::armorDef(offer.armor);
-            auto pct = [](float f) { return std::to_string(int(std::lround(f * 100.0f))) + "%"; };
-            std::string text = std::string(hd::armorSlotName(d.slot)) + " - ";
-            if (d.slot == hd::ArmorSlot::Shield)
-                text += "chip " + pct(hd::shieldDef(offer.armor).chip) + " guard " +
-                        pct(1.0f / hd::shieldDef(offer.armor).stamina);
-            else
-                text += "def " + pct(d.defence) + " poise " + std::to_string(int(d.poise));
-            if (d.magicBonus > 0.0f) text += " mag +" + pct(d.magicBonus);
-            if (d.staminaRegen > 0.0f) text += " stam +" + pct(d.staminaRegen);
-            if (d.backstabBonus > 0.0f) text += " crit +" + pct(d.backstabBonus);
-            return {std::string(d.name), text};
-        }
+        case hd::OfferKind::Armor:
+            return {std::string(hd::armorDef(offer.armor).name), pieceNote(offer.armor, true)};
         case hd::OfferKind::Weapon: {
             const hd::WeaponDef& w = hd::weaponDef(offer.weapon);
-            const char* grip = w.grip == hd::Grip::TwoHanded ? "2H"
+            const char* grip = w.grip == hd::Grip::TwoHanded ? "Two hands"
                                : w.grip == hd::Grip::Dual    ? "Dual"
                                : w.grip == hd::Grip::Magic   ? "Magic"
-                                                             : "1H";
-            return {std::string(w.name), std::string(grip) + "  " + weaponNeeds(*m_game, offer.weapon)};
+                                                             : "One hand";
+            return {std::string(w.name), std::string(grip) + "  ·  " + weaponNeeds(*m_game, offer.weapon)};
         }
         case hd::OfferKind::WeaponUpgrade: {
             const std::string w(m_game->player().weaponDef().name);
@@ -272,39 +309,45 @@ namespace hd::app {
     void HollowDescentApp::shopMenu() {
         hd::Game& g = *m_game;
         const bool altar = m_shop == hd::Shop::Altar;
-        beginMenu("shop", mge::ui::Anchor::Center, {560, 0});
-        mge::ui::TextOptions center;
-        center.align = mge::ui::Align::Center;
-        m_ui.label(altar ? "SOUL ALTAR" : "THE PEDDLER", center);
-        wrapped(m_shopLine);
-        m_ui.label("Souls " + amount(g.player().souls()), center);
+        beginMenu("shop", Anchor::Center, {620, 0});
+        menuTitle(altar ? "Soul altar" : "The Peddler");
+        note(m_shopLine, true);
+        soulsLine("", 0);
         const std::vector<hd::ShopItem>& stock = g.stock(m_shop);
-        m_ui.beginScroll("shop_wares", 360.0f);
+        m_ui.beginScroll("shop_wares", std::clamp(float(stock.size()) * 57.0f - 5.0f, 52.0f, 337.0f));
+        int bought = -1;
         for (std::size_t i = 0; i < stock.size(); ++i) {
             const auto [name, text] = offerText(stock[i].offer);
-            m_ui.pushId("ware" + std::to_string(i));
             const bool maxed = stock[i].offer.kind == hd::OfferKind::WeaponUpgrade &&
                                g.player().weaponLevel() >= hd::kMaxWeaponLevel;
-            if (stock[i].sold || maxed) {
-                note(name + (stock[i].sold ? "  (sold)" : ""));
-            } else if (m_ui.button(name + "  -  " + amount(g.price(m_shop, i)))) {
-                if (!g.buy(m_shop, i)) {
-                    play(m_sndClick, 0.3f);
-                    if (!altar) m_shopLine = std::string(hd::lore::kPeddlerTooPoor);
-                }
-            }
-            note(text);
-            m_ui.popId();
+            const int price = g.price(m_shop, i);
+            RowLook look;
+            look.id = "ware" + std::to_string(i);
+            look.icon = offerModel(stock[i].offer);
+            look.note = text;
+            look.height = 52.0f;
+            look.enabled = !stock[i].sold && !maxed;
+            look.value = stock[i].sold ? "Sold" : maxed ? "" : amount(price);
+            look.valueColour = stock[i].sold                ? ink::kMuted
+                               : price > g.player().souls() ? ink::kWarning
+                                                            : ink::kGold;
+            if (row(name, look).pressed && look.enabled) bought = int(i);
         }
-        if (stock.empty()) note("Nothing left");
+        if (stock.empty()) note("Nothing left", true);
         m_ui.endScroll();
-        if (!altar && m_ui.button("Talk"))
+        if (bought >= 0 && !g.buy(m_shop, std::size_t(bought))) {
+            play(m_sndClick, 0.3f);
+            if (!altar) m_shopLine = std::string(hd::lore::kPeddlerTooPoor);
+        }
+        const bool talk = !altar && option("Talk");
+        const bool leave = option("Leave") || backPressed();
+        endMenu();
+        if (talk)
             startDialogue(hd::lore::peddlerDialogue(g.depth(), g.player().race()), VoiceProfile::Peddler,
                           Screen::Shop);
-        if (m_ui.button("Leave") || m_ui.backPressed()) resume();
-        endMenu();
-        for (const hd::Event& e : g.events()) onEvent(e);
-        g.events().clear();
+        else if (leave)
+            resume();
+        flushEvents();
     }
 
 } // namespace hd::app

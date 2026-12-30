@@ -9,6 +9,7 @@
 #include "app/audio/Music.h"
 #include "app/audio/Voice.h"
 #include "app/core/Settings.h"
+#include "app/ui/UiSkin.h"
 #include "game/run/Game.h"
 #include "game/core/Lore.h"
 #include "game/meta/Progress.h"
@@ -77,7 +78,8 @@ namespace hd::app {
             }
         }
     };
-    inline const glm::vec4 kGhostColour{0.95f, 0.85f, 0.6f, 1.0f};
+    inline const glm::vec4 kGhostColour{0.85f, 0.7f, 0.42f, 1.0f};
+    inline const glm::vec4 kHealth{0.72f, 0.22f, 0.17f, 1.0f}, kStamina{0.37f, 0.57f, 0.32f, 1.0f};
     // Hit flash: enemies go white, the hero red, for about 0.15 s
     constexpr float kFlashFade = 7.0f;      // Per second
     constexpr float kFlashStrength = 0.85f; // At the moment of the blow
@@ -142,9 +144,9 @@ namespace hd::app {
     }
     inline const char* rarityName(hd::Rarity r) {
         switch (r) {
-        case hd::Rarity::Common: return "common";
-        case hd::Rarity::Rare: return "rare";
-        case hd::Rarity::Cursed: return "CURSED";
+        case hd::Rarity::Common: return "Common";
+        case hd::Rarity::Rare: return "Rare";
+        case hd::Rarity::Cursed: return "Cursed";
         }
         return "";
     }
@@ -255,6 +257,20 @@ namespace hd::app {
         }
     }
 
+    // How a menu's row looks (HollowDescentApp::row)
+    struct RowLook {
+        std::string id;    // Its own (default: the label)
+        std::string icon;  // A model's name
+        std::string note;  // A second, muted line
+        std::string value; // At the right
+        glm::vec4 colour = ink::kText, valueColour = ink::kText;
+        bool enabled = true; // false: faded (it can still be chosen, to read about it)
+        bool marked = false; // The lozenge stays
+        bool centred = false;
+        float height = 0.0f; // 0: by its lines
+        mge::ui::Size width = mge::ui::Size::fill();
+    };
+
     class HollowDescentApp : public mge::Application {
     public:
         HollowDescentApp();
@@ -280,6 +296,7 @@ namespace hd::app {
         static void useSourceAssetsIfNeeded();
 
         void bindInput();
+        void debugKeys(); // HD_KEYS
 
         void makeEmitters();
 
@@ -350,13 +367,6 @@ namespace hd::app {
         void slowMotion(float scale, float seconds);
 
         void updateSlowMotion();
-
-        // A progress bar with the recent damage shown in kGhostColour behind the fill
-        void ghostBar(float fraction, float ghost, const std::string& overlay, const glm::vec4& colour);
-
-        // An enemy's floating bar with its ghost
-        void ghostHealthBar(const glm::vec2& centre, float fraction, float ghost, const glm::vec2& size,
-                            const glm::vec4& colour);
 
         void onEvent(const hd::Event& e);
 
@@ -445,51 +455,100 @@ namespace hd::app {
         // --- UI ---
 
         void drawUi(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
-                    std::uint32_t height, const glm::mat4& viewProj, bool titleOnly);
+                    std::uint32_t height, const glm::mat4& viewProj);
 
-        // Text centred on the screen; `scale` is for 1280 x 720 (the UI scale applies, capped to the width)
-        void centeredText(const glm::vec2& screen, const std::string& text, float y, float scale,
-                          const glm::vec4& color);
-
-        // Splits text into lines that fit `width` pixels with the built-in font at `scale` (8 px glyphs)
-        static std::vector<std::string> wrapLines(const std::string& text, float width, float scale);
-
+        void backgroundShade(const glm::vec2& screen);
+        void band(const glm::vec2& screen, float y, float height, float alpha);
+        void banner(const glm::vec2& screen);
+        // Text centred on the screen; `size` in pixels at 1280 x 720 (the UI scale applies)
+        void centeredText(const glm::vec2& screen, const std::string& text, float y, float size,
+                          const glm::vec4& color, bool title = false);
+        void centredLines(const glm::vec2& screen, const std::string& text, float y, float size, float width,
+                          const glm::vec4& color, bool shade);
         void bigText(const glm::vec2& screen, const std::string& text, const glm::vec3& color, float alpha);
 
         // Isaac-style map: the rooms you have seen, the boss room always (so you know where to go)
         void minimap(const glm::vec2& screen);
 
+        // The HUD: light, no panels (AppHud.cpp)
         void hud(const glm::mat4& viewProj, const glm::vec2& screen);
+        void heroBars();
+        void heldItems(const glm::vec2& screen);
+        void thinBar(const mge::ui::Rect& r, float fraction, float ghost, const glm::vec4& colour, bool ends);
+        void hudLine(float y, const std::string& text, const char* action); // action: its key is shown first
 
         // Logical pixels (laid out for 1280 x 720) to screen pixels
         float px(float v) const;
 
+        // --- Widgets (AppWidgets.cpp): the stone and ember of the menus ---
+
+        static constexpr float kBodySize = 20.0f, kNoteSize = 16.5f; // Text, pixels at 1280 x 720
+        enum class Panel : std::uint8_t {
+            Slab, // Carved stone
+            Bare  // Nothing behind (the HUD, cards)
+        };
+        void applySkin();
         // A panel sized for 1280 x 720, scaled with the window; when its content is taller than the screen it
         // shrinks (measured the frame before) until it fits, so its last button never ends up off screen
         void beginMenu(std::string_view id, mge::ui::Anchor anchor, glm::vec2 size,
-                       mge::ui::Axis axis = mge::ui::Axis::Column, glm::vec2 offset = glm::vec2(0.0f));
+                       mge::ui::Axis axis = mge::ui::Axis::Column, glm::vec2 offset = glm::vec2(0.0f),
+                       Panel panel = Panel::Slab);
         void endMenu();
-        // A setting picked from a list: its name, then < value >; returns true when it changed
-        bool stepper(const char* label, int& index, const std::vector<std::string>& names);
+        void textIn(const mge::ui::Rect& r, std::string_view text, const glm::vec4& colour, float size,
+                    mge::ui::Align align = mge::ui::Align::Left, bool title = false);
+        float paragraph(const mge::ui::Rect& r, std::string_view text, const glm::vec4& colour, float size,
+                        mge::ui::Align align = mge::ui::Align::Left);
+        void menuTitle(const std::string& text);
+        void divider();
+        void heading(const std::string& text);
+        void helpLine();
+        void lozenge(const glm::vec2& centre, float size, const glm::vec4& tint = glm::vec4(1.0f));
+        void drawIcon(const mge::ui::Rect& r, const std::string& model,
+                      const glm::vec4& tint = glm::vec4(1.0f));
+        void keyGlyph(const glm::vec2& centre, float height, const char* action, float alpha = 1.0f);
+        static std::string consumableModel(hd::Consumable c);
+        std::string offerModel(const hd::Offer& offer) const;
+
+        // Something to choose, as it was this frame
+        struct Hit {
+            mge::ui::Rect rect;
+            mge::ui::WidgetId id = 0;
+            bool pressed = false, hovered = false;
+            bool chosen = false; // It has the focus: the only one drawn as ember
+        };
+        Hit hit(const std::string& id, float height, mge::ui::Size width = mge::ui::Size::fill(),
+                bool horizontal = false, bool first = true); // first: it may take the focus on opening
+        mge::ui::Rect rowBack(const Hit& h, bool marked);
+        Hit row(const std::string& label, const RowLook& look = {});
+        bool option(const std::string& label);
+        int optionsRow(const std::vector<std::string>& labels);
+        Hit card(const std::string& id, const std::string& icon, const std::string& name,
+                 const std::string& kind, const glm::vec4& kindColour, const std::string& text);
+        bool backPressed() const;
+        // Settings: their name at the left, the value at the right; true when it changed. `help` is shown at
+        // the foot of the menu while they are chosen
+        mge::ui::Rect settingRow(const char* label, const char* help, Hit& h);
+        bool stepper(const char* label, int& index, const std::vector<std::string>& names,
+                     const char* help = "");
+        bool toggle(const char* label, bool& value, const char* help = "");
+        bool valueSlider(const char* label, float& value, float min, float max, float step,
+                         const std::string& shown, const char* help = "");
+        void tabs(int& open, const std::vector<std::string>& names);
 
         // Common window sizes that fit, title bar included, in the usable area of the window's monitor
         std::vector<glm::ivec2> resolutions() const;
-
-        // A setting's row: its name, the slider's track and the value ("100%"), in fixed shares of the width
-        bool valueSlider(const char* label, float& value, float min, float max, float step,
-                         const std::string& shown);
-        // A heading inside a menu
-        void heading(const char* text);
         static std::string percent(float v);
 
         // Frame rate (and, detailed, where the time goes) at the top of the screen
         void perfOverlay();
 
-        // A description under a button: muted, wrapped to the panel (buttons don't wrap, so they keep short
-        // names)
+        // Muted, wrapped to the panel
         void note(const std::string& text, bool centered = false);
-        void wrapped(const std::string& text);
+        void wrapped(const std::string& text, const glm::vec4& colour = ink::kText);
 
+        // The title: a quiet floor behind it, its hero by the bonfire (nobody plays it)
+        void openTitle();
+        mge::Transform titleCamera() const;
         void titleMenu();
 
         // The prologue's buttons (its text is drawn by drawUi): next block, or skip it all
@@ -502,6 +561,15 @@ namespace hd::app {
         void pauseMenu();
 
         void settingsMenu();
+        void closeSettings();
+        // One per tab; true when the graphics changed
+        bool generalSettings();
+        bool graphicsSettings();
+        void soundSettings();
+        void controlSettings();
+        void interfaceSettings();
+        bool advancedSettings();
+        void applyAudio();
 
         // Window sizes that fit this monitor; the current size first when it is none of them
         bool resolutionStepper();
@@ -515,6 +583,8 @@ namespace hd::app {
         // post-processing
         void applyGraphics();
 
+        void soulsLine(const std::string& costName, int cost);
+        void flushEvents();
         void bonfireMenu();
 
         void openInventory(Screen from);
@@ -524,6 +594,7 @@ namespace hd::app {
         // "Str 2  Dex 2  x1.04": what a weapon asks (short ones marked) and what it gets from the attributes
         static std::string weaponNeeds(const hd::Game& g, hd::WeaponId w);
 
+        static std::string pieceNote(hd::ArmorId a, bool slot);
         void inventoryMenu();
 
         void forgeMenu();
@@ -556,6 +627,7 @@ namespace hd::app {
 
         void drawNode(const mge::GpuModel& model, const mge::GpuModelNode& node, const glm::mat4& transform);
 
+        void endMenuFor(const char* id, const std::string& summary, const char* again);
         void deathMenu();
 
         void victoryMenu();
@@ -568,9 +640,6 @@ namespace hd::app {
         // boots...), whose halves are worn far apart and lie side by side
         // prop_relic_<name>.glb: "Assassin's Mark" -> prop_relic_assassins_mark
         static std::string relicModel(hd::Relic r);
-        // The relics on offer float over the hero while the choice is open, the hovered one larger
-        void drawRelicChoice(const glm::mat4& view, glm::vec3 hero);
-
         void drawPickup(const mge::GpuModel& model, const glm::mat4& at);
 
         void capture(std::uint32_t width, std::uint32_t height);
@@ -612,7 +681,18 @@ namespace hd::app {
         std::unordered_map<std::string, float> m_panelFit;
         std::string m_menuId;
         float m_menuTop = 0.0f, m_menuFit = 1.0f, m_menuOffset = 0.0f;
-        int m_relicHover = -1; // The relic under the cursor in the choice (drawn larger)
+        float m_menuWidth = 0.0f; // Inside the open panel
+        UiSkin m_skin;
+        std::string m_help;          // The chosen setting's, this frame
+        glm::vec2 m_lastMouse{0.0f}; // The mouse takes the focus only when it moves
+        bool m_mouseMoved = false;
+        mge::ui::WidgetId m_dragged = 0;    // The slider the mouse holds
+        mge::ui::WidgetId m_shownFocus = 0; // To notice that the choice moved
+        Screen m_shownScreen = Screen::Title;
+        float m_menuGuard = 0.0f; // Seconds left of ignoring the buttons (a menu that opens in a fight)
+        int m_codexEntry = 0;
+        bool m_backdrop = false; // m_game is only what is seen behind the title
+        float m_titleYaw = 0.0f, m_titleDistance = 5.0f;
         hd::WeaponId m_gearWeapon = hd::WeaponId::Count;
         bool m_gearShield = false;
         WornArmor m_gearArmor{}; // The armour the hero's actor was built with
@@ -765,7 +845,7 @@ namespace hd::app {
         static constexpr float kOccluderRange = 40.0f; // Metres
         bool m_bench = false;                 // HD_BENCH: demo run without vsync, logging the numbers
         hd::Settings m_settings;              // Saved to settings.cfg next to the progress file
-        int m_settingsTab = 0;                // General, Graphics, Advanced
+        int m_settingsTab = 0;                // See settingsMenu
         glm::ivec2 m_appliedResolution{0, 0}; // The last size set on the window
         bool m_appliedFullscreen = false;     // The window opens in a window
         std::filesystem::path m_settingsFile;

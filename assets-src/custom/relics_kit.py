@@ -268,7 +268,7 @@ def guard_ring(p):
     p.tube((0, 0, 0.08), (0, 0, 0.125), 0.082, 0.082, "bronze", sides=10)
 
 
-def miser_coin(p):
+def misers_coin(p):
     base(p, "bronze", 0.075, 0.03)
     p.tube((0, -0.022, 0.11), (0, 0.022, 0.11), 0.095, 0.095, "gold", sides=12)
     p.ball((0, -0.026, 0.11), 0.04, "gold_light", scale=(1.0, 0.4, 1.0))
@@ -341,7 +341,7 @@ RELICS = {
     "echo_strike": echo_strike, "thorn_guard": thorn_guard, "assassins_mark": assassins_mark,
     "second_wind": second_wind, "berserker_brand": berserker_brand, "glass_soul": glass_soul,
     "vampire_pact": vampire_pact, "hollow_crown": hollow_crown,
-    "arcane_lens": arcane_lens, "quick_hand": quick_hand, "guard_ring": guard_ring, "miser_coin": miser_coin,
+    "arcane_lens": arcane_lens, "quick_hand": quick_hand, "guard_ring": guard_ring, "misers_coin": misers_coin,
     "stone_heart": stone_heart, "spell_echo": spell_echo, "poise_breaker": poise_breaker,
     "shadow_cloak": shadow_cloak, "phoenix_ash": phoenix_ash, "soul_forge": soul_forge,
     "blood_oath": blood_oath, "abyssal_eye": abyssal_eye, "lead_shackles": lead_shackles,

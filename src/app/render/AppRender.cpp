@@ -3,6 +3,20 @@
 
 namespace hd::app {
 
+    // Behind the title: near the bonfire, swaying slowly, with the fire at the right of the screen
+    auto HollowDescentApp::titleCamera() const -> mge::Transform {
+        const float yaw = m_titleYaw + 0.10f * std::sin(m_clock * 0.13f);
+        const glm::vec3 fire = m_game->dungeon().bonfire();
+        const glm::vec3 out(std::sin(yaw), 0.0f, std::cos(yaw));
+        const glm::vec3 right(out.z, 0.0f, -out.x);
+        const glm::vec3 eye = fire + out * m_titleDistance + glm::vec3(0.0f, 1.7f, 0.0f);
+        const glm::vec3 at = fire - right * (m_titleDistance * 0.28f) + glm::vec3(0.0f, 1.0f, 0.0f);
+        mge::Transform t;
+        t.position = eye;
+        t.rotation = glm::quatLookAtRH(glm::normalize(at - eye), glm::vec3(0.0f, 1.0f, 0.0f));
+        return t;
+    }
+
     // The scene's light: sun direction and colour, ambient and fog, per stratum (deeper is darker and colder)
     auto HollowDescentApp::lighting() const -> mge::Lighting {
         const int act = hd::actOf(m_game->depth());
@@ -123,7 +137,7 @@ namespace hd::app {
             if (m_sightPass >= 0) m_post->setPassEnabled(m_sightPass, false);
             m_post->apply(cmd, target, m_clock);
         }
-        drawUi(cmd, target, width, height, viewProj, false);
+        drawUi(cmd, target, width, height, viewProj);
     }
 
     // Draws one frame of the game, in order:
@@ -141,7 +155,7 @@ namespace hd::app {
             return;
         }
         if (!m_game) {
-            drawUi(cmd, target, width, height, glm::mat4(1.0f), true);
+            drawUi(cmd, target, width, height, glm::mat4(1.0f));
             return;
         }
         SDL_GPUTexture* scene = target;
@@ -155,6 +169,7 @@ namespace hd::app {
         const float aspect = float(sceneW) / float(sceneH > 0 ? sceneH : 1);
         mge::Transform camTransform;
         m_camera.apply(camTransform);
+        if (m_backdrop) camTransform = titleCamera();
         if (m_shake > 0.0f && m_settings.cameraShake > 0.0f) {
             const float s = m_shake * m_shake * 0.08f * m_settings.cameraShake;
             camTransform.position +=
@@ -305,7 +320,6 @@ namespace hd::app {
                     glm::rotate(glm::translate(glm::mat4(1.0f), a.position + glm::vec3(0, 0.55f + bob, 0)),
                                 m_clock * 1.2f, glm::vec3(0, 1, 0)));
             }
-            if (m_screen == Screen::Relic && m_game->choosingRelic()) drawRelicChoice(view, me);
             if (skinned) mge::drawSkinnedModels(m_registry, *m_renderer, *m_palette);
             const glm::mat4 inv = glm::inverse(view);
             const glm::vec3 right(inv[0]), up(inv[1]);
@@ -330,7 +344,7 @@ namespace hd::app {
             updateSight(viewProj, float(width) / float(height > 0 ? height : 1));
             m_post->apply(cmd, target, m_clock);
         }
-        drawUi(cmd, target, width, height, viewProj, false);
+        drawUi(cmd, target, width, height, viewProj);
     }
 
     // The soul altar's relics, floating over it
@@ -401,30 +415,6 @@ namespace hd::app {
             const mge::Texture2D* tex =
                 prim.textureIndex >= 0 ? model.textures[std::size_t(prim.textureIndex)].get() : nullptr;
             m_renderer->draw(prim.mesh, transform * node.modelMatrix, tex, prim.pass);
-        }
-    }
-
-    // The three relics on offer, floating over the hero during a choice
-    void HollowDescentApp::drawRelicChoice(const glm::mat4& view, glm::vec3 hero) {
-        const glm::vec3 right = glm::normalize(glm::vec3(glm::inverse(view)[0]));
-        const std::array<hd::Offer, 3> choice = m_game->relicChoice();
-        for (int i = 0; i < 3; ++i) {
-            const hd::Offer offer = choice[std::size_t(i)];
-            const float bob = 0.06f * std::sin(m_clock * 2.0f + float(i) * 2.1f);
-            const float size = i == m_relicHover ? 3.4f : 2.5f;
-            const glm::vec3 at = hero + right * (float(i - 1) * 1.25f) + glm::vec3(0, 2.1f + bob, 0);
-            const glm::mat4 m = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), at),
-                                                       m_clock * 0.9f + float(i), glm::vec3(0, 1, 0)),
-                                           glm::vec3(size));
-            if (offer.kind == hd::OfferKind::Souls)
-                drawModel(m_kit.souls(), glm::scale(m, glm::vec3(0.35f)));
-            else if (offer.kind == hd::OfferKind::Consumable)
-                drawModel(m_kit.consumable(offer.item), m);
-            else if (offer.kind == hd::OfferKind::WeaponUpgrade) { // The weapon itself, around its middle
-                const mge::GpuModel& w = weaponModel(m_game->player().weapon());
-                drawModel(w, glm::translate(glm::scale(m, glm::vec3(0.42f)), -modelCentre(w)));
-            } else if (m_kit.hasModel(relicModel(offer.relic)))
-                drawModel(m_kit.model(relicModel(offer.relic)), m);
         }
     }
 

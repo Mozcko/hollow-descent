@@ -72,6 +72,35 @@ Fewer is better as long as the silhouette reads. Facets are part of the style: d
 dead, hair and eyes, light and magic, nature and misc. The list (names and sRGB values) is in
 `tools/blender/palette.py`; use the names when describing a model ("cape: cloth_crimson, trim: gold").
 
+## Interface
+
+**Light while playing, stone when a menu opens.** The world is the picture; the interface only speaks up when the
+fight stops.
+
+- **Playing:** no panels. Thin two-tone bars with a gold edge, small icon slots, text with a soft shadow, and dark
+  bands that fade out at both ends behind prompts and messages.
+- **Menus:** slabs of near-black carved stone with cut corners, an iron rim and a thin gold line inside. Rows are
+  darker slots cut into them.
+- **One chosen thing:** it glows like an ember, with gold lines and light text. Mouse, keyboard and gamepad move the
+  same choice, so there are never two.
+- **The gold lozenge** is the interface's mark: it ends the bars, marks the choice, is the thumb of the sliders, the
+  hero on the map and the lock-on.
+- **Type:** Cinzel for names and headings, EB Garamond for everything else (both under the OFL, licences in
+  `assets/fonts/`). Sentence case: Cinzel already gives small capitals.
+- **Icons are our models**, rendered by `assets-src/custom/ui_kit.py`: never drawn by hand, so they match what is
+  picked up. Run it again after changing a relic, an item, a weapon or an armour piece.
+- **Colours** are in `src/app/ui/UiSkin.h` (`hd::ink`). Gold is for headings and prices, blue only for rare, purple
+  only for cursed, red only for health and for what can't be paid.
+
+| | Colour |
+|---|---|
+| Slab, top to bottom | `#323239` → `#25252b` |
+| Row | `#19191e` |
+| Iron rim | `#7c797f` → `#424046` |
+| Gold: headings, line | `#e6d4a3`, `#b08d4a` |
+| Ember | `#803a1b` → `#38241f` |
+| Text, muted | `#e0d6c4`, `#a3998a` |
+
 ## Pipeline
 
 ```

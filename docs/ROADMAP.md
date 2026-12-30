@@ -21,6 +21,9 @@
 - **Look:** 212 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
+- **Interface (2026-12-29):** the owner's chosen look: light while playing (thin bars, icon slots, no panels), carved
+  stone and ember in the menus, Cinzel and EB Garamond, icons rendered from our models, a live floor behind the title.
+  Settings in six tabs, with separate music / effects / voices volumes. Rules in `docs/ART_DIRECTION.md`.
 - **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).
 - **Light:** torches and candles (local lights, batched by 12 m cells, up to 32 per draw), the hero's own light (stronger with the
   lantern), and a dungeon sight post pass that keeps the dark strata readable (Settings → Graphics → Visibility).

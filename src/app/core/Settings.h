@@ -34,7 +34,10 @@ namespace hd {
         float sensitivity = 0.15f;
         bool invertY = false;
         float cameraShake = 1.0f; // 0 = off
-        float volume = 1.0f;
+        float volume = 1.0f;      // Master, and each kind of sound under it
+        float music = 1.0f;
+        float effects = 1.0f; // The interface's sounds, too
+        float voices = 1.0f;
 
         // Graphics
         float renderScale = 1.0f; // The 3D scene's resolution against the window's
