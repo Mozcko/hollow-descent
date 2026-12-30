@@ -37,7 +37,7 @@ namespace hd {
         case Interaction::Chest:
             for (std::size_t i = 0; i < m_chests.size(); ++i) {
                 Chest& c = m_chests[i];
-                if (c.opened || flatDistance(m_player.m_position, c.position) >= r) continue;
+                if (c.opened || guarded(c) || flatDistance(m_player.m_position, c.position) >= r) continue;
                 c.opened = true;
                 m_events.push_back({EventKind::ChestOpened, c.position, int(c.kind)});
                 if (c.kind == ChestKind::Challenge) {
@@ -100,6 +100,7 @@ namespace hd {
         case Interaction::Krag:
             m_events.push_back({EventKind::NpcTalked, m_dungeon.krag(), 1}); // lore::NpcKind::Krag
             break;
+        case Interaction::RoomEvent: useRoomEvent(nearRoomEvent()); break;
         case Interaction::Tablet:
             if (const int idx = nearTablet(); idx >= 0) {
                 const TabletSpawn& t = m_dungeon.tablets()[std::size_t(idx)];

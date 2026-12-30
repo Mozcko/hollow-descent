@@ -452,7 +452,10 @@ namespace hd {
         e.timer = 0.0f;
         e.knockback *= isBoss(e.kind) ? 0.5f : 1.5f; // The last blow throws the body
         float souls = float(rules.scaledSouls(e.kind, m_depth));
-        if (e.elite != Elite::None) souls *= e.elite2 != Elite::None ? 4.0f : 2.5f;
+        if (e.champion)
+            souls *= rules.champion.souls;
+        else if (e.elite != Elite::None)
+            souls *= e.elite2 != Elite::None ? 4.0f : 2.5f;
         if (e.summoned) souls *= 0.3f;
         souls *= 1.0f + 0.5f * m_player.relicScale(Relic::SoulSiphon);
         if (m_player.hasRelic(Relic::HollowCrown)) souls *= 1.5f;
@@ -473,6 +476,10 @@ namespace hd {
         } else if (!isBoss(e.kind) && rng.nextFloat01() < 0.08f)
             m_pickups.push_back(
                 {e.position + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(m_player.maxHealth() * 0.12f)});
+        if (e.champion) {
+            m_events.push_back({EventKind::ChampionSlain, e.position, m_depth});
+            offerRelics(RelicSource::Challenge, 80);
+        }
         if (isBoss(e.kind)) {
             m_events.push_back({EventKind::BossDefeated, e.position, m_depth});
             for (Enemy& other : m_enemies)

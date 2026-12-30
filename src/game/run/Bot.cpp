@@ -47,7 +47,7 @@ namespace hd {
             for (const Chest& c : game.chests()) {
                 const bool risky = c.kind == ChestKind::Challenge && p.health() < p.maxHealth() * 0.8f;
                 const float distance = flatDistance(c.position, p.position());
-                if (c.opened || risky || distance >= best) continue;
+                if (c.opened || risky || (game.guarded(c) && m_given >= 0) || distance >= best) continue;
                 best = distance;
                 goal = c.position;
             }
@@ -178,7 +178,7 @@ namespace hd {
         input.move = towards(game, goal);
         const auto can = game.interaction();
         const bool wanted =
-            can == Game::Interaction::Chest ||
+            can == Game::Interaction::Chest || can == Game::Interaction::RoomEvent ||
             (can == Game::Interaction::Bonfire && flatDistance(goal, game.dungeon().bonfire()) < 0.1f) ||
             (can == Game::Interaction::Descend && flatDistance(goal, game.dungeon().trapdoor()) < 0.1f);
         if (wanted && m_tick % 20 == 0) input.interact = true;
@@ -187,6 +187,13 @@ namespace hd {
             m_stuck = flatDistance(me, m_lastPlace) < 0.3f && !wanted ? m_stuck + 1 : 0;
             m_lastPlace = me;
         }
+        // Around a pillar it pushes straight against: a second to one side, by chance
+        if (m_stuck >= 2 && m_tick > m_asideUntil) {
+            m_asideUntil = m_tick + 60;
+            const float side = mge::hash2i(m_tick, 7, 0x51deu) % 2u == 0 ? 1.0f : -1.0f;
+            m_aside = glm::vec2(-input.move.y, input.move.x) * side - input.move * 0.3f;
+        }
+        if (m_tick < m_asideUntil) input.move = m_aside;
         if (m_stuck >= 2 && m_tick % 30 == 10) input.light = true;
         if (m_stuck >= 4 && m_tick % 30 == 20) {
             input.roll = true;

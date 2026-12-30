@@ -38,6 +38,12 @@ namespace hd {
             if (e.elite2 != Elite::None) e.health = e.maxHealth *= rules.secondEliteHealth;
             e.room = s.room;
             e.lurking = s.lurking;
+            if (s.champion) {
+                e.champion = true;
+                e.size = rules.champion.size;
+                e.health = e.maxHealth *= rules.champion.health;
+                e.damage *= rules.champion.damage;
+            }
         }
         m_bolts.clear();
         m_hazards.clear();
@@ -63,6 +69,7 @@ namespace hd {
         m_compass = false;
         m_seen.assign(std::size_t(m_dungeon.width() * m_dungeon.height()), 0);
         m_trapCooldown.assign(m_dungeon.traps().size(), 0.0f);
+        m_eventUses.assign(m_dungeon.events().size(), 0);
         m_rested = false;
         m_bossFight = false;
         m_secondWindsUsed = 0;

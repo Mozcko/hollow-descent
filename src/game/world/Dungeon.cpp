@@ -496,6 +496,25 @@ namespace hd {
             }
             case RoomType::Treasure:
                 m_chests.push_back({r.center(), 0.0f, ChestKind::Golden});
+                if (championOnFloor(m_depth)) { // The hardest of the floor's own that fights by hand
+                    mge::Pcg32 marks(mge::hash2i(int(m_depth), int(r.min.x * 64 + r.min.y), 0xc4a3u));
+                    EnemySpawn guard;
+                    int threat = -1;
+                    for (const RosterEntry& e : rosterOfDepth(m_depth))
+                        if (e.weight > 0 && !kRules.stats(e.kind).ranged && threatOf(e.kind) > threat) {
+                            threat = threatOf(e.kind);
+                            guard.kind = e.kind;
+                        }
+                    guard.position = r.center() + glm::vec3(0.0f, 0.0f, -2.0f);
+                    guard.room = int(i);
+                    guard.champion = true;
+                    const std::uint32_t kinds = std::uint32_t(Elite::Count) - 1;
+                    const std::uint32_t one = marks.nextBounded(kinds);
+                    guard.elite = Elite(1 + one);
+                    if (actOf(m_depth) >= 2) // Two marks only from stratum III, like any elite
+                        guard.elite2 = Elite(1 + (one + 1 + marks.nextBounded(kinds - 1)) % kinds);
+                    m_enemies.push_back(guard);
+                }
                 m_obstacles.push_back({r.center() + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
                 if (rng.nextFloat01() < 0.5f)
                     m_weapons.push_back(
@@ -677,17 +696,39 @@ namespace hd {
         {
             std::vector<std::size_t> loreRooms;
             for (std::size_t i = 1; i < m_rooms.size(); ++i)
-                if (m_rooms[i].type == RoomType::Normal || m_rooms[i].type == RoomType::Shrine ||
-                    m_rooms[i].type == RoomType::Treasure)
+                if ((m_rooms[i].type == RoomType::Normal || m_rooms[i].type == RoomType::Shrine ||
+                     m_rooms[i].type == RoomType::Treasure) &&
+                    m_rooms[i].area() > 4) // In a tiny one it could shut the door
                     loreRooms.push_back(i);
             const int targetTablets = std::min(2, int(loreRooms.size()));
             for (int t = 0; t < targetTablets; ++t) {
-                const std::size_t ri = loreRooms[rng.nextBounded(std::uint32_t(loreRooms.size()))];
+                const std::size_t pick = rng.nextBounded(std::uint32_t(loreRooms.size()));
+                const std::size_t ri = loreRooms[pick];
+                loreRooms.erase(loreRooms.begin() + std::ptrdiff_t(pick)); // Two could shut a small room
                 glm::vec3 p;
                 if (!spotIn(m_rooms[ri], 1.1f, p)) continue;
                 const int codexId = (m_depth - 1 + t * 4) % 10;
                 m_tablets.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, codexId});
                 m_obstacles.push_back({p + glm::vec3(0.0f, 0.7f, 0.0f), {1.0f, 1.4f, 0.8f}});
+            }
+        }
+        // Things to try, in one or two ordinary rooms, never the same twice on a floor. After everything
+        // else (but the lessons), so the rest of the floor doesn't depend on them
+        {
+            std::vector<std::size_t> rooms;
+            for (std::size_t i = 1; i < m_rooms.size(); ++i)
+                if (m_rooms[i].type == RoomType::Normal && m_rooms[i].area() > 4) // Room to walk round it
+                    rooms.push_back(i);
+            for (const float chance : {0.8f, 0.4f}) {
+                if (rooms.empty() || rng.nextFloat01() > chance) continue;
+                const std::size_t pick = rng.nextBounded(std::uint32_t(rooms.size()));
+                const auto kind = RoomEvent(rng.nextBounded(std::uint32_t(kRoomEventCount)));
+                glm::vec3 p;
+                if ((!m_events.empty() && m_events[0].kind == kind) || !spotIn(m_rooms[rooms[pick]], 1.9f, p))
+                    continue;
+                m_events.push_back({kind, p, float(rng.nextBounded(4)) * kPi * 0.5f});
+                m_obstacles.push_back({p + glm::vec3(0.0f, 0.5f, 0.0f), {1.2f, 1.0f, 1.2f}});
+                rooms.erase(rooms.begin() + std::ptrdiff_t(pick));
             }
         }
         // The lessons: two by the bonfire, then one in each of the nearest rooms with someone to try them on

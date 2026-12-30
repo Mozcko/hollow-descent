@@ -193,7 +193,8 @@ namespace hd {
         if (m_player.dead()) return Interaction::None;
         const float r = rules.player.interactRadius;
         for (const Chest& c : m_chests)
-            if (!c.opened && flatDistance(m_player.m_position, c.position) < r) return Interaction::Chest;
+            if (!c.opened && !guarded(c) && flatDistance(m_player.m_position, c.position) < r)
+                return Interaction::Chest;
         for (const WeaponPickup& w : m_weaponPickups)
             if (!w.taken && flatDistance(m_player.m_position, w.position) < r * 0.8f)
                 return Interaction::Weapon;
@@ -206,6 +207,7 @@ namespace hd {
         if (nearBonfire()) return Interaction::Bonfire;
         if (nearLyra()) return Interaction::Lyra;
         if (nearKrag()) return Interaction::Krag;
+        if (nearRoomEvent() >= 0) return Interaction::RoomEvent;
         if (nearTablet() >= 0) return Interaction::Tablet;
         if (flatDistance(m_player.m_position, m_dungeon.trapdoor()) < r && !bossAlive())
             return Interaction::Descend;

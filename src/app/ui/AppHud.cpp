@@ -263,6 +263,10 @@ namespace hd::app {
         for (const hd::Chest& ch : m_game->chests())
             if (!ch.opened && (m_game->seen(hd::Dungeon::cellAt(ch.position)) || m_game->compass()))
                 marker(ch.position, {1.0f, 0.9f, 0.4f, 1.0f}, cell * 0.4f);
+        for (std::size_t i = 0; i < d.events().size(); ++i)
+            if (m_game->roomEventUses(i) < hd::roomEventInfo(d.events()[i].kind).uses &&
+                m_game->seen(hd::Dungeon::cellAt(d.events()[i].position)))
+                marker(d.events()[i].position, {0.95f, 0.55f, 0.95f, 1.0f}, cell * 0.4f);
         for (const hd::TabletSpawn& tab : d.tablets())
             if (m_game->seen(hd::Dungeon::cellAt(tab.position)) || m_game->wayfinderBell())
                 marker(tab.position, {0.5f, 0.85f, 1.0f, 1.0f}, cell * 0.4f);
@@ -330,7 +334,7 @@ namespace hd::app {
             const hd::Enemy& e = g.enemies()[i];
             if (!e.alive() || hd::isBoss(e.kind)) continue;
             if (!g.dungeon().lineOfSight(g.player().position(), e.position)) continue; // Not through walls
-            const float scale = g.rules.stats(e.kind).scale;
+            const float scale = g.rules.stats(e.kind).scale * e.size;
             const bool locked = int(i) == m_lockedEnemy;
             if (e.health < e.maxHealth || locked || e.elite != hd::Elite::None)
                 if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0),
@@ -350,7 +354,7 @@ namespace hd::app {
         }
         if (m_lockedEnemy >= 0 && std::size_t(m_lockedEnemy) < g.enemies().size()) {
             const hd::Enemy& e = g.enemies()[std::size_t(m_lockedEnemy)];
-            const float scale = g.rules.stats(e.kind).scale;
+            const float scale = g.rules.stats(e.kind).scale * e.size;
             if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 1.3f * scale, 0), screen))
                 lozenge(*p, px(13.0f), glm::vec4(2.0f, 2.0f, 2.0f, 0.9f));
         }
@@ -374,6 +378,19 @@ namespace hd::app {
                    21.0f, mge::ui::Align::Center, true);
             thinBar({at, {w, px(9.0f)}}, boss.health / boss.maxHealth, m_bossGhost.ghost, kHealth, true);
             statusMarks(boss, {screen.x * 0.5f, at.y - px(30.0f)});
+        }
+
+        // The champion's, smaller, while it fights
+        if (const int c = g.championIndex();
+            c >= 0 && !g.bossFight() && g.enemies()[std::size_t(c)].aggressive()) {
+            const hd::Enemy& champion = g.enemies()[std::size_t(c)];
+            const float w = std::min(px(420.0f), screen.x * 0.4f);
+            const glm::vec2 at{(screen.x - w) * 0.5f, screen.y - px(46.0f)};
+            textIn({{at.x, at.y - px(28.0f)}, {w, px(24.0f)}}, hd::championName(g.depth()), ink::kText, 18.0f,
+                   mge::ui::Align::Center, true);
+            thinBar({at, {w, px(7.0f)}}, champion.health / champion.maxHealth,
+                    std::size_t(c) < m_enemyGhosts.size() ? m_enemyGhosts[std::size_t(c)].ghost : 0.0f,
+                    glm::vec4(0.95f, 0.65f, 0.1f, 1.0f), true);
         }
 
         if (m_screen == Screen::Game && !g.player().dead()) {
@@ -409,6 +426,9 @@ namespace hd::app {
             case hd::Game::Interaction::Merchant: prompt = "Talk to the Peddler"; break;
             case hd::Game::Interaction::Lyra: prompt = "Talk to Archivist Lyra"; break;
             case hd::Game::Interaction::Krag: prompt = "Talk to Forgemaster Krag"; break;
+            case hd::Game::Interaction::RoomEvent:
+                prompt = hd::roomEventInfo(g.dungeon().events()[std::size_t(g.nearRoomEvent())].kind).prompt;
+                break;
             case hd::Game::Interaction::Tablet: prompt = "Read carved tablet"; break;
             case hd::Game::Interaction::Bonfire:
                 prompt = g.restedHere() ? "The bonfire (level up)" : "Rest at the bonfire";
@@ -418,7 +438,12 @@ namespace hd::app {
                 break;
             case hd::Game::Interaction::None: break;
             }
-            if (!prompt.empty()) hudLine(screen.y - px(150.0f), prompt, "Interact");
+            if (!prompt.empty())
+                hudLine(screen.y - px(150.0f), prompt, "Interact");
+            else
+                for (const hd::Chest& c : g.chests())
+                    if (!c.opened && glm::distance(c.position, g.player().position()) < 2.2f && g.guarded(c))
+                        hudLine(screen.y - px(150.0f), "It won't open while its guardian lives", nullptr);
         }
         if (m_messageTimer > 0.0f) hudLine(px(130.0f), m_message, nullptr);
         if (g.lesson() != hd::Lesson::Count && m_screen == Screen::Game && !g.player().dead())

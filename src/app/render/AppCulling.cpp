@@ -32,7 +32,8 @@ namespace hd::app {
     void HollowDescentApp::eachActor(const std::function<void(hd::Actor&, const mge::Sphere&)>& visit) {
         for (std::size_t i = 0; i < m_enemyViews.size() && i < m_game->enemies().size(); ++i) {
             const hd::Enemy& e = m_game->enemies()[i];
-            visit(m_enemyViews[i].actor, boundsOf(enemyPose(i).position, m_game->rules.stats(e.kind).scale));
+            visit(m_enemyViews[i].actor,
+                  boundsOf(enemyPose(i).position, m_game->rules.stats(e.kind).scale * e.size));
         }
         for (std::size_t i = 0; i < m_chestActors.size() && i < m_game->chests().size(); ++i)
             visit(m_chestActors[i], boundsOf(m_game->chests()[i].position, 1.0f));

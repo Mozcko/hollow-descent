@@ -397,6 +397,32 @@ namespace hd {
         float venomDamage = 10.0f, venomTime = 6.0f, venomDps = 8.0f;
     };
 
+    // The things to try in ordinary rooms
+    struct EventRules {
+        float springHeal = 0.4f; // Of the health
+        float basinBlood = 0.2f;
+        int basinSouls = 20; // x (floor + 1) x the time it is asked
+        int urnSouls = 18, nestSouls = 25;
+        float baitChance = 0.35f;
+        float echoScream = 18.0f; // Metres
+    };
+
+    // One creature a stratum, grown and marked (twice from stratum III), before the golden chest of its floor
+    struct ChampionRules {
+        float health = 2.6f, damage = 1.15f, souls = 6.0f, size = 1.3f;
+    };
+    inline bool championOnFloor(int depth) {
+        return depth == 2 || depth == 4 || depth == 6 || depth == 7;
+    }
+    inline std::string_view championName(int depth) {
+        switch (actOf(depth)) {
+        case 0: return "The Ration Eater";
+        case 1: return "The Unlocked";
+        case 2: return "Slag, First to Cool";
+        default: return "The Last Heartbeat";
+        }
+    }
+
     struct Rules {
         PlayerRules player;
         std::array<EnemyStats, kEnemyKindCount> enemies{{
@@ -434,6 +460,8 @@ namespace hd {
               spikeEnemyDamage = 30.0f;
         float fireDps = 14.0f;
         RiskRules risk;
+        EventRules events;
+        ChampionRules champion;
         // Creatures
         float leapTime = 0.45f;         // In the air
         float ambushMargin = 3.0f;      // Metres into the room before an ambush springs

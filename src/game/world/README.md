@@ -8,7 +8,7 @@ It provides:
   `roomAt(cell)`, `toString()` (an ASCII picture for debugging).
 - **What the view draws**: `pieces()` (floors, walls, gates, pillars, furniture), and what the rules place:
   the floor's creatures (its roster, by a threat budget per room), chests, weapons, breakable props, 5 floor items, spike traps, friendly NPCs
-  (Archivist Lyra, Forgemaster Krag, the Peddler), and carved Lore Tablets (`tablets()`).
+  (Archivist Lyra, Forgemaster Krag, the Peddler), carved Lore Tablets (`tablets()`, never two in a room) and things to try (`events()`, only in rooms with space to walk round them).
 - **Physics**: `collider()` (boxes for capsule moves and raycasts), `navmesh()` (paths for the creatures),
   `lineOfSight(a, b)`.
 - **State that changes**: the gates of the boss room and of the challenge room, one at a time (`setGatesClosed(closed, room)`), and broken props (`breakProp`).

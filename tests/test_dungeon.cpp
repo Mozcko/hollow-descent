@@ -199,7 +199,7 @@ TEST_CASE("Each floor fields its own roster: fewer, harder creatures deeper, at 
                 const std::size_t room = std::size_t(e.room);
                 ++perRoom[room];
                 budget[room] += threatOf(e.kind);
-                if (e.elite != Elite::None) ++elites[room];
+                if (e.elite != Elite::None && !e.champion) ++elites[room]; // Champions: test_events.cpp
                 threat[depth - 1] += threatOf(e.kind);
                 count[depth - 1] += 1.0;
             }

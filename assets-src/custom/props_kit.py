@@ -658,6 +658,146 @@ def item_frost_flask():
     return [p.object()]
 
 
+# --- Things to try in the rooms (src/game/core/RoomEvents.h): 1.2 x 1.2 m at most, front -Y -----------------------------
+def event_spring():
+    """Water rising in a round stone bowl, moss on its rim."""
+    p = hb.Part("prop_event_spring")
+    p.tube((0, 0, 0), (0, 0, 0.42), 0.6, 0.55, "stone", sides=10)
+    p.tube((0, 0, 0.40), (0, 0, 0.50), 0.62, 0.60, "stone_light", sides=10)
+    p.tube((0, 0, 0.49), (0, 0, 0.515), 0.50, 0.50, "water", sides=10)
+    p.tube((0, 0.1, 0.45), (0, 0.1, 0.95), 0.16, 0.10, "stone_dark", sides=7)
+    p.ball((0, 0.1, 0.98), 0.14, "water", scale=(1, 1, 0.7))
+    for x in (-0.12, 0.12):
+        p.tube((x * 0.6, 0.02, 0.95), (x * 1.6, -0.14, 0.5), 0.03, 0.045, "soul", sides=5)
+    for a in (0.4, 1.7, 2.9, 4.4):
+        p.ball((math.cos(a) * 0.57, math.sin(a) * 0.57, 0.48), 0.11, "moss", scale=(1.2, 1.2, 0.5))
+    return [p.object()]
+
+
+def event_basin():
+    """A bowl of blood on a thorned stem, a knife across its rim."""
+    p = hb.Part("prop_event_basin")
+    p.tube((0, 0, 0), (0, 0, 0.1), 0.42, 0.36, "stone_dark", sides=8)
+    p.tube((0, 0, 0.08), (0, 0, 0.7), 0.13, 0.17, "iron_dark", sides=6)
+    for k in range(6):
+        a = k * 1.05
+        z = 0.2 + 0.07 * k
+        p.tube((math.cos(a) * 0.1, math.sin(a) * 0.1, z), (math.cos(a) * 0.3, math.sin(a) * 0.3, z + 0.1), 0.03, 0.0,
+               "iron", sides=4)
+    p.tube((0, 0, 0.68), (0, 0, 0.92), 0.2, 0.46, "stone_dark", sides=9)
+    p.tube((0, 0, 0.90), (0, 0, 0.935), 0.39, 0.39, "blood", sides=9)
+    p.box((0.12, -0.34, 0.95), (0.5, 0.07, 0.03), "steel_light", rot=(0, 0, 0.35))
+    p.box((-0.16, -0.44, 0.95), (0.16, 0.06, 0.05), "leather_dark", rot=(0, 0, 0.35))
+    p.tube((0.2, -0.38, 0.9), (0.2, -0.4, 0.62), 0.03, 0.015, "blood", sides=4)
+    return [p.object()]
+
+
+def event_urns():
+    """Three sealed urns on a slab: one cracked, one with its lid off."""
+    p = hb.Part("prop_event_urns")
+    p.box((0, 0, 0.06), (1.2, 0.9, 0.12), "stone_dark")
+    for x, y, s, c in ((-0.36, 0.08, 1.0, "rust"), (0.08, 0.16, 1.2, "slate"), (0.4, -0.14, 0.85, "rust")):
+        z = 0.11
+        prev = (0.13, z)
+        for r, h in ((0.24, 0.2), (0.25, 0.38), (0.12, 0.55), (0.16, 0.62)):
+            p.tube((x, y, prev[1]), (x, y, z + h * s), prev[0] * s, r * s, c, sides=8)
+            prev = (r, z + h * s)
+        p.tube((x, y, z + 0.28 * s), (x, y, z + 0.33 * s), 0.256 * s, 0.256 * s, "bone_old", sides=8)
+        if x < 0.3:
+            p.tube((x, y, prev[1] - 0.01), (x, y, prev[1] + 0.05), 0.17 * s, 0.1 * s, "wood_dark", sides=8)
+        else:
+            p.tube((x, y, prev[1] - 0.01), (x, y, prev[1] + 0.005), 0.12 * s, 0.12 * s, "ink", sides=8)
+    p.tube((0.12, -0.3, 0.115), (0.12, -0.3, 0.16), 0.13, 0.09, "wood_dark", sides=8)
+    return [p.object()]
+
+
+def event_fallen():
+    """What is left of a delver against a rock: bones under a cloak, a pack, a broken blade."""
+    p = hb.Part("prop_event_fallen")
+    p.ball((0, 0.36, 0.3), 0.42, "stone_dark", scale=(1.25, 0.6, 1.0))
+    p.box((0, 0.1, 0.32), (0.44, 0.26, 0.6), "cloth_crimson", rot=(-0.25, 0, 0), taper=0.75)
+    p.ball((0.03, 0.06, 0.72), 0.13, "bone", scale=(0.9, 1.0, 1.05))
+    for s in (-1, 1):
+        p.box((s * 0.045 + 0.03, -0.065, 0.72), (0.045, 0.03, 0.045), "eye_dark")
+        p.tube((s * 0.12, 0.0, 0.08), (s * 0.2, -0.48, 0.07), 0.05, 0.035, "bone_old", sides=5)
+        p.box((s * 0.2, -0.52, 0.08), (0.12, 0.2, 0.14), "leather_dark")
+        p.tube((s * 0.2, 0.05, 0.5), (s * 0.34, -0.12, 0.12), 0.035, 0.03, "bone_old", sides=5)
+    p.box((0.46, 0.05, 0.2), (0.3, 0.32, 0.4), "leather", rot=(0, 0.12, 0.2), taper=0.85)
+    p.box((0.44, 0.03, 0.40), (0.32, 0.34, 0.08), "leather_dark", rot=(0, 0.12, 0.2))
+    p.box((-0.40, -0.18, 0.1), (0.06, 0.62, 0.025), "steel", rot=(0.1, 0, 0.25))
+    p.box((-0.33, -0.46, 0.08), (0.22, 0.05, 0.05), "bronze", rot=(0, 0, 0.25))
+    return [p.object()]
+
+
+def event_anvil():
+    """A split anvil on a stump, fire in the crack."""
+    p = hb.Part("prop_event_anvil")
+    p.tube((0, 0, 0), (0, 0, 0.45), 0.36, 0.3, "wood_dark", sides=8)
+    p.tube((0, 0, 0.3), (0, 0, 0.36), 0.335, 0.33, "iron_dark", sides=8)
+    p.box((0, 0, 0.52), (0.5, 0.34, 0.16), "iron_dark", taper=0.7)
+    for s in (-1, 1):
+        p.box((s * 0.22, 0, 0.72), (0.40, 0.32, 0.26), "iron", rot=(0, s * 0.1, 0))
+    p.box((0, 0, 0.70), (0.10, 0.26, 0.24), "ember")
+    p.tube((-0.40, 0, 0.74), (-0.62, 0, 0.78), 0.12, 0.01, "iron", sides=6)
+    p.tube((0.3, -0.05, 0.86), (0.05, 0.12, 0.88), 0.025, 0.025, "wood", sides=5)
+    p.box((0.32, -0.06, 0.89), (0.12, 0.2, 0.1), "steel", rot=(0, 0, -0.6))
+    return [p.object()]
+
+
+def event_scales():
+    """A tall balance: a skull weighs in one pan, gold in the other."""
+    p = hb.Part("prop_event_scales")
+    p.tube((0, 0, 0), (0, 0, 0.12), 0.42, 0.34, "stone_dark", sides=8)
+    p.tube((0, 0, 0.1), (0, 0, 1.45), 0.06, 0.045, "bronze", sides=6)
+    p.ball((0, 0, 1.48), 0.09, "gold")
+    p.tube((-0.46, 0, 1.30), (0.46, 0, 1.44), 0.03, 0.03, "bronze", sides=5)
+    for x, top, c in ((-0.46, 1.30, "bone"), (0.46, 1.44, "gold")):
+        pan = top - 0.62
+        for a in (0.5, 2.6, 4.7):
+            p.tube((x, 0, top), (x + math.cos(a) * 0.17, math.sin(a) * 0.17, pan), 0.01, 0.01, "gold", sides=3)
+        p.tube((x, 0, pan - 0.05), (x, 0, pan + 0.02), 0.10, 0.2, "bronze", sides=9)
+        p.ball((x, 0, pan + 0.07), 0.1, c, scale=(1, 1, 0.9))
+    return [p.object()]
+
+
+def event_nest():
+    """A mound of flesh and web, pale eggs in it."""
+    rng = random.Random(11)
+    p = hb.Part("prop_event_nest")
+    p.ball((0, 0, 0.12), 0.6, "skin_drowned", scale=(1.0, 0.95, 0.5), detail=2)
+    for k in range(9):
+        a = k * 0.7
+        r = 0.5 + rng.uniform(-0.05, 0.06)
+        p.tube((math.cos(a) * 0.3, math.sin(a) * 0.3, 0.3), (math.cos(a) * r, math.sin(a) * r, 0.0), 0.07, 0.04, "blood",
+               sides=5)
+    for x, y, z, r in ((0, 0.05, 0.45, 0.2), (-0.26, -0.1, 0.36, 0.16), (0.25, -0.12, 0.36, 0.17), (0.12, 0.3, 0.34, 0.14),
+                       (-0.2, 0.26, 0.34, 0.14), (0.02, -0.34, 0.3, 0.13)):
+        p.ball((x, y, z), r, "bone", scale=(0.85, 0.85, 1.2))
+        p.ball((x, y - r * 0.62, z + 0.02), r * 0.4, "poison", scale=(1, 0.6, 1.2))
+    return [p.object()]
+
+
+def event_cage():
+    """An iron cage on a plinth, a soul held in it."""
+    p = hb.Part("prop_event_cage")
+    p.box((0, 0, 0.1), (0.9, 0.9, 0.2), "stone_dark", taper=0.9)
+    p.tube((0, 0, 0.19), (0, 0, 0.25), 0.4, 0.4, "iron_dark", sides=8)
+    for k in range(8):
+        a = k * math.pi / 4 + math.pi / 8
+        x, y = math.cos(a) * 0.36, math.sin(a) * 0.36
+        p.tube((x, y, 0.22), (x, y, 1.05), 0.022, 0.022, "iron", sides=4)
+        p.tube((x, y, 1.04), (0, 0, 1.36), 0.022, 0.022, "iron", sides=4)
+    p.tube((0, 0, 0.66), (0, 0, 0.70), 0.375, 0.375, "iron_dark", sides=8, caps=False)
+    p.tube((0, 0, 1.02), (0, 0, 1.07), 0.375, 0.375, "iron_dark", sides=8, caps=False)
+    p.ball((0, 0, 1.38), 0.07, "iron_dark")
+    p.tube((0, 0, 0.24), (0, 0, 0.55), 0.03, 0.15, "soul_deep", sides=6)  # The echo, standing on nothing much
+    p.ball((0, 0, 0.66), 0.19, "soul", scale=(0.9, 0.9, 1.15))
+    p.tube((0, 0, 0.8), (0.05, 0, 1.0), 0.1, 0.0, "soul", sides=5)
+    for s in (-1, 1):
+        p.box((s * 0.07, -0.16, 0.7), (0.05, 0.05, 0.07), "eye_dark")
+    return [p.object()]
+
+
 def hand_flask():
     """The Crimson Flask the hero drinks from (held in the hand while drinking): a round glass belly of glowing
     red, a glass neck, a bronze collar and a cork. The grip (the origin) is the belly's middle; the neck points
@@ -751,6 +891,14 @@ PROPS = {
     "prop_item_soul_shard": item_soul_shard,
     "prop_item_venom_dart": item_venom_dart,
     "prop_lore_tablet": lore_tablet,
+    "prop_event_spring": event_spring,
+    "prop_event_basin": event_basin,
+    "prop_event_urns": event_urns,
+    "prop_event_fallen": event_fallen,
+    "prop_event_anvil": event_anvil,
+    "prop_event_scales": event_scales,
+    "prop_event_nest": event_nest,
+    "prop_event_cage": event_cage,
     "prop_chest": lambda: chest(),
     "prop_chest_gold": lambda: chest("_gold"),
     "prop_chest_cursed": lambda: chest("_cursed"),

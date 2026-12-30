@@ -379,6 +379,50 @@ namespace hd::app {
             startDialogue(std::move(d), VoiceProfile::Tablet, Screen::Game);
             break;
         }
+        case EventKind::RoomEventUsed: {
+            const auto kind = hd::RoomEvent(e.value);
+            const auto outcome = hd::EventOutcome(e.subject);
+            const glm::vec3 at = e.position + glm::vec3(0.0f, 0.9f, 0.0f);
+            // A curse says its own name; the rest is told here
+            if (outcome != hd::EventOutcome::Cursed)
+                showMessage(std::string(hd::roomEventSays(kind, outcome)), 3.5f);
+            if (outcome == hd::EventOutcome::Refused) {
+                play(m_sndClick, 0.4f);
+                break;
+            }
+            if (outcome == hd::EventOutcome::Ambush) m_shake = std::max(m_shake, 0.3f);
+            switch (kind) {
+            case hd::RoomEvent::Spring:
+                m_wisps.burst(50, at);
+                play(m_sndDrink, 0.6f, e.position);
+                break;
+            case hd::RoomEvent::BloodBasin:
+                m_blood.burst(60, at);
+                play(m_sndSouls, 0.6f, e.position);
+                break;
+            case hd::RoomEvent::CrackedAnvil:
+                m_sparks.burst(60, at);
+                play(m_sndForge, 0.7f, e.position);
+                break;
+            case hd::RoomEvent::Nest:
+                m_embers.burst(90, at);
+                play(m_sndBoom, 0.5f, e.position);
+                break;
+            case hd::RoomEvent::CagedEcho:
+                m_wisps.burst(90, at);
+                play(m_sndSecondWind, 0.6f, e.position, 1.3f);
+                break;
+            default:
+                m_chips.burst(24, at);
+                play(m_sndPickup, 0.6f, e.position);
+                break;
+            }
+            break;
+        }
+        case EventKind::ChampionSlain:
+            showMessage(std::string(hd::championName(e.value)) + " falls", 3.5f);
+            slowMotion(0.35f, 0.7f);
+            break;
         case EventKind::LessonRead: {
             const hd::LessonInfo info = hd::lessonInfo(hd::Lesson(e.value));
             m_lessonText = withKeys(info.text); // The page only points to it

@@ -189,6 +189,8 @@ namespace hd {
         NpcTalked,       // value = lore::NpcKind
         TabletRead,      // value = codexId (0..9)
         LessonRead,      // value = Lesson
+        RoomEventUsed,   // value = RoomEvent, subject = EventOutcome
+        ChampionSlain,   // value = depth
         LessonLearned    // value = Lesson
     };
     // Something for sale at a soul altar or the Peddler
@@ -310,6 +312,7 @@ namespace hd {
             Lyra,
             Krag,
             Tablet,
+            RoomEvent,
             Bonfire,
             Descend
         };
@@ -318,7 +321,11 @@ namespace hd {
         bool nearForge() const;
         bool nearLyra() const;
         bool nearKrag() const;
-        int nearTablet() const; // Index into dungeon().tablets(), or -1
+        int nearRoomEvent() const; // Index into dungeon().events(), or -1
+        int roomEventUses(std::size_t i) const { return m_eventUses[i]; }
+        bool guarded(const Chest& chest) const; // Its champion lives
+        int championIndex() const;              // The floor's, alive, or -1
+        int nearTablet() const;                 // Index into dungeon().tablets(), or -1
         bool nearShop(Shop shop) const;
         // The floor's wares (empty without that shop); buy() needs the souls and to stand by it
         const std::vector<ShopItem>& stock(Shop shop) const { return m_stock[std::size_t(shop)]; }
@@ -387,6 +394,8 @@ namespace hd {
         void breakProp(int prop);
         // GameRisk.cpp: challenge rooms, curses, pacts
         void startChallenge(int room);
+        void useRoomEvent(int index);
+        void brood(const glm::vec3& centre, int count);
         void learn(Lesson l); // Done against a creature, while it was the goal
         void updateChallenge();
         void sendWave();
@@ -453,6 +462,7 @@ namespace hd {
         std::string m_lastHurt;
         Lesson m_lesson = Lesson::Count;
         std::array<bool, kLessonCount> m_learnt{};
+        std::vector<int> m_eventUses; // Of each of the floor's events
         int m_challengeRoom = -1, m_challengeWave = 0;
         float m_challengeTimer = 0.0f;
         int m_secondWindsUsed = 0;                    // This floor

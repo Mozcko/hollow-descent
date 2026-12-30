@@ -129,7 +129,7 @@ namespace hd::app {
             m_lockedEnemy = -1;
             m_camera.clearLockOn();
         } else {
-            const float scale = m_game->rules.stats(enemy.kind).scale;
+            const float scale = m_game->rules.stats(enemy.kind).scale * enemy.size;
             m_camera.setLockOnTarget(enemy.position + glm::vec3(0.0f, 1.3f * scale, 0.0f));
         }
     }

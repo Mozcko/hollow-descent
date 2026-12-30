@@ -24,7 +24,7 @@
 - **Lore & Audio:** Auto-played first-time Prologue (`Progress`), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
-- **Look:** 228 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
+- **Look:** 236 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
 - **Atmosphere (2026-12-29):** the owner's choice, on top of the flat low poly: mist lit by the torches, contact shadows, a
@@ -86,6 +86,9 @@
 - Engine gaps (fix in miniGameEngine, not here): glTF upload decodes every image even if unused. Closed by v2.1.0 and
   not used here yet: textures shared between models (`TextureCache`), morph targets and faces (`Face`).
 
+- Room events and champions (2026-12-30): one or two of eight things to try on most floors (spring, blood basin, urns, fallen
+  delver, cracked anvil, scales, nest, caged echo), and a champion on floors 2, 4, 6 and 7: a creature of the floor, 1.3 times
+  the size, marked (twice from stratum III), whose death opens the golden chest and offers a rare relic. To judge in play.
 - What the bot says (2026-12-30, `hd_bot 120`, a middling player that never shops or forges): 30 % of runs won on the first
   level, 16 % on level 4 and 6 % on level 8. Nearly every death is on floors 1 to 3, the floor 2 boss above all (more than half of
   those who reach it); nobody who reaches floor 5 dies after it. The builds outgrow the deep floors: ask the owner before

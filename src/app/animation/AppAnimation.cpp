@@ -306,7 +306,7 @@ namespace hd::app {
                     a.play(named(v.zombie ? "Zombie_Idle_Loop" : "Sword_Idle"), m_clock, true, 0.25f);
                     break;
                 }
-                const Gait gait = gaitFor(v.speed, stats.scale, v.zombie);
+                const Gait gait = gaitFor(v.speed, stats.scale * e.size, v.zombie);
                 const int clip = named(gait.clip);
                 const bool backwards = e.state == EnemyState::Retreat;
                 const float before = v.runTime;
@@ -323,7 +323,7 @@ namespace hd::app {
                 // The tell: a glint just before the blow
                 if (windup - e.timer < 0.3f && v.glintedAttack != e.attacks) {
                     v.glintedAttack = e.attacks;
-                    m_glint.burst(14, e.position + glm::vec3(0.0f, 1.9f * stats.scale, 0.0f) +
+                    m_glint.burst(14, e.position + glm::vec3(0.0f, 1.9f * stats.scale * e.size, 0.0f) +
                                           e.forward() * 0.3f);
                     play(m_sndTell, 0.35f, e.position);
                 }
@@ -367,10 +367,10 @@ namespace hd::app {
                     1.7f * std::sin(std::clamp(e.timer / rules.leapTime, 0.0f, 1.0f) * glm::pi<float>());
             warnArea(v, e, dt);
             // Out of view its pose is never seen: only its place, crossfades, sounds and timers go on
-            if (nearView(boundsOf(drawn.position, stats.scale)))
-                a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale);
+            if (nearView(boundsOf(drawn.position, stats.scale * e.size)))
+                a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale * e.size);
             else
-                a.advance(m_registry, dt, drawn.position, drawn.yaw, glm::vec3(stats.scale));
+                a.advance(m_registry, dt, drawn.position, drawn.yaw, glm::vec3(stats.scale * e.size));
             if (v.aura) {
                 if (!e.alive() && v.auraEmitter.emitting()) v.auraEmitter.stop();
                 v.auraEmitter.update(dt, e.position + glm::vec3(0.0f, 0.8f, 0.0f));

@@ -13,7 +13,8 @@ Nothing carries over between runs except *options*: new classes and later starti
 
 - **Floors** (`src/game/world/Dungeon.*`): rooms and corridors on a 4 m grid; a bonfire room, a
   treasure room (golden chest), sometimes a shrine (cursed relics and pacts), a challenge room, cursed chests, a 4×4 boss room with gates; spike traps,
-  breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
+  one or two **things to try** in ordinary rooms (a blood basin, a cracked anvil, a caged echo…), a **champion** a stratum
+  before the golden chest, breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
 - **Combat** (`src/game/run/Game*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
   hitstop and knockback, parries that open enemies to a riposte, backstabs, roll-cancels, guard breaks.
 - **Classes** are where a run starts – attributes, weapon, armour and one lasting trait: Knight (sword and shield;
@@ -72,6 +73,12 @@ in the boss room.
 | Map | M / Tab | Back |
 | Pause | Esc | Start |
 
+Every key and button can be changed in Settings → Controls (kept in `controls.cfg`, beside `settings.cfg`).
+
+**If something goes wrong**, the game's folder (`~/.local/share/hollow-descent/hollow-descent` on Linux,
+`%APPDATA%\hollow-descent\hollow-descent` on Windows) holds `log.txt`, `log_previous.txt` and a report per crash in
+`crashes/`. They stay on your computer: attach them to an issue if you want to.
+
 ## Build and run
 
 Needs CMake ≥ 3.25, a C++17 compiler, Ninja, `glslang`, GLM and stb (`libglm-dev libstb-dev glslang-tools` on
@@ -118,6 +125,6 @@ The code is organised by system, and every folder under `src/` has a README with
 
 ## Credits
 
-All 228 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
+All 236 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
 character skeletons use the standalone 65-bone `tools/blender/universal_rig.glb` with the Universal Animation Library
 (`assets/anim/`). Obsolete KayKit, Quaternius placeholders, and `qwen-art/` assets have been removed.

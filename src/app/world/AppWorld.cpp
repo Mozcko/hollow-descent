@@ -344,6 +344,11 @@ namespace hd::app {
             spawnHero(m_krag, hd::PlayerClass::Barbarian, {Race::Orc, false}, kragArmor);
             m_kragYaw = 0.0f;
         }
+        // Things to try
+        for (const hd::RoomEventSpawn& ev : d.events()) {
+            const std::string model(hd::roomEventInfo(ev.kind).model);
+            if (m_kit.hasModel(model)) place(m_kit.model(model), ev.position, ev.yaw, 1.0f);
+        }
         // Carved lore tablets
         for (const hd::TabletSpawn& tab : d.tablets())
             if (m_kit.hasModel("prop_lore_tablet"))

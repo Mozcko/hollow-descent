@@ -28,6 +28,8 @@ namespace hd {
         glm::vec3 m_next{0.0f}, m_pathGoal{0.0f};
         glm::vec3 m_lastPlace{0.0f};
         int m_stuck = 0;
+        int m_asideUntil = 0; // Going around something until then
+        glm::vec2 m_aside{0.0f};
         int m_target = -1, m_targetTick = 0; // Whom it fights, and when it last hurt them
         float m_targetHealth = 0.0f;
         int m_given = -1, m_givenUntil = 0; // Whom it gave up on, and until when

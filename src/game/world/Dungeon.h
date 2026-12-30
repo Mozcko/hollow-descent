@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/core/RoomEvents.h"
 #include "game/core/Types.h"
 
 #include <mge/core/nav/NavMesh.h>
@@ -94,7 +95,8 @@ namespace hd {
         float yaw = 0.0f;
         int room = -1;
         Elite elite = Elite::None, elite2 = Elite::None;
-        bool lurking = false; // Part of an ambush
+        bool lurking = false;  // Part of an ambush
+        bool champion = false; // Guards the golden chest (ChampionRules)
     };
 
     enum class ChestKind : std::uint8_t {
@@ -125,6 +127,13 @@ namespace hd {
         float yaw = 0.0f;
         int codexId = 0;
         int lesson = -1; // One of the first floor's lessons (core/Lessons.h) instead of the codex
+    };
+
+    // Something to try (core/RoomEvents.h)
+    struct RoomEventSpawn {
+        RoomEvent kind = RoomEvent::Spring;
+        glm::vec3 position{0.0f};
+        float yaw = 0.0f;
     };
 
     // A 4 × 4 m tile of spikes that rises and sinks in a cycle
@@ -219,6 +228,7 @@ namespace hd {
         bool hasKrag() const { return m_hasKrag; }
         glm::vec3 krag() const { return m_krag; }
         const std::vector<TabletSpawn>& tablets() const { return m_tablets; }
+        const std::vector<RoomEventSpawn>& events() const { return m_events; }
         const std::vector<SpikeTrap>& traps() const { return m_traps; }
         const std::vector<BreakableSpawn>& breakables() const { return m_breakables; }
         const std::vector<Gate>& gates() const { return m_gates; }
@@ -276,6 +286,7 @@ namespace hd {
         bool m_hasLyra = false, m_hasKrag = false;
         glm::vec3 m_lyra{0.0f}, m_krag{0.0f};
         std::vector<TabletSpawn> m_tablets;
+        std::vector<RoomEventSpawn> m_events;
         std::vector<SpikeTrap> m_traps;
         std::vector<BreakableSpawn> m_breakables;
         std::vector<bool> m_broken;

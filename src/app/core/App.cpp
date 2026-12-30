@@ -132,6 +132,10 @@ namespace hd::app {
                         m_game->setPlayer(c.position + glm::vec3(0.0f, 0.0f, 1.5f), glm::pi<float>());
                         break;
                     }
+            if (const char* event = std::getenv("HD_EVENT")) // Before that thing to try, if the floor has it
+                for (const hd::RoomEventSpawn& ev : m_game->dungeon().events())
+                    if (int(ev.kind) == std::atoi(event))
+                        m_game->setPlayer(ev.position + glm::vec3(0.0f, 0.0f, 1.3f), glm::pi<float>());
             if (const char* lesson = std::getenv("HD_LESSON")) // Before the tablet of that lesson
                 for (const hd::TabletSpawn& tab : m_game->dungeon().tablets())
                     if (tab.lesson == std::atoi(lesson))
