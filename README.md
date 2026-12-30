@@ -25,9 +25,10 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Enemies**: 10 ordinary native abyss creatures (Crawler, Skitterer, Carapace, Crystal Stalker, Bone Lancer, Echo,
   Acid Spitter, Rusted Husk, Forge Golem, Hollow Shade) across stratum-aware rosters; elites (burning, armored, swift,
   explosive); 6 bosses (Shellback, Echo Matron, Gilded Stalker, Abyssal Weaver, Forge Colossus, Hollow Warden).
-- **Relics**: 32 (common, rare, cursed); every chest, shrine and boss offers three to choose from. Numeric
-  **34 relics, 8 fusions** (two relics held together make a third) and statuses that react with each other;
-  relics stack with diminishing returns, a few stack linearly, abilities and cursed pacts are once per run.
+- **Relics**: 34 (common, rare, cursed) and 8 fusions (two relics held together make a third); every chest, shrine and
+  boss offers three to choose from. Numeric relics stack with diminishing returns, a few stack linearly, abilities and
+  cursed pacts are once per run.
+- **Statuses**: burning, poison, frost and open wounds, that react with each other and with heavy or critical blows.
 - **Consumables** (11; C / D-pad down uses the one marked in the inventory; up to 9 of each): Ember Oil, Ash Ward,
   Soul Lure, Clear Draught, Firebomb, Throwing Knife, Frost Flask (slows), Iron Elixir, Arcane Tonic, Soul Shard,
   and Venom Dart (poisons).

@@ -379,6 +379,7 @@ def echo_storm(p):
     _wreath(p)
     for k, r in enumerate((0.05, 0.075, 0.10)):
         ring_of(p, 0.09 + 0.065 * k, r, "soul" if k != 1 else "curse", n=10, thick=0.009)
+    p.tube((0, 0, 0.02), (0, 0, 0.15), 0.012, 0.008, "gold", sides=6)
     p.ball((0, 0, 0.155), 0.036, "soul")
 
 
