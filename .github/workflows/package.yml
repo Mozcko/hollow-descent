@@ -63,16 +63,33 @@ jobs:
           (cd out && zip -qr ../hollow-descent-windows-x86_64.zip hollow-descent)
           objdump -p out/hollow-descent/hollow_descent.exe | awk '/DLL Name/ {print $3}' | tee dlls.txt
           ! grep -E "^lib" dlls.txt # Nothing a player would have to install
-      - name: Unpack and start it (software Vulkan)
-        env: { SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
-        run: |
-          set -o pipefail
-          mkdir -p /tmp/try && unzip -q hollow-descent-windows-x86_64.zip -d /tmp/try
-          mv assets assets-hidden
-          # A player's graphics driver brings vulkan-1.dll; here MSYS2's, only for this try
-          [ -f /ucrt64/bin/vulkan-1.dll ] || cp /ucrt64/bin/libvulkan-1.dll /ucrt64/bin/vulkan-1.dll
-          export VK_DRIVER_FILES=$(cygpath -w "$(ls /ucrt64/share/vulkan/icd.d/lvp_icd*.json)")
-          cd /tmp && try/hollow-descent/hollow_descent.exe | tee log.txt
-          ! grep -E "\[(ERROR|FATAL)" log.txt
       - uses: actions/upload-artifact@v4
         with: { name: hollow-descent-windows, path: hollow-descent-windows-x86_64.zip, compression-level: 0 }
+
+  # Apart from the build, so that it can be run again by itself
+  windows-start:
+    needs: windows
+    runs-on: windows-latest
+    defaults:
+      run: { shell: "msys2 {0}" }
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: unzip mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader mingw-w64-ucrt-x86_64-vulkan-tools
+      - uses: actions/download-artifact@v4
+        with: { name: hollow-descent-windows }
+      - name: Unpack and start it (software Vulkan)
+        env: { SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120", SDL_LOGGING: "gpu=debug,*=warn" }
+        run: |
+          set -o pipefail
+          unzip -q hollow-descent-windows-x86_64.zip
+          # A player's graphics driver brings vulkan-1.dll and registers itself; here MSYS2's. The loader ignores
+          # VK_DRIVER_FILES for an administrator, which is what the runner is
+          ls /ucrt64/bin/*vulkan* /ucrt64/share/vulkan/icd.d
+          [ -f /ucrt64/bin/vulkan-1.dll ] || cp /ucrt64/bin/libvulkan-1.dll /ucrt64/bin/vulkan-1.dll
+          icd=$(cygpath -w "$(ls /ucrt64/share/vulkan/icd.d/lvp_icd*.json)")
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$icd" /t REG_DWORD /d 0 /f
+          vulkaninfo --summary || true
+          hollow-descent/hollow_descent.exe 2>&1 | tee log.txt
+          ! grep -E "\[(ERROR|FATAL)" log.txt
