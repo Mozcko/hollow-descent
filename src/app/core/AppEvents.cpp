@@ -266,6 +266,34 @@ namespace hd::app {
             showMessage(m_game->player().maxFlasks() == 0 ? "The Pact forbids flasks" : "No flasks left",
                         1.5f);
             break;
+        case EventKind::ChallengeWave:
+            if (e.value == 0) {
+                showMessage("The gates shut. Something answers", 2.5f);
+            } else {
+                showMessage("Wave " + std::to_string(e.value) + " of " +
+                                std::to_string(m_game->rules.risk.challengeWaves),
+                            2.0f);
+                m_shake = std::max(m_shake, 0.2f);
+            }
+            break;
+        case EventKind::ChallengeWon:
+            showMessage("The challenge is met", 2.5f);
+            play(m_sndRest, 0.5f);
+            break;
+        case EventKind::Cursed: {
+            const hd::RiskInfo info = hd::curseInfo(hd::Curse(e.value));
+            showMessage("Cursed: " + std::string(info.name) + ". " + std::string(info.description), 5.0f);
+            m_wisps.burst(60, chest);
+            play(m_sndSecondWind, 0.5f, e.position, 0.6f);
+            break;
+        }
+        case EventKind::PactSworn: {
+            const hd::RiskInfo info = hd::pactInfo(hd::Pact(e.value));
+            showMessage(std::string(info.name) + ": " + std::string(info.description), 5.0f);
+            m_blood.burst(50, chest);
+            play(m_sndBloodBurst, 0.5f);
+            break;
+        }
         case EventKind::ChestOpened: play(m_sndChest, 0.6f); break;
         case EventKind::RelicChosen: {
             const auto relic = hd::Relic(e.value);
@@ -359,7 +387,10 @@ namespace hd::app {
             saveProgress();
             break;
         case EventKind::Victory:
-            ++m_progress.victories;
+            if (m_progress.onVictory(m_game->descent()))
+                showMessage("A harder descent opens: " +
+                                std::string(hd::descentInfo(m_progress.descentUnlocked).name),
+                            6.0f);
             m_progress.totalKills += m_game->kills();
             saveProgress();
             break;

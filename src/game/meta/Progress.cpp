@@ -1,5 +1,7 @@
 #include "game/meta/Progress.h"
 
+#include "game/core/Risk.h"
+
 #include <mge/core/Random.h>
 #include <mge/core/serial/SaveFile.h>
 
@@ -35,6 +37,14 @@ namespace hd {
         if (depth >= 5) classes |= 1u << unsigned(PlayerClass::Rogue);
     }
 
+    bool Progress::onVictory(int descent) {
+        ++victories;
+        bestDescent = std::max(bestDescent, descent);
+        const int before = descentUnlocked;
+        descentUnlocked = std::min(kDescentLevels, std::max(descentUnlocked, descent + 1));
+        return descentUnlocked > before;
+    }
+
     mge::json::Value Progress::toJson() const {
         mge::json::Value::Object o;
         o["runs"] = runs;
@@ -46,6 +56,8 @@ namespace hd {
         o["seenPrologue"] = seenPrologue;
         o["codexMask"] = int(codexMask);
         o["fusionMask"] = int(fusionMask);
+        o["descentUnlocked"] = descentUnlocked;
+        o["bestDescent"] = bestDescent;
         return o;
     }
 
@@ -61,6 +73,10 @@ namespace hd {
         p.seenPrologue = value["seenPrologue"].isBool() ? value["seenPrologue"].asBool() : (p.runs > 0);
         p.codexMask = value["codexMask"].isNumber() ? std::uint32_t(value.integer("codexMask")) : 0u;
         p.fusionMask = value["fusionMask"].isNumber() ? std::uint32_t(value.integer("fusionMask")) : 0u;
+        if (value["descentUnlocked"].isNumber())
+            p.descentUnlocked = std::clamp(value.integer("descentUnlocked"), 0, kDescentLevels);
+        if (value["bestDescent"].isNumber())
+            p.bestDescent = std::clamp(value.integer("bestDescent"), -1, kDescentLevels);
         out = p;
         return true;
     }
@@ -87,7 +103,15 @@ namespace hd {
                                             v.object()["fusionMask"] = 0;
                                             return true;
                                         }};
-        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion, {fromV1, fromV2, fromV3});
+        // Whoever had won before the levels existed has the first one open
+        const mge::SaveMigration fromV4{4, [](mge::json::Value& v) {
+                                            const bool won = v.integer("victories") > 0;
+                                            v.object()["descentUnlocked"] = won ? 1 : 0;
+                                            v.object()["bestDescent"] = won ? 0 : -1;
+                                            return true;
+                                        }};
+        const mge::SaveReadResult read =
+            mge::readSaveFile(file, kProgressVersion, {fromV1, fromV2, fromV3, fromV4});
         if (!read) {
             if (error) *error = read.error;
             return false;

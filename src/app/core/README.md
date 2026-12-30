@@ -4,7 +4,7 @@
 |---|---|
 | `App.h` | The `HollowDescentApp` class (every member, grouped by area), the `Screen` enum, small view types, the creatures' looks (`lookFor`) and the UI size presets. |
 | `App.cpp` | Start-up (`onInit`: debug variables, renderers, models, camera, particles, sounds), the fixed step, the per-frame update, music choice, new runs, slow motion, screen jumps, captures. |
-| `AppInput.cpp` | Key / mouse / gamepad bindings, lock-on (pick, flick, drop), the demo bot (`HD_DEMO`). |
+| `AppInput.cpp` | Key / mouse / gamepad bindings, lock-on (pick, flick, drop), the demo (`HD_DEMO`, played by the rules' `Bot`). |
 | `AppEvents.cpp` | `onEvent`: each rules `Event` becomes its sound, particles, shake, message or menu. |
 | `Settings.h/.cpp` | The player's settings, saved to `settings.cfg` (graphics presets, display, audio, controls, UI size). |
 | `Main.cpp` | Creates the app. |

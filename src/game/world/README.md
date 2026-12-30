@@ -11,7 +11,7 @@ It provides:
   (Archivist Lyra, Forgemaster Krag, the Peddler), and carved Lore Tablets (`tablets()`).
 - **Physics**: `collider()` (boxes for capsule moves and raycasts), `navmesh()` (paths for the creatures),
   `lineOfSight(a, b)`.
-- **State that changes**: the boss room's gates (`setGatesClosed`) and broken props (`breakProp`).
+- **State that changes**: the gates of the boss room and of the challenge room, one at a time (`setGatesClosed(closed, room)`), and broken props (`breakProp`).
 
 ## Generation
 
@@ -49,3 +49,6 @@ Odds and sizes live in `DungeonSettings` (`Dungeon.h`) and constants like `kAlta
 - At most one elite per room, from the second stratum on (from the third, half of them carry two modifiers); a lone crawler in a few corridors from floor 2.
 - Rooms with a single link are dead ends, side branches off the way through: the treasure room goes to one, and
   their wooden chests are about three times as likely.
+- From floor 2, some floors have a **challenge room** (its own random stream, like the shops, so the rest of the floor is
+  unchanged) and some wooden chests are **cursed**. `DungeonSettings` carries what the descent levels change: elites earlier
+  and more often, two marks each, a bigger threat budget.

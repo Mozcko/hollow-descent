@@ -1,3 +1,4 @@
+#include "game/core/Risk.h"
 #include "game/meta/Progress.h"
 
 #include <doctest/doctest.h>
@@ -121,5 +122,37 @@ TEST_CASE("Progress v3 saves are still read: no fusion found yet") {
     CHECK(r.knowsFusion(0));
     CHECK(r.knowsFusion(7));
     CHECK_FALSE(r.knowsFusion(3));
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("Winning opens the next descent level; older winners start with the first") {
+    Progress p;
+    CHECK(p.descentUnlocked == 0);
+    CHECK(p.onVictory(0));
+    CHECK(p.victories == 1);
+    CHECK(p.descentUnlocked == 1);
+    CHECK_FALSE(p.onVictory(0)); // Again on the same level: nothing new
+    CHECK(p.onVictory(1));
+    CHECK(p.bestDescent == 1);
+    for (int level = 2; level <= kDescentLevels; ++level) p.onVictory(level);
+    CHECK(p.descentUnlocked == kDescentLevels);
+    CHECK(p.bestDescent == kDescentLevels);
+    const auto file = std::filesystem::temp_directory_path() / "hd_progress_v4_test.sav";
+    for (const int victories : {0, 2}) {
+        mge::json::Value::Object o;
+        o["runs"] = 5;
+        o["victories"] = victories;
+        o["fusionMask"] = 3;
+        REQUIRE(mge::writeSaveFile(file, o, 4));
+        Progress q;
+        REQUIRE(Progress::load(file, q));
+        CHECK(q.fusionMask == 3u);
+        CHECK(q.descentUnlocked == (victories > 0 ? 1 : 0));
+        CHECK(q.bestDescent == (victories > 0 ? 0 : -1));
+        REQUIRE(q.save(file));
+        Progress again;
+        REQUIRE(Progress::load(file, again));
+        CHECK(again.descentUnlocked == q.descentUnlocked);
+    }
     std::filesystem::remove(file);
 }

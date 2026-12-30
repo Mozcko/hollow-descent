@@ -12,7 +12,7 @@ Nothing carries over between runs except *options*: new classes and later starti
 ## Features
 
 - **Floors** (`src/game/world/Dungeon.*`): rooms and corridors on a 4 m grid; a bonfire room, a
-  treasure room (golden chest), sometimes a shrine (cursed relics), a 4×4 boss room with gates; spike traps,
+  treasure room (golden chest), sometimes a shrine (cursed relics and pacts), a challenge room, cursed chests, a 4×4 boss room with gates; spike traps,
   breakable barrels and crates, torches and banners. A collision mesh and a navmesh. Deterministic from the run seed.
 - **Combat** (`src/game/run/Game*`, headless and deterministic at 60 Hz): three-hit light combos (buffered), heavies,
   hitstop and knockback, parries that open enemies to a riposte, backstabs, roll-cancels, guard breaks.
@@ -99,6 +99,8 @@ Settings > Graphics > Performance shows the frame rate, or where the frame time 
 
 To build against a local engine checkout: `cmake --preset dev -DFETCHCONTENT_SOURCE_DIR_MGE=/path/to/miniGameEngine`.
 
+`./build-release/hd_bot 200` plays 200 runs without a window and tells where and how they end (`hd_bot runs descent skill act`).
+
 Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CLASS=0..3`, `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_SEED=n`, `HD_WEAPON=0..10`, `HD_SHOWCASE=1`, `HD_CAPTURE=shot.png`
 with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
 
@@ -116,6 +118,6 @@ The code is organised by system, and every folder under `src/` has a README with
 
 ## Credits
 
-All 226 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
+All 228 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
 character skeletons use the standalone 65-bone `tools/blender/universal_rig.glb` with the Universal Animation Library
 (`assets/anim/`). Obsolete KayKit, Quaternius placeholders, and `qwen-art/` assets have been removed.

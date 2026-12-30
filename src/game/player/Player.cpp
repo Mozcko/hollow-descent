@@ -22,19 +22,22 @@ namespace hd {
         float h = raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
                   30.0f * relicScale(Relic::EmberHeart);
         if (hasRelic(Relic::BloodOath)) h *= 0.7f;
+        if (sworn(Pact::Blood)) h *= rules.risk.bloodHealth;
         return std::max(1.0f, h);
     }
 
     // Stamina: base plus a fixed amount per Endurance level (PlayerRules).
     float Player::maxStamina() const {
-        return rules.player.baseStamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance));
+        return (rules.player.baseStamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance))) *
+               (sworn(Pact::Thirst) ? rules.risk.thirstStamina : 1.0f);
     }
 
     // Estus-like flasks: the Vampire Pact takes them all (it heals on hits instead); each Deep Flask adds
     // one.
     int Player::maxFlasks() const {
         if (hasRelic(Relic::VampirePact)) return 0;
-        return rules.player.flasks + relicCopies(Relic::DeepFlask);
+        return std::max(1, rules.player.flasks + relicCopies(Relic::DeepFlask) - m_fewerFlasks -
+                               (sworn(Pact::Ash) ? 1 : 0));
     }
 
     // Everything that scales the hero's damage, multiplied together: the race (physical or magic), relics,
@@ -49,6 +52,7 @@ namespace hd {
         }
         if (m_oilTimer > 0.0f) m *= rules.items.oilDamage;
         if (m_shadowBonusTimer > 0.0f) m *= 1.4f;
+        if (sworn(Pact::Blood)) m *= rules.risk.bloodDamage;
         if (hasRelic(Relic::GlassSoul)) m *= 2.0f;
         if (hasRelic(Relic::HollowCrown)) m *= 1.3f;
         if (hasRelic(Relic::BloodOath)) m *= 1.4f;
@@ -183,6 +187,10 @@ namespace hd {
     float Player::attackCost(const AttackDef& a) const {
         if (hasRelic(Relic::EndlessFury) && m_health < maxHealth() * 0.5f) return 0.0f;
         return a.cost * (weaponDef().grip == Grip::Magic ? classDef().spellCost : 1.0f);
+    }
+
+    float Player::skillCost() const {
+        return attackCost(weaponDef().skill) * (sworn(Pact::Thirst) ? rules.risk.thirstSkill : 1.0f);
     }
 
     // The attack in progress: the light combo's current step (0-2), otherwise the heavy.
@@ -357,7 +365,7 @@ namespace hd {
             } else if (input.heavy && game.spend(attackCost(weaponDef().heavy))) {
                 beginAttack(PlayerAction::HeavyAttack, 0);
                 // The weapon's skill
-            } else if (input.skill && game.spend(attackCost(weaponDef().skill))) {
+            } else if (input.skill && game.spend(skillCost())) {
                 beginAttack(PlayerAction::Skill, 0);
                 m_skillBlow = -1;
                 // Drink a flask: the heal lands partway through (flaskHealAt), so being hit before it wastes
@@ -423,7 +431,8 @@ namespace hd {
             m_staminaCooldown <= 0.0f) {
             const float regenMult = (m_blocking ? pr.blockRegenFactor : 1.0f) *
                                     (m_draughtTimer > 0.0f ? rules.items.draughtRegen : 1.0f) *
-                                    (1.0f + armorStaminaRegen() + 0.20f * relicScale(Relic::QuickHand));
+                                    (1.0f + armorStaminaRegen() + 0.20f * relicScale(Relic::QuickHand)) *
+                                    (m_curse == Curse::Leaden ? rules.risk.leadenRegen : 1.0f);
             m_stamina = std::min(maxStamina(), m_stamina + pr.staminaRegen * regenMult * dt);
         }
 
@@ -494,7 +503,10 @@ namespace hd {
                 delta = glm::vec3(move.x, 0.0f, move.y) * pr.blockSpeed * 0.6f * dt;
             if (!m_flaskHealed && m_actionTime >= pr.flaskHealAt) {
                 m_flaskHealed = true;
-                m_health = std::min(maxHealth(), m_health + maxHealth() * pr.flaskHeal);
+                m_health = std::min(
+                    maxHealth(), m_health + maxHealth() * pr.flaskHeal *
+                                                (sworn(Pact::Ash) ? rules.risk.ashHeal : 1.0f) *
+                                                (m_curse == Curse::Parched ? rules.risk.parchedHeal : 1.0f));
             }
             if (m_actionTime >= pr.flaskTime) m_action = PlayerAction::Move;
             break;

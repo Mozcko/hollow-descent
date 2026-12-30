@@ -235,6 +235,7 @@ namespace hd::app {
                     case hd::RoomType::Forge: color = {0.35f, 0.55f, 0.8f, 0.9f}; break;
                     case hd::RoomType::Altar: color = {0.4f, 0.75f, 0.95f, 0.9f}; break;
                     case hd::RoomType::Merchant: color = {0.85f, 0.65f, 0.3f, 0.9f}; break;
+                    case hd::RoomType::Challenge: color = {0.9f, 0.3f, 0.15f, 0.9f}; break;
                     case hd::RoomType::Boss:
                         color = {0.7f, 0.12f, 0.1f, m_game->seen(c) ? 0.95f : 0.5f};
                         break;
@@ -375,7 +376,21 @@ namespace hd::app {
         if (m_screen == Screen::Game && !g.player().dead()) {
             std::string prompt;
             switch (g.interaction()) {
-            case hd::Game::Interaction::Chest: prompt = "Open"; break;
+            case hd::Game::Interaction::Chest: {
+                prompt = "Open";
+                float nearest = 1e9f;
+                for (const hd::Chest& c : g.chests()) {
+                    const float away = glm::distance(c.position, g.player().position());
+                    if (c.opened || away >= nearest) continue;
+                    nearest = away;
+                    prompt = c.kind == hd::ChestKind::Challenge
+                                 ? "Take the challenge: no way out until it ends"
+                             : c.kind == hd::ChestKind::Cursed ? "Open the cursed chest: two gifts, one curse"
+                             : c.kind == hd::ChestKind::Shrine ? "Kneel at the shrine"
+                                                               : "Open";
+                }
+                break;
+            }
             case hd::Game::Interaction::Weapon:
                 for (const hd::WeaponPickup& w : g.weaponPickups())
                     if (!w.taken && glm::distance(w.position, g.player().position()) < 2.0f)
@@ -428,6 +443,9 @@ namespace hd::app {
         effect("Arcane", p.arcaneLeft());
         effect("Shadow", p.shadowBonusLeft());
         if (p.soulLure()) effects += std::string(effects.empty() ? "" : "   ") + "Lure";
+        if (p.curse() != hd::Curse::None)
+            effects += std::string(effects.empty() ? "" : "   ") +
+                       "Cursed: " + std::string(hd::curseInfo(p.curse()).name);
         float y = at.y + px(36.0f);
         if (!effects.empty()) {
             textIn({{at.x, y}, {px(420.0f), px(22.0f)}}, effects, ink::kGold, 17.0f);
@@ -468,8 +486,7 @@ namespace hd::app {
         if (const hd::Consumable c = p.selectedConsumable(); c != hd::Consumable::Count)
             slot(consumableModel(c), std::to_string(p.consumables(c)), "Item", false);
         // The weapon under its skill's key, dim while there is no stamina for it
-        slot(ownWeapon(p.weapon()), level(p.weaponLevel()), "Skill",
-             p.stamina() < p.attackCost(p.weaponDef().skill));
+        slot(ownWeapon(p.weapon()), level(p.weaponLevel()), "Skill", p.stamina() < p.skillCost());
         if (p.otherWeapon() != hd::WeaponId::Count)
             slot(ownWeapon(p.otherWeapon()), level(p.otherWeaponLevel()), "Swap", true);
     }

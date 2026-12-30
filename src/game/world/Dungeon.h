@@ -24,8 +24,10 @@ namespace hd {
     inline constexpr float kCell = 4.0f;
     inline constexpr float kWallHeight = 4.0f;
     inline constexpr float kWallThickness = 1.0f;
-    inline constexpr float kAltarChance = 0.35f;   // Of a floor having a soul altar
-    inline constexpr float kMerchantChance = 0.3f; // …and the Peddler
+    inline constexpr float kAltarChance = 0.35f;     // Of a floor having a soul altar
+    inline constexpr float kMerchantChance = 0.3f;   // …and the Peddler
+    inline constexpr float kChallengeChance = 0.45f; // …and a challenge room, from floor 2
+    inline constexpr float kCursedChance = 0.25f;    // Of a wooden chest being a cursed one, from floor 2
 
     enum class RoomType : std::uint8_t {
         Start,
@@ -33,9 +35,10 @@ namespace hd {
         Treasure,
         Shrine,
         Boss,
-        Forge,   // An anvil: weapons are upgraded with souls
-        Altar,   // A soul altar: a few things for souls, no one minding it
-        Merchant // The Peddler, with his wares
+        Forge,    // An anvil: weapons are upgraded with souls
+        Altar,    // A soul altar: a few things for souls, no one minding it
+        Merchant, // The Peddler, with his wares
+        Challenge // Shuts and sends waves when its chest is opened
     };
 
     // A rectangle of cells
@@ -95,9 +98,11 @@ namespace hd {
     };
 
     enum class ChestKind : std::uint8_t {
-        Wooden, // Relic choice, mostly common
-        Golden, // The treasure room's: mostly rare
-        Shrine  // An altar: cursed relics
+        Wooden,   // Relic choice, mostly common
+        Golden,   // The treasure room's: mostly rare
+        Shrine,   // An altar: cursed relics, or a pact
+        Cursed,   // Two choices, and a curse until the next floor
+        Challenge // In the middle of its room: opening it brings the waves
     };
     struct ChestSpawn {
         glm::vec3 position{0.0f};
@@ -137,10 +142,11 @@ namespace hd {
         float yaw = 0.0f;
     };
 
-    // An opening of the boss room, closed by a gate during the fight
+    // An opening of the boss room (or a challenge room), closed by a gate during the fight
     struct Gate {
         glm::vec3 position{0.0f}; // Edge midpoint
-        float yaw = 0.0f;         // Facing into the boss room
+        float yaw = 0.0f;         // Facing into the room
+        int room = -1;
     };
 
     // Axis-aligned box: walls, pillars, props, gates (collision and navmesh holes)
@@ -148,7 +154,8 @@ namespace hd {
         glm::vec3 center{0.0f};
         glm::vec3 size{1.0f};
         int breakable = -1; // Index into breakables() (gone when broken)
-        bool gate = false;  // Solid only while the gates are closed
+        bool gate = false;  // Solid only while the gates of its room are closed
+        int room = -1;      // A gate's
     };
 
     struct DungeonSettings {
@@ -156,7 +163,12 @@ namespace hd {
         int height = 14;
         int roomAttempts = 80;
         int maxRooms = 9;
-        float extraLoops = 0.3f; // Chance per room of a second corridor (loops instead of a tree)
+        // What the descent levels change
+        int elitesFromAct = 1;     // The first stratum with elites
+        float eliteChance = 0.08f; // Per room and stratum
+        bool doubleElites = false; // All of them carry two modifiers
+        int extraThreat = 0;       // In every room's budget
+        float extraLoops = 0.3f;   // Chance per room of a second corridor (loops instead of a tree)
 
         // Floors grow with the stratum: 12, 14, 16 and 18 rooms, on a grid that keeps them as spread out
         static DungeonSettings forDepth(int depth);
@@ -214,8 +226,9 @@ namespace hd {
         const mge::NavMesh& navmesh() const { return m_navmesh; }
 
         // Changing what is solid rebuilds the collision mesh (the navmesh keeps the props as holes)
-        void setGatesClosed(bool closed);
-        bool gatesClosed() const { return m_gatesClosed; }
+        void setGatesClosed(bool closed, int room = -1); // -1: the boss room
+        bool gatesClosed(int room = -1) const { return m_closedRoom == (room < 0 ? m_bossRoom : room); }
+        bool freeSpot(const glm::vec3& p, float margin) const; // Floor, with nothing solid that near
         void breakProp(int breakable);
         bool propBroken(int breakable) const { return m_broken[std::size_t(breakable)]; }
 
@@ -239,7 +252,6 @@ namespace hd {
         void buildCollision();
         void buildNavmesh();
         bool blocked(const glm::vec2& p, float margin) const;
-        bool freeSpot(const glm::vec3& p, float margin) const;
         bool trapAt(const glm::ivec2& cell) const;
 
         int m_width = 0;
@@ -266,7 +278,8 @@ namespace hd {
         std::vector<BreakableSpawn> m_breakables;
         std::vector<bool> m_broken;
         std::vector<Gate> m_gates;
-        bool m_gatesClosed = false;
+        int m_closedRoom = -1; // The room whose gates are shut
+        DungeonSettings m_settings;
         std::vector<Obstacle> m_obstacles;
         mge::MeshCollider m_collider;
         mge::NavMesh m_navmesh;

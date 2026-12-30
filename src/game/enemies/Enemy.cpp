@@ -104,7 +104,8 @@ namespace hd {
             return;
         }
         // Bosses change phase at half health: faster, shorter recoveries, and some summon
-        if (boss && !e.phase2 && e.health < e.maxHealth * 0.5f) {
+        if (boss && !e.phase2 &&
+            e.health < e.maxHealth * (game.descends(Descent::RestlessWardens) ? 0.75f : 0.5f)) {
             e.phase2 = true;
             game.m_events.push_back({EventKind::BossPhase, e.position, int(e.kind)});
             if (summonsOnPhaseTwo()) game.spawnSummons(e);
@@ -114,8 +115,9 @@ namespace hd {
         // it. Once seen, the hero's last position is remembered for 5 s
         const glm::vec3 eye = e.position + glm::vec3(0, 1.6f * stats.scale, 0);
         mge::SightSettings sight;
-        sight.range = stats.sightRange;
-        sight.fovDegrees = boss ? 360.0f : 130.0f;
+        const bool hunted = game.m_player.m_curse == Curse::Hunted;
+        sight.range = stats.sightRange * (hunted ? rules.risk.huntedSight : 1.0f);
+        sight.fovDegrees = boss || hunted ? 360.0f : 130.0f;
         sight.closeRange = 3.0f; // Heard
         bool sees =
             !game.m_player.dead() &&
@@ -199,7 +201,8 @@ namespace hd {
             const float flight = std::clamp(horiz / 8.5f, 0.45f, 1.6f);
             const glm::vec3 vel(to.x / flight, (to.y + 0.5f * rules.items.gravity * flight * flight) / flight,
                                 to.z / flight);
-            game.m_bolts.push_back({from, vel, e.damage, 3.0f, false, BoltKind::AcidBomb});
+            game.m_bolts.push_back(
+                {from, vel, e.damage, 3.0f, false, BoltKind::AcidBomb, Status::Count, e.kind});
         };
         auto fireBolt = [&](float spread) {
             const glm::vec3 from =
@@ -208,7 +211,8 @@ namespace hd {
             dir = glm::length(dir) > 0.01f ? glm::normalize(dir) : e.forward();
             const glm::vec3 d(glm::cos(spread) * dir.x + glm::sin(spread) * dir.z, dir.y,
                               -glm::sin(spread) * dir.x + glm::cos(spread) * dir.z);
-            game.m_bolts.push_back({from, glm::normalize(d) * rules.boltSpeed, e.damage, 3.0f, false});
+            game.m_bolts.push_back({from, glm::normalize(d) * rules.boltSpeed, e.damage, 3.0f, false,
+                                    BoltKind::Magic, Status::Count, e.kind});
         };
         // What to do when the player is in range (bosses pick abilities)
         auto tryAttack = [&]() -> bool {
@@ -216,7 +220,7 @@ namespace hd {
             const auto summons = std::count_if(game.m_enemies.begin(), game.m_enemies.end(),
                                                [](const Enemy& o) { return o.summoned && o.alive(); });
             if (const std::optional<Ability> chosen =
-                    chooseAttack({distance, stats, int(summons), game.m_depth, behind})) {
+                    chooseAttack({distance, stats, int(summons), game.lessons(), behind})) {
                 startAttack(*chosen);
                 return true;
             }
@@ -265,7 +269,7 @@ namespace hd {
                 break;
             }
             if (stats.ranged && sees && distance < (boss ? 5.0f : 4.0f) &&
-                !(standsGround(game.m_depth) && distance < 3.5f)) {
+                !(standsGround(game.lessons()) && distance < 3.5f)) {
                 e.state = EnemyState::Retreat;
                 e.timer = 0.0f;
                 break;
@@ -374,7 +378,8 @@ namespace hd {
                         const float around = e.yaw + float(k) * kPi * 0.25f;
                         const glm::vec3 d(std::sin(around), 0.0f, std::cos(around));
                         game.m_bolts.push_back({e.position + glm::vec3(0.0f, 1.1f, 0.0f) + d * 0.6f,
-                                                d * rules.boltSpeed * 0.7f, e.damage, 1.2f, false});
+                                                d * rules.boltSpeed * 0.7f, e.damage, 1.2f, false,
+                                                BoltKind::Magic, Status::Count, e.kind});
                     }
                     e.struck = true;
                     game.m_events.push_back(

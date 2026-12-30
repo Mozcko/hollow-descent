@@ -23,6 +23,9 @@ namespace hd {
         std::uint32_t codexMask = 0u;  // Bit per unlocked Codex entry (0..9)
         std::uint32_t fusionMask = 0u; // Bit per fusion made at least once (kFusions order): the Codex
 
+        int descentUnlocked = 0; // The highest descent level that may be chosen
+        int bestDescent = -1;    // The highest one won (-1: none)
+
         bool classUnlocked(PlayerClass c) const { return (classes >> unsigned(c)) & 1u; }
         bool hasCodex(int id) const { return id >= 0 && id < 32 && ((codexMask >> unsigned(id)) & 1u) != 0; }
         bool unlockCodex(int id) {
@@ -42,6 +45,8 @@ namespace hd {
         // Records a defeated boss at `depth`; returns the classes newly unlocked (bits) – acts unlock too
         std::uint32_t onBossDefeated(int depth);
         void onDepthReached(int depth);
+        // Winning on a level opens the next; true when it did
+        bool onVictory(int descent);
 
         mge::json::Value toJson() const;
         static bool fromJson(const mge::json::Value& value, Progress& out);
@@ -52,6 +57,6 @@ namespace hd {
         std::uint32_t nextRunSeed() const;
     };
 
-    inline constexpr int kProgressVersion = 4;
+    inline constexpr int kProgressVersion = 5;
 
 } // namespace hd

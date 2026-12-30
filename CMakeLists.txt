@@ -43,6 +43,8 @@ add_library(hd_logic STATIC
     src/game/run/GameStatus.cpp
     src/game/run/GameFusions.cpp
     src/game/run/GameSkills.cpp
+    src/game/run/GameRisk.cpp
+    src/game/run/Bot.cpp
     src/game/run/GameItems.cpp
     src/game/run/GameInteraction.cpp
     src/game/run/GameCombat.cpp
@@ -139,9 +141,16 @@ if(HD_BUILD_TESTS)
         target_link_libraries(hd_doctest INTERFACE doctest_header)
     endif()
     enable_testing()
-    add_executable(hd_tests tests/test_main.cpp tests/test_dungeon.cpp tests/test_game.cpp tests/test_progress.cpp
+    add_executable(hd_tests tests/test_main.cpp tests/test_dungeon.cpp tests/test_game.cpp tests/test_risk.cpp
+                   tests/test_progress.cpp
                             tests/test_lore.cpp)
     target_link_libraries(hd_tests PRIVATE hd_logic hd_doctest)
     hd_warnings(hd_tests)
+
+    # The Bot plays many runs and tells where they end: ./build-release/hd_bot 200
+    find_package(Threads REQUIRED)
+    add_executable(hd_bot tools/bot/Main.cpp)
+    target_link_libraries(hd_bot PRIVATE hd_logic Threads::Threads)
+    hd_warnings(hd_bot)
     add_test(NAME hd_tests COMMAND hd_tests)
 endif()

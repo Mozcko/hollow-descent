@@ -27,7 +27,9 @@ namespace hd {
                 afflictNear(m_player.m_position, rules.status.relicRadius, Status::Frost);
         }
         if (m_player.invulnerable() || m_player.dead()) return;
+        if (attacker >= 0) m_lastHurt = rules.stats(m_enemies[std::size_t(attacker)].kind).name;
         const PlayerRules& pr = rules.player;
+        if (m_player.m_curse == Curse::Brittle) damage *= rules.risk.brittleTaken;
         damage *= 1.0f - 0.15f * m_player.relicScale(Relic::IronSkin);
         if (m_player.m_wardTimer > 0.0f) damage *= rules.items.wardTaken;
         damage *= 1.0f - std::clamp(m_player.defence(), 0.0f, 0.8f);
@@ -488,13 +490,16 @@ namespace hd {
     }
 
     // An explosion: hurts every creature (and maybe the hero) within `radius`, breaks props
-    void Game::explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer) {
+    void Game::explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer,
+                       std::string_view cause) {
         m_events.push_back({EventKind::Explosion, position, int(radius * 10.0f)});
         for (std::size_t i = 0; i < m_enemies.size(); ++i)
             if (m_enemies[i].alive() && flatDistance(m_enemies[i].position, position) < radius)
                 damageEnemy(i, damage, true, position);
-        if (hurtsPlayer && flatDistance(m_player.m_position, position) < radius)
+        if (hurtsPlayer && flatDistance(m_player.m_position, position) < radius) {
+            if (!m_player.invulnerable()) m_lastHurt = cause;
             hitPlayer(damage, position, true);
+        }
         for (std::size_t b = 0; b < m_dungeon.breakables().size(); ++b)
             if (!m_dungeon.propBroken(int(b)) &&
                 flatDistance(m_dungeon.breakables()[b].position, position) < radius) {
@@ -567,6 +572,7 @@ namespace hd {
                     continue;
                 }
                 if (m_player.invulnerable()) continue; // Rolled through
+                m_lastHurt = b.shooter != EnemyKind::Count ? rules.stats(b.shooter).name : "a bolt";
                 hitPlayer(b.damage, b.position - b.velocity);
                 m_events.push_back({EventKind::BoltHit, b.position, 0});
             }
@@ -592,6 +598,7 @@ namespace hd {
                     m_player.m_health -= rules.fireDps * dt;
                     if (m_player.m_health <= 0.0f) {
                         m_player.m_health = 0.5f;
+                        m_lastHurt = "fire";
                         hitPlayer(1.0f, h.position, true);
                     }
                 }

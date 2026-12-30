@@ -183,6 +183,13 @@ namespace hd::app {
         case hd::OfferKind::Armor: return pieceModel(offer.armor);
         case hd::OfferKind::Weapon: return ownWeapon(offer.weapon);
         case hd::OfferKind::WeaponUpgrade: return ownWeapon(m_game->player().weapon());
+        case hd::OfferKind::Pact:
+            switch (hd::Pact(offer.pact)) {
+            case hd::Pact::Blood: return relicModel(hd::Relic::BloodOath);
+            case hd::Pact::Ash: return "prop_hand_flask";
+            case hd::Pact::Thirst: return relicModel(hd::Relic::QuickHand);
+            default: return "prop_souls";
+            }
         case hd::OfferKind::Souls: break;
         }
         return "prop_souls";

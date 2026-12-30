@@ -11,6 +11,8 @@ shops. It is one class split over several files by area, so no file grows too lo
 | `GameCombat.cpp` | The hero's attacks, blows on the hero (parry, block, poise), damage and death of creatures, explosions, bolts, fire. |
 | `GameStatus.cpp` | What creatures suffer (burning and poison over time, frost that slows, wounds that burst at the fifth) and the reactions: fire + poison blasts, fire + frost steams, a heavy shatters the frozen, a critical bursts wounds and heals. At most `reactionsPerStep` a step. |
 | `GameSkills.cpp` | The weapon's skill in progress: gathering, its blows, its bolts (what each does is data in `core/Skills.h`). |
+| `GameRisk.cpp` | Challenge rooms (the gates shut, waves come, a rare relic is the prize), curses until the next floor, pacts for the run. |
+| `Bot.h/.cpp` | A player that plays by itself on the rules alone: `HD_DEMO` shows it, `tools/bot` plays hundreds of runs with it. |
 | `GameFusions.cpp` | Two relics held together make a third (`kFusions`); what relics add to a blow. |
 | `GameEnemies.cpp` | Waking nearby creatures, summons, bodies pushing apart. |
 | `GameInteraction.cpp` | Capsule movement through the collision, and the interact button. |
@@ -34,7 +36,8 @@ flowchart TD
     HZ --> TR["updateTraps: spikes"]
     TR --> PK["updatePickups: souls, heals, items"]
     PK --> BR["updateBossRoom: gates, boss wakes"]
-    BR --> SE["separate: bodies push apart"]
+    BR --> CH["updateChallenge: waves, the prize"]
+    CH --> SE["separate: bodies push apart"]
 ```
 
 ## A blow on the hero (`hitPlayer`)

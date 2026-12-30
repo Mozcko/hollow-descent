@@ -4,7 +4,8 @@
 - **Run structure:** 7 floors in 4 strata (acts) of 2, 2, 2 and 1 floors: the Barracks of the Pact, the Containment Galleries, the Aurelia Forges and the Hollow Heart. Every floor: bonfire room (rest once, level up with souls), ordinary rooms,
   a treasure room (golden chest), sometimes a shrine (cursed relics), a forge (weapon reinforcement), a soul altar
   or the Peddler (shops for souls), and a boss
-  room whose gates seal during the fight; the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
+  room whose gates seal during the fight; from floor 2 also **challenge rooms** (waves behind shut gates for a rare relic),
+  **cursed chests** (two choices and a curse until the next floor) and shrine **pacts** (for the run); the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
 - **Combat:** buffered light combos of 2 to 4 blows by weapon family (16), lights out of a roll and out of a run, heavies that
   charge while held, statuses (burning, poison, frost, bleeding), hitstop and knockback by weight, shield block / parry → riposte, backstabs,
   roll with i-frames and roll-cancel, guard breaks, flasks, lock-on. A **skill** per weapon family (and five of their own)
@@ -20,10 +21,10 @@
   +4 % health / +2.5 % damage per floor after the first it lives on. Instead they **learn**: leaps, held blows, spins, bursts
   and blinks from given floors (`src/game/enemies/README.md`); rooms field packs, lines and ambushes (`world/Encounters.h`);
   from stratum III half the elites carry two modifiers.
-- **Lore & Audio:** Auto-played first-time Prologue (`Progress` v4), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
+- **Lore & Audio:** Auto-played first-time Prologue (`Progress`), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
-- **Look:** 226 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
+- **Look:** 228 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
 - **Atmosphere (2026-12-29):** the owner's choice, on top of the flat low poly: mist lit by the torches, contact shadows, a
@@ -31,7 +32,7 @@
 - **Interface (2026-12-29):** the owner's chosen look: light while playing (thin bars, icon slots, no panels), carved
   stone and ember in the menus, Cinzel and EB Garamond, icons rendered from our models, a live floor behind the title.
   Settings in six tabs, with separate music / effects / voices volumes. Rules in `docs/ART_DIRECTION.md`.
-- **Meta:** classes and starting acts unlock; records. Save in the user data dir (`progress.sav`).
+- **Meta:** classes and starting acts unlock; records; 8 **descent levels** opened by winning, each adding a harder rule (`core/Risk.h`). Save in the user data dir (`progress.sav`).
 - **Light:** torches and candles (local lights, batched by 12 m cells, up to 32 per draw), the hero's own light (stronger with the
   lantern), and a dungeon sight post pass that keeps the dark strata readable (Settings → Graphics → Visibility).
 
@@ -84,6 +85,11 @@
   `refs/pull/1/head` until its support removes them.
 - Engine gaps (fix in miniGameEngine, not here): glTF upload decodes every image even if unused. Closed by v2.1.0 and
   not used here yet: textures shared between models (`TextureCache`), morph targets and faces (`Face`).
+
+- What the bot says (2026-12-30, `hd_bot 120`, a middling player that never shops or forges): 30 % of runs won on the first
+  level, 16 % on level 4 and 6 % on level 8. Nearly every death is on floors 1 to 3, the floor 2 boss above all (more than half of
+  those who reach it); nobody who reaches floor 5 dies after it. The builds outgrow the deep floors: ask the owner before
+  touching it (health and damage per floor stay as decided).
 
 ## Next steps (in order unless the owner says otherwise)
 1. The owner's play-test of 2026-12-21: settings and options (what feels unfinished, in detail), more

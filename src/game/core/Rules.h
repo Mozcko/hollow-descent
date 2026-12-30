@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/core/Risk.h"
 #include "game/core/Types.h"
 #include "game/core/Weapons.h"
 
@@ -432,6 +433,7 @@ namespace hd {
         float spikePeriod = 3.0f, spikeWarn = 1.6f, spikeUp = 2.1f, spikeDamage = 18.0f,
               spikeEnemyDamage = 30.0f;
         float fireDps = 14.0f;
+        RiskRules risk;
         // Creatures
         float leapTime = 0.45f;         // In the air
         float ambushMargin = 3.0f;      // Metres into the room before an ambush springs
@@ -465,6 +467,7 @@ namespace hd {
         }
         // How often a chest's second offer is a few consumables (2..3)
         static constexpr float kFusionOfferChance = 0.25f; // A relic slot shows the other half of a fusion
+        static constexpr float kPactChance = 0.7f;         // Of a shrine offering a pact
         static constexpr float kChestConsumableChance = 0.35f;
         ConsumableRules items;
         StatusRules status;
@@ -582,11 +585,12 @@ namespace hd {
 
     // Where a relic choice comes from (sets the rarity odds)
     enum class RelicSource : std::uint8_t {
-        Chest,    // Mostly common
-        Treasure, // The floor's golden chest: mostly rare
-        Boss,     // Rare
-        Shrine,   // Cursed, with a rare
-        StartBoon // Starting in a later act
+        Chest,     // Mostly common
+        Treasure,  // The floor's golden chest: mostly rare
+        Boss,      // Rare
+        Shrine,    // Cursed, with a rare
+        StartBoon, // Starting in a later act
+        Challenge  // A challenge room won, or the Toll paid: rare, all three
     };
 
 } // namespace hd

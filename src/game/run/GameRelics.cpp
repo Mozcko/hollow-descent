@@ -28,7 +28,7 @@ namespace hd {
             // Rarity odds by source (common, rare, cursed)
             int w[3] = {80, 20, 0};
             if (source == RelicSource::Treasure) w[0] = 30, w[1] = 70;
-            if (source == RelicSource::Boss) w[0] = 0, w[1] = 100;
+            if (source == RelicSource::Boss || source == RelicSource::Challenge) w[0] = 0, w[1] = 100;
             if (source == RelicSource::StartBoon) w[0] = 50, w[1] = 50;
             if (source == RelicSource::Shrine)
                 w[0] = 0, w[1] = slot == 2 ? 100 : 0, w[2] = slot == 2 ? 0 : 100;
@@ -66,6 +66,17 @@ namespace hd {
             choice[1].item = Consumable(rng.nextBounded(std::uint32_t(kConsumableCount)));
             choice[1].count = 2 + int(rng.nextBounded(2));
         }
+        // A shrine's middle offer is usually a pact not yet sworn
+        if (source == RelicSource::Shrine && rng.nextFloat01() < Rules::kPactChance) {
+            std::vector<Pact> pacts;
+            for (int i = 0; i < kPactCount; ++i)
+                if (!m_player.sworn(Pact(i)) && (Pact(i) != Pact::Toll || m_player.m_souls >= 150))
+                    pacts.push_back(Pact(i));
+            if (!pacts.empty()) {
+                choice[1] = {OfferKind::Pact};
+                choice[1].pact = std::uint8_t(pacts[rng.nextBounded(std::uint32_t(pacts.size()))]);
+            }
+        }
         m_choices.push_back(choice);
     }
 
@@ -80,6 +91,7 @@ namespace hd {
         case OfferKind::Souls: m_player.m_souls += 80 * m_depth; break;
         case OfferKind::Relic: addRelic(offer.relic); break;
         case OfferKind::Consumable: addConsumable(offer.item, offer.count); return;
+        case OfferKind::Pact: takePact(Pact(offer.pact)); return;
         case OfferKind::Armor:
             m_player.m_storedArmor.push_back(offer.armor);
             m_events.push_back({EventKind::ArmorTaken, m_player.m_position, int(offer.armor)});

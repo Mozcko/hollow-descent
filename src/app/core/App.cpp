@@ -114,6 +114,19 @@ namespace hd::app {
                 m_game->startFloor(m_startDepth);
                 buildFloor();
             }
+            if (const char* curse = std::getenv("HD_CURSE")) m_game->setCurse(hd::Curse(std::atoi(curse)));
+            if (const char* room = std::getenv("HD_ROOM")) // By the first room of that type (RoomType)
+                for (const hd::Room& r : m_game->dungeon().rooms())
+                    if (int(r.type) == std::atoi(room)) {
+                        m_game->setPlayer(r.center() + glm::vec3(0.0f, 0.0f, 1.6f), glm::pi<float>());
+                        break;
+                    }
+            if (const char* kind = std::getenv("HD_CHEST")) // By the first chest of that kind (ChestKind)
+                for (const hd::Chest& c : m_game->chests())
+                    if (int(c.kind) == std::atoi(kind)) {
+                        m_game->setPlayer(c.position + glm::vec3(0.0f, 0.0f, 1.5f), glm::pi<float>());
+                        break;
+                    }
             if (const char* screen = std::getenv("HD_SCREEN")) openScreen(std::atoi(screen));
         } else {
             openTitle();
@@ -600,12 +613,15 @@ namespace hd::app {
         m_playerFlash = 0.0f;
         m_playerLastHealth = -1.0f; // No previous health yet: the first frame is not a blow
         m_class = playerClass;
+        if (const char* level = std::getenv("HD_DESCENT"))
+            m_descent = std::clamp(std::atoi(level), 0, hd::kDescentLevels);
         std::uint32_t seed = m_progress.nextRunSeed();
         if (const char* forced = std::getenv("HD_SEED"))
             seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
         ++m_progress.runs;
         saveProgress();
-        m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race});
+        m_game =
+            std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race, m_descent});
         if (const char* weapon = std::getenv("HD_WEAPON"))
             m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
         if (const char* set =

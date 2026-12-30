@@ -310,10 +310,17 @@ def item_throwing_knife():
 
 
 # --- Chests (skinned) ------------------------------------------------------------------------------------------------
-def chest(gold):
-    wood = "wood_dark" if gold else "wood"
-    metal = "gold" if gold else "iron_dark"
-    lock = "gold_light" if gold else "iron"
+CHESTS = {  # Wood, metal, lock
+    "": ("wood", "iron_dark", "iron"),
+    "_gold": ("wood_dark", "gold", "gold_light"),
+    "_cursed": ("ink", "blood", "cloth_red"),
+    "_challenge": ("stone_dark", "iron", "ember"),
+}
+
+
+def chest(kind=""):
+    gold = kind == "_gold"
+    wood, metal, lock = CHESTS[kind]
     w, d, hb_, hinge_y, hinge_z = 1.24, 0.72, 0.43, 0.314, 0.429
     base = hb.Part("base")
     base.box((0, 0, hb_ / 2), (w, d, hb_), wood)
@@ -337,6 +344,16 @@ def chest(gold):
         lid.tube((s * (w / 2 - 0.01) - 0.02, 0, hb_), (s * (w / 2 - 0.01) + 0.02, 0, hb_), d / 2 + 0.012,
                  d / 2 + 0.012, metal, sides=8, squash=(1.0, 0.7))
     lid.box((0, -d / 2 - 0.02, hb_ + 0.04), (0.14, 0.03, 0.1), lock)  # Hasp
+    if kind == "_cursed":  # Thorns along the lid, and an eye where the lock was
+        for i in range(7):
+            x = -0.48 + 0.16 * i
+            lid.tube((x, 0, hb_ + 0.22), (x + 0.03, -0.03, hb_ + 0.38), 0.035, 0.0, "blood", sides=4)
+        base.ball((0, -d / 2 - 0.04, hb_ - 0.09), 0.07, "ember", scale=(1.3, 0.5, 1.0), detail=1)
+        base.box((0, -d / 2 - 0.07, hb_ - 0.09), (0.02, 0.03, 0.09), "eye_dark")
+    if kind == "_challenge":  # Two swords crossed over the lid
+        for s in (-1, 1):
+            lid.box((s * 0.02, -0.1 + 0.02 * s, hb_ + 0.27 + 0.02 * s), (0.9, 0.05, 0.02), "iron", rot=(0, 0, s * 0.45))
+            lid.box((-s * 0.33, -0.1 - 0.15, hb_ + 0.27 + 0.02 * s), (0.05, 0.2, 0.03), "gold", rot=(0, 0, s * 0.45))
     base_obj, lid_obj = base.object(), lid.object()
     # Cut the lower half of the lid cylinder away (it would poke into the body)
     import bmesh
@@ -376,7 +393,7 @@ def chest(gold):
     bpy.context.view_layer.objects.active = base_obj
     bpy.ops.object.join()
     body = base_obj
-    body.name = "prop_chest_gold" if gold else "prop_chest"
+    body.name = "prop_chest" + kind
     body.parent = rig
     body.modifiers.new("Armature", "ARMATURE").object = rig
     # Clips: closed (still), open (lid swings back), opened (still), close
@@ -734,8 +751,10 @@ PROPS = {
     "prop_item_soul_shard": item_soul_shard,
     "prop_item_venom_dart": item_venom_dart,
     "prop_lore_tablet": lore_tablet,
-    "prop_chest": lambda: chest(False),
-    "prop_chest_gold": lambda: chest(True),
+    "prop_chest": lambda: chest(),
+    "prop_chest_gold": lambda: chest("_gold"),
+    "prop_chest_cursed": lambda: chest("_cursed"),
+    "prop_chest_challenge": lambda: chest("_challenge"),
     "prop_anvil": anvil,
     "prop_grindstone": grindstone,
     "prop_gold_bars": lambda: bars("prop_gold_bars", "gold", "gold_light"),

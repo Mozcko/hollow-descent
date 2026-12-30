@@ -139,6 +139,7 @@ namespace hd {
             d.m_width = settings.width;
             d.m_height = settings.height;
             d.m_depth = depth;
+            d.m_settings = settings;
             d.m_cells.assign(std::size_t(d.m_width * d.m_height), 0);
             mge::Pcg32 rng(mge::hash2i(int(seed), depth, 0x5eedu + attempt), 7);
 
@@ -244,6 +245,15 @@ namespace hd {
                 };
                 place(RoomType::Altar, kAltarChance);
                 place(RoomType::Merchant, kMerchantChance);
+                // A challenge needs room to fight in: the biggest left, on some floors
+                int widest = -1;
+                for (const std::size_t i : others)
+                    if (d.m_rooms[i].type == RoomType::Normal && d.m_rooms[i].size().x >= 3 &&
+                        d.m_rooms[i].size().y >= 3 &&
+                        (widest < 0 || d.m_rooms[i].area() > d.m_rooms[std::size_t(widest)].area()))
+                        widest = int(i);
+                if (depth >= 2 && widest >= 0 && shops.nextFloat01() < kChallengeChance)
+                    d.m_rooms[std::size_t(widest)].type = RoomType::Challenge;
             }
 
             // Spike traps: in corridors, and one in some ordinary rooms (never next to the bonfire or the
@@ -284,7 +294,6 @@ namespace hd {
             }
         // Walls on every edge between a floor cell and a solid one, facing the floor; gates on the boss
         // room's openings
-        const Room& boss = m_rooms[std::size_t(m_bossRoom)];
         for (int z = 0; z < m_height; ++z)
             for (int x = 0; x < m_width; ++x) {
                 const glm::ivec2 c{x, z};
@@ -298,10 +307,14 @@ namespace hd {
                     const glm::vec3 wallSize = alongX ? glm::vec3(kCell, kWallHeight, kWallThickness)
                                                       : glm::vec3(kWallThickness, kWallHeight, kCell);
                     if (floor(c + dir)) {
-                        if (boss.contains(c) && !boss.contains(c + dir)) {
-                            m_gates.push_back({edge, yaw});
+                        const bool gated =
+                            room >= 0 && (m_rooms[std::size_t(room)].type == RoomType::Boss ||
+                                          m_rooms[std::size_t(room)].type == RoomType::Challenge);
+                        if (gated && roomAt(c + dir) != room) {
+                            m_gates.push_back({edge, yaw, room});
                             Obstacle gate{edge + glm::vec3(0.0f, kWallHeight * 0.5f, 0.0f), wallSize};
                             gate.gate = true;
+                            gate.room = room;
                             m_obstacles.push_back(gate);
                         }
                         continue;
@@ -496,6 +509,14 @@ namespace hd {
                         if (freeSpot(p, 0.4f)) addDecor(PieceKind::GoldBars, p, {0.8f, 0.75f, 0.8f});
                     }
                 continue;
+            case RoomType::Challenge:
+                m_chests.push_back({r.center(), 0.0f, ChestKind::Challenge});
+                m_obstacles.push_back({r.center() + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
+                for (const glm::vec2 o :
+                     {glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(-1, 1), glm::vec2(1, 1)})
+                    m_pieces.push_back(
+                        {PieceKind::Candles, r.center() + glm::vec3(o.x, 0.0f, o.y) * 1.9f, 0.0f});
+                continue;
             case RoomType::Shrine:
                 m_chests.push_back({r.center(), 0.0f, ChestKind::Shrine});
                 m_pieces.push_back({PieceKind::Column, r.center(), 0.0f});
@@ -538,7 +559,7 @@ namespace hd {
             // Enemies: a threat budget by the room's size alone (a crawler costs 2, a golem 5; Rules.h
             // threatOf), so deeper rooms hold fewer, harder creatures instead of more of them. Who comes and
             // how they stand: Encounters.h
-            int budget = 2 * std::clamp(r.area() / 3, 1, 5);
+            const int budget = 2 * std::clamp(r.area() / 3, 1, 5) + m_settings.extraThreat;
             const int firstEnemy = int(m_enemies.size());
             const EncounterPlan plan = planEncounter(rng, m_depth, budget);
             for (std::size_t n = 0; n < plan.kinds.size(); ++n) {
@@ -570,15 +591,15 @@ namespace hd {
                 m_enemies.push_back(spawn);
             }
             // At most one elite per room, from the second stratum on
-            if (actOf(m_depth) >= 1 && int(m_enemies.size()) > firstEnemy &&
-                rng.nextFloat01() < 0.08f * float(actOf(m_depth) + 1)) {
+            if (actOf(m_depth) >= m_settings.elitesFromAct && int(m_enemies.size()) > firstEnemy &&
+                rng.nextFloat01() < m_settings.eliteChance * float(actOf(m_depth) + 1)) {
                 const int pick =
                     firstEnemy + int(rng.nextBounded(std::uint32_t(int(m_enemies.size()) - firstEnemy)));
                 const std::uint32_t kinds = std::uint32_t(Elite::Count) - 1;
                 const std::uint32_t one = rng.nextBounded(kinds);
                 m_enemies[std::size_t(pick)].elite = Elite(1 + one);
                 // From the third stratum on, half of them carry a second one
-                if (actOf(m_depth) >= 2 && rng.nextFloat01() < 0.5f)
+                if (m_settings.doubleElites || (actOf(m_depth) >= 2 && rng.nextFloat01() < 0.5f))
                     m_enemies[std::size_t(pick)].elite2 =
                         Elite(1 + (one + 1 + rng.nextBounded(kinds - 1)) % kinds);
             }
@@ -586,7 +607,9 @@ namespace hd {
             // on the floor in fewer
             glm::vec3 p;
             if (rng.nextFloat01() < (r.links == 1 ? 0.45f : 0.16f) && spotIn(r, 1.7f, p)) {
-                m_chests.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, ChestKind::Wooden});
+                const float yaw = float(rng.nextBounded(4)) * kPi * 0.5f;
+                const bool cursed = m_depth >= 2 && rng.nextFloat01() < kCursedChance;
+                m_chests.push_back({p, yaw, cursed ? ChestKind::Cursed : ChestKind::Wooden});
                 m_obstacles.push_back({p + glm::vec3(0.0f, 0.5f, 0.0f), {1.6f, 1.0f, 1.2f}});
             }
             if (rng.nextFloat01() < 0.1f && spotIn(r, 0.8f, p))
@@ -669,10 +692,12 @@ namespace hd {
         m_broken.assign(m_breakables.size(), false);
     }
 
-    // The boss room's gates: closed during the fight (they collide and block the navmesh)
-    void Dungeon::setGatesClosed(bool closed) {
-        if (m_gatesClosed == closed) return;
-        m_gatesClosed = closed;
+    // The gates of the boss room or of a challenge room, one at a time: closed during the fight (they collide
+    // and block the navmesh)
+    void Dungeon::setGatesClosed(bool closed, int room) {
+        if (room < 0) room = m_bossRoom;
+        if (gatesClosed(room) == closed) return;
+        m_closedRoom = closed ? room : -1;
         buildCollision();
     }
 
@@ -695,7 +720,7 @@ namespace hd {
                 mge::appendMesh(mesh, tile);
             }
         for (const Obstacle& o : m_obstacles) {
-            if (o.gate && !m_gatesClosed) continue;
+            if (o.gate && (o.room < 0 || o.room != m_closedRoom)) continue;
             if (o.breakable >= 0 && m_broken[std::size_t(o.breakable)]) continue;
             mge::MeshData box = mge::primitives::box(o.size);
             for (glm::vec3& p : box.positions) p += o.center;
@@ -744,7 +769,7 @@ namespace hd {
                 const glm::ivec2 c{x, z};
                 char ch = floor(c) ? '.' : '#';
                 if (const int r = roomAt(c); r >= 0) {
-                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B', 'F', 'A', 'M'};
+                    static const char kChars[] = {'S', 'r', 'T', 'H', 'B', 'F', 'A', 'M', 'C'};
                     ch = kChars[std::size_t(m_rooms[std::size_t(r)].type)];
                 }
                 if (trapAt(c)) ch = '^';

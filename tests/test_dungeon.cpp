@@ -140,7 +140,8 @@ TEST_CASE("Stratum enemy variety, ASCII map with all room types, NPCs and lore t
             CHECK_FALSE(ascii.empty());
             for (const char ch : ascii)
                 CHECK((ch == '#' || ch == '.' || ch == 'S' || ch == 'r' || ch == 'T' || ch == 'H' ||
-                       ch == 'B' || ch == 'F' || ch == 'A' || ch == 'M' || ch == '^' || ch == '\n'));
+                       ch == 'B' || ch == 'F' || ch == 'A' || ch == 'M' || ch == 'C' || ch == '^' ||
+                       ch == '\n'));
             for (const EnemySpawn& e : d.enemies()) seenKinds.insert(e.kind);
             sawAltar |= d.hasAltar();
             sawMerchant |= d.hasMerchant();

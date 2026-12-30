@@ -18,7 +18,16 @@ namespace hd {
     // shops, clears what the last floor left, and puts the hero at the start. Called on descending
     void Game::startFloor(int depth) {
         m_depth = depth;
-        m_dungeon = Dungeon::generate(m_runSeed, depth);
+        DungeonSettings settings = DungeonSettings::forDepth(depth);
+        if (descends(Descent::MarkedBrood)) {
+            settings.elitesFromAct = 0;
+            settings.eliteChance *= 2.0f;
+        }
+        if (descends(Descent::CrowdedHalls)) settings.extraThreat = 2;
+        settings.doubleElites = descends(Descent::TwiceMarked);
+        m_dungeon = Dungeon::generate(m_runSeed, depth, settings);
+        m_challengeRoom = -1;
+        m_player.m_curse = Curse::None;
         clearEnemies();
         for (const EnemySpawn& s : m_dungeon.enemies()) {
             addEnemy(s.kind, s.position, s.yaw, s.elite);
@@ -58,6 +67,7 @@ namespace hd {
         // The Soul Lure lasts until the floor ends
         m_player.m_soulLure = false;
         stockShops();
+        if (descends(Descent::TwiceMarked)) curse(1000);
         m_player.m_position = m_dungeon.playerStart();
         m_player.m_yaw = kPi;
         m_player.m_verticalSpeed = 0.0f;
@@ -128,6 +138,7 @@ namespace hd {
             if (!m_player.dead() && m_trapCooldown[t] <= 0.0f && inside(m_player.m_position) &&
                 !m_player.invulnerable()) {
                 m_trapCooldown[t] = rules.spikePeriod - rules.spikeUp;
+                m_lastHurt = "spikes";
                 hitPlayer(rules.spikeDamage * (1.0f + 0.1f * float(m_depth - 1)), c, true);
                 m_events.push_back({EventKind::SpikeHit, m_player.m_position});
             }

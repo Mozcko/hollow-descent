@@ -292,6 +292,10 @@ namespace hd::app {
             return {"Temper the " + w,
                     "Your " + w + " becomes +" + std::to_string(m_game->player().weaponLevel() + 1)};
         }
+        case hd::OfferKind::Pact: {
+            const hd::RiskInfo info = hd::pactInfo(hd::Pact(offer.pact));
+            return {std::string(info.name), std::string(info.description)};
+        }
         case hd::OfferKind::Souls: break;
         }
         return {"", ""};

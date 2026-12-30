@@ -97,6 +97,10 @@ namespace hd {
         float relicScale(Relic r) const { return hd::relicScale(relicInfo(r), relicCopies(r)); }
         std::vector<Relic> relics() const; // The relics owned, each once (relicCopies says how many)
 
+        // Danger taken on (core/Risk.h)
+        Curse curse() const { return m_curse; }
+        bool sworn(Pact p) const { return m_pacts[std::size_t(p)]; }
+
         // Consumables
         int consumables(Consumable c) const { return m_consumables[std::size_t(c)]; }
         Consumable selectedConsumable() const { return m_selected; } // Count = none
@@ -126,6 +130,7 @@ namespace hd {
         const AttackDef& currentAttack() const;
         float attackDamage(const AttackDef& a) const;
         float attackCost(const AttackDef& a) const;
+        float skillCost() const;
 
         // Armour: one piece per slot (Count = none), the rest in the bag
         ArmorId armor(ArmorSlot slot) const { return m_armor[std::size_t(slot)]; }
@@ -159,6 +164,9 @@ namespace hd {
         // Levels bought per attribute, on top of the class's starting stats
         std::array<int, kStatCount> m_levels{};
         std::array<std::uint8_t, kRelicCount> m_relicCopies{};
+        Curse m_curse = Curse::None;
+        std::array<bool, kPactCount> m_pacts{};
+        int m_fewerFlasks = 0; // A descent level's
         // The two hands (Count = empty) and which one is active
         std::array<WeaponId, 2> m_weapons{WeaponId::Sword, WeaponId::Count};
         int m_slot = 0;

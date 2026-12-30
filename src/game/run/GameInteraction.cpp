@@ -39,11 +39,20 @@ namespace hd {
                 Chest& c = m_chests[i];
                 if (c.opened || flatDistance(m_player.m_position, c.position) >= r) continue;
                 c.opened = true;
+                m_events.push_back({EventKind::ChestOpened, c.position, int(c.kind)});
+                if (c.kind == ChestKind::Challenge) {
+                    startChallenge(m_dungeon.roomAt(Dungeon::cellAt(c.position)));
+                    break;
+                }
+                if (c.kind == ChestKind::Cursed) { // Twice the prize, and its price
+                    curse(std::uint32_t(i));
+                    offerRelics(RelicSource::Treasure, int(i) + 200);
+                }
                 const RelicSource source = c.kind == ChestKind::Golden   ? RelicSource::Treasure
                                            : c.kind == ChestKind::Shrine ? RelicSource::Shrine
+                                           : c.kind == ChestKind::Cursed ? RelicSource::Treasure
                                                                          : RelicSource::Chest;
                 offerRelics(source, int(i));
-                m_events.push_back({EventKind::ChestOpened, c.position, int(c.kind)});
                 break;
             }
             break;
@@ -101,7 +110,8 @@ namespace hd {
             // One rest per floor heals and refills; the bonfire is also where levels are bought (the view)
             if (!m_rested) {
                 m_rested = true;
-                m_player.m_health = m_player.maxHealth();
+                const float rest = m_player.maxHealth() * (descends(Descent::ColdEmbers) ? 0.5f : 1.0f);
+                m_player.m_health = std::min(m_player.maxHealth(), m_player.m_health + rest);
                 m_player.m_flasks = m_player.maxFlasks();
             }
             m_player.m_stamina = m_player.maxStamina();

@@ -125,6 +125,7 @@ namespace hd {
             m_events.push_back({EventKind::WeaponUpgraded, m_player.m_position, level});
             break;
         }
+        case OfferKind::Pact:
         case OfferKind::Souls: break;
         }
         if (!temper) s.sold = true;
@@ -141,6 +142,8 @@ namespace hd {
             list[index].offer.kind == OfferKind::WeaponUpgrade ? upgradeCost() * 5 / 4 : list[index].price;
         float mult = 1.0f - 0.15f * m_player.relicScale(Relic::MiserCoin);
         if (m_pactSignet) mult *= 0.8f;
+        // The tempering already carries it, from the forge's price
+        if (descends(Descent::DearSouls) && list[index].offer.kind != OfferKind::WeaponUpgrade) mult *= 1.35f;
         return std::max(1, int(float(base) * std::max(0.35f, mult) + 0.5f));
     }
 
@@ -221,7 +224,7 @@ namespace hd {
             return;
         }
         if (bomb.kind == BoltKind::AcidBomb) {
-            explode(at, 2.2f, bomb.damage, true);
+            explode(at, 2.2f, bomb.damage, true, rules.stats(EnemyKind::Spitter).name);
             m_hazards.push_back({at, 1.8f, 3.5f, true});
             return;
         }

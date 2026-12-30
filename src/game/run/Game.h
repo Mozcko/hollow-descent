@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <optional>
 #include <utility>
+#include <string>
 #include <vector>
 
 // The rules of a run, headless and deterministic at 60 Hz.
@@ -32,6 +33,7 @@ namespace hd {
         PlayerClass playerClass = PlayerClass::Knight;
         int startAct = 0; // Later acts start with relic picks and souls to catch up
         Race race = Race::Human;
+        int descent = 0; // The descent level (core/Risk.h): 0..kDescentLevels
     };
 
     struct Input {
@@ -67,6 +69,7 @@ namespace hd {
         bool fromPlayer = false;
         BoltKind kind = BoltKind::Magic;
         Status status = Status::Count; // What it leaves on what it hits
+        EnemyKind shooter = EnemyKind::Count;
     };
 
     // Fire on the ground: embers from rolls (hurt enemies) or burning elites (hurt the player)
@@ -160,9 +163,13 @@ namespace hd {
         RelicsFused, // Two relics made a third (value = Relic)
         WeaponTaken, // value = WeaponId (in hand, or the bag when both hands are full)
         WeaponSwapped,
-        ArmorTaken,  // value = ArmorId (into the bag)
-        GearChanged, // At a bonfire
-        PoiseHeld,   // A blow that didn't make the hero flinch
+        ArmorTaken,    // value = ArmorId (into the bag)
+        GearChanged,   // At a bonfire
+        PoiseHeld,     // A blow that didn't make the hero flinch
+        ChallengeWave, // A challenge room's next wave (value = which; 0 = its gates just shut)
+        ChallengeWon,
+        Cursed,    // value = Curse
+        PactSworn, // value = Pact
         GatesClosed,
         GatesOpened,
         Descended,
@@ -221,6 +228,13 @@ namespace hd {
         int depth() const { return m_depth; }
         RunOutcome outcome() const { return m_outcome; }
         int kills() const { return m_kills; }
+        // What the last blow the hero took came from ("Bone Lancer", "spikes"): what ended a lost run
+        const std::string& deathCause() const { return m_lastHurt; }
+        int descent() const { return m_config.descent; }
+        bool descends(Descent rule) const { return m_config.descent >= int(rule); }
+        int lessons() const { return m_depth + (descends(Descent::LongMemory) ? 1 : 0); } // What they know
+        int challengeRoom() const { return m_challengeRoom; } // -1: none is being fought
+        int challengeWave() const { return m_challengeWave; }
 
         // Relic choices: three to pick one from (from a chest, a shrine, a boss or a late start)
         bool choosingRelic() const { return !m_choices.empty(); }
@@ -233,7 +247,10 @@ namespace hd {
 
         // --- Weapons ---
         // At the forge: souls for +1 on the weapon in hand (max kMaxWeaponLevel)
-        int upgradeCost() const { return Rules::forgeCost(m_player.weaponLevel()); }
+        int upgradeCost() const {
+            return int(float(Rules::forgeCost(m_player.weaponLevel())) *
+                       (descends(Descent::DearSouls) ? 1.35f : 1.0f));
+        }
         bool upgradeWeapon();
 
         // --- Armour and the bag ---
@@ -316,6 +333,9 @@ namespace hd {
         void giveConsumable(Consumable c, int count = 1) { addConsumable(c, count); }
         void offerRelicChoice(RelicSource source) { offerRelics(source, 0); }
         void giveWeapon(WeaponId w) { m_player.m_weapons[std::size_t(m_player.m_slot)] = w; }
+        void swear(Pact p) { takePact(p); }
+        void setCurse(Curse c) { m_player.m_curse = c; }
+        void beginChallenge(int room) { startChallenge(room); }
         void giveArmor(ArmorId a) { m_player.m_storedArmor.push_back(a); }
         void setArmor(ArmorSlot slot, ArmorId a) { m_player.m_armor[std::size_t(slot)] = a; }
         Enemy& enemy(std::size_t i) { return m_enemies[i]; }
@@ -358,6 +378,12 @@ namespace hd {
         void gather(float radius);
         void throwSkillBolts();
         void breakProp(int prop);
+        // GameRisk.cpp: challenge rooms, curses, pacts
+        void startChallenge(int room);
+        void updateChallenge();
+        void sendWave();
+        void curse(std::uint32_t salt);
+        void takePact(Pact p);
         // GameFloor.cpp: traps, pickups, the boss room, the map
         void updateTraps();
         void updatePickups();
@@ -368,7 +394,8 @@ namespace hd {
         void damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
                          bool critical = false, float weight = 0.0f); // weight 0 = by the kind of blow
         void killEnemy(std::size_t index);
-        void explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer);
+        void explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer,
+                     std::string_view cause = "an explosion");
         void hitPlayer(float damage, const glm::vec3& from, bool unblockable = false, int attacker = -1);
         void springAmbush(int room);
         void alertNear(const glm::vec3& position, float radius);
@@ -415,6 +442,9 @@ namespace hd {
         bool m_rested = false;
         int m_boss = -1;
         bool m_bossFight = false;
+        std::string m_lastHurt;
+        int m_challengeRoom = -1, m_challengeWave = 0;
+        float m_challengeTimer = 0.0f;
         int m_secondWindsUsed = 0;                    // This floor
         std::array<std::vector<ShopItem>, 2> m_stock; // By Shop
         float m_time = 0.0f;

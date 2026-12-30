@@ -11,6 +11,7 @@
 #include "app/core/AutoScale.h"
 #include "app/core/Settings.h"
 #include "app/ui/UiSkin.h"
+#include "game/run/Bot.h"
 #include "game/run/Game.h"
 #include "game/core/Lore.h"
 #include "game/meta/Progress.h"
@@ -965,6 +966,7 @@ namespace hd::app {
         bool m_appliedFullscreen = false;     // The window opens in a window
         std::filesystem::path m_settingsFile;
         bool m_settingsFromTitle = false;
+        int m_descent = 0; // The descent level chosen
         bool m_pickAct = false;
         bool m_bigMap = false;
         bool m_demo = false;
@@ -973,7 +975,7 @@ namespace hd::app {
         bool m_showcaseReady = false;
         bool m_headless = false;
         int m_startDepth = 1;
-        int m_demoTick = 0;
+        hd::Bot m_bot;
         std::string m_capturePath;
         int m_captureFrame = 90;
         float m_flickMouse = 0.0f, m_flickCooldown = 0.0f; // Lock-on target switching

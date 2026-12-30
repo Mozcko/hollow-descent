@@ -116,7 +116,8 @@ namespace hd {
         bool suffers(Status s) const { return afflictions[std::size_t(s)].time > 0.0f; }
         // The dungeon room it belongs to (doors close while a room's creatures live)
         int room = -1;
-        bool lurking = false; // In ambush: still and unseeing until the hero is well into the room
+        bool challenger = false; // Of a challenge room's waves
+        bool lurking = false;    // In ambush: still and unseeing until the hero is well into the room
         glm::vec3 leapFrom{0.0f}, leapTo{0.0f};
         bool alive() const { return state != EnemyState::Dead; }
         // Fighting: anything but idling, wandering, going home or dead

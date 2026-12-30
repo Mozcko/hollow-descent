@@ -35,7 +35,10 @@ namespace hd::app {
             textIn({{px(x + 4.0f), m_uiScreen.y - px(60.0f)}, {px(600.0f), px(24.0f)}},
                    "Runs " + std::to_string(m_progress.runs) + "  ·  Deepest " +
                        std::to_string(m_progress.bestDepth) + "  ·  Victories " +
-                       std::to_string(m_progress.victories),
+                       std::to_string(m_progress.victories) +
+                       (m_progress.bestDescent > 0
+                            ? "  ·  Highest descent " + std::to_string(m_progress.bestDescent)
+                            : ""),
                    ink::kMuted, kNoteSize);
     }
 
@@ -116,9 +119,26 @@ namespace hd::app {
         stepper("Race", race, races, "race");
         const bool aboutRace = !m_help.empty();
         stepper("Body", body, {"Male", "Female"});
+        const int open = m_unlockAll ? hd::kDescentLevels : m_progress.descentUnlocked;
+        bool aboutDescent = false;
+        if (open > 0) { // The levels opened by winning
+            std::vector<std::string> levels;
+            for (int d = 0; d <= open; ++d)
+                levels.push_back(d == 0 ? "The first"
+                                        : std::to_string(d) + "  " + std::string(hd::descentInfo(d).name));
+            m_help.clear();
+            stepper("Descent", m_descent, levels, "descent");
+            aboutDescent = !m_help.empty();
+        }
         m_look.race = Race(race);
         m_look.female = body == 1;
-        if (aboutRace) {
+        if (aboutDescent) {
+            title = hd::descentInfo(m_descent).name;
+            text = hd::descentInfo(m_descent).description;
+            more = m_descent > 1    ? "And every rule of the levels before it"
+                   : m_descent == 0 ? "Each victory opens a harder one"
+                                    : "";
+        } else if (aboutRace) {
             const hd::lore::People& people = hd::lore::people(m_look.race);
             title = people.title;
             text = people.motive;
@@ -191,6 +211,9 @@ namespace hd::app {
                     kind = "Makes " + std::string(hd::relicInfo(made).name);
                     colour = ink::kGold;
                 }
+            } else if (offer.kind == hd::OfferKind::Pact) {
+                kind = "Pact, for the whole run";
+                colour = ink::kCursed;
             } else if (offer.kind == hd::OfferKind::Consumable) {
                 kind = "Consumable";
             } else if (offer.kind == hd::OfferKind::WeaponUpgrade) {

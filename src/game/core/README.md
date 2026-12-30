@@ -6,6 +6,7 @@ Header-only. Everything else in `game/` and `app/` includes these.
 |---|---|
 | `Types.h` | The enums that name things: `EnemyKind`, `Elite`, `PlayerClass`, `Race`, `WeaponId`, `ArmorId` / `ArmorSlot`, `Relic`, `Consumable`, `Stat`, `Rarity`, `Offer`... and the run's shape: 4 acts (strata) of 2, 2, 2 and 1 floors (`kFloorsInAct`, `actOf`, `kFinalDepth`). |
 | `Skills.h` | The weapon skills (`SkillDef`): one per family and five weapons with their own; cost, blows, reach, statuses, bolts. |
+| `Risk.h` | The danger the player asks for: `Curse` (cursed chests), `Pact` (shrines), the descent levels (`Descent`, `descentInfo`) and their numbers (`RiskRules`). |
 | `Weapons.h` | The 24 weapons: each one's blows (`WeaponDef`), its family (`Moveset`: the light out of a roll and out of a run, the charge of the heavy, how soon a roll cuts in, how much its blows weigh), the status it leaves and the attributes it asks for. |
 | `Rules.h` | **Every other tunable number**: statuses, armour, shields, classes, races, the hero (`PlayerRules`), each creature (`EnemyStats`), consumables, relics, prices; the floors' rosters (`rosterOfDepth`), each creature's threat (`threatOf`) and first floor (`debutDepth`), from which its small growth per floor counts. All reached through `kRules` (one constant instance). |
 | `Lore.h` | In-game text: the prologue, the races' peoples, strata names, each floor's epitaph, 10 Codex entries, race- & depth-reactive multi-page dialogues for Lyra, Krag, and the Peddler, and Custodian boss-entry lines. |

@@ -315,6 +315,7 @@ namespace hd {
         Consumable,    // A few of a consumable (chests / shops)
         Armor,         // A modular armor or robe piece (shops)
         Weapon,        // A weapon (shops)
+        Pact,          // A shrine's bargain (core/Risk.h)
         Souls          // A pile of souls: only if every pool ran dry
     };
     struct Offer {
@@ -324,9 +325,10 @@ namespace hd {
         int count = 0;                       // kind == Consumable
         ArmorId armor = ArmorId::Count;      // kind == Armor
         WeaponId weapon = WeaponId::Count;   // kind == Weapon
+        std::uint8_t pact = 0;               // kind == Pact: hd::Pact
         bool operator==(const Offer& o) const {
             return kind == o.kind && relic == o.relic && item == o.item && count == o.count &&
-                   armor == o.armor && weapon == o.weapon;
+                   armor == o.armor && weapon == o.weapon && pact == o.pact;
         }
         bool operator!=(const Offer& o) const { return !(*this == o); }
     };

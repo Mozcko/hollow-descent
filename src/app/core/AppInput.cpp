@@ -134,64 +134,9 @@ namespace hd::app {
         }
     }
 
-    // HD_DEMO: a simple bot that plays by itself (walks to creatures, fights, rolls, drinks) for tests and
-    // benchmarks
+    // HD_DEMO: the Bot of the rules plays by itself, for tests, captures and benchmarks
     auto HollowDescentApp::demoInput() -> hd::Input {
-        hd::Input input;
-        ++m_demoTick;
-        const glm::vec3 me = m_game->player().position();
-        int nearest = -1;
-        float best = 1e9f;
-        for (std::size_t i = 0; i < m_game->enemies().size(); ++i) {
-            const hd::Enemy& e = m_game->enemies()[i];
-            const float d = glm::distance(e.position, me);
-            if (e.alive() && d < best && (!hd::isBoss(e.kind) || m_game->bossFight())) {
-                best = d;
-                nearest = int(i);
-            }
-        }
-        glm::vec3 goal = m_game->dungeon().trapdoor();
-        if (nearest >= 0 && best < 14.0f) goal = m_game->enemies()[std::size_t(nearest)].position;
-        const mge::NavPath path = m_game->dungeon().navmesh().findPath(me, goal);
-        glm::vec3 next = goal;
-        for (std::size_t i = 1; i < path.points.size(); ++i)
-            if (glm::length(glm::vec2(path.points[i].x - me.x, path.points[i].z - me.z)) > 0.5f) {
-                next = path.points[i];
-                break;
-            }
-        glm::vec3 to = next - me;
-        to.y = 0.0f;
-        const float reach =
-            nearest >= 0 ? 2.0f + m_game->rules.stats(m_game->enemies()[std::size_t(nearest)].kind).radius
-                         : 0.0f;
-        if (nearest >= 0 && best < reach) {
-            const glm::vec3 t = m_game->enemies()[std::size_t(nearest)].position - me;
-            input.lockOn = true;
-            input.lockYaw = std::atan2(t.x, t.z);
-            input.light = m_demoTick % 20 == 0;
-            input.heavy = m_demoTick % 170 == 0;
-            input.skill = m_demoTick % 130 == 60;
-            input.roll = m_demoTick % 230 == 0;
-            input.block = m_demoTick % 90 > 70;
-            // Parry (block + light) a blow about to land
-            const hd::Enemy& e = m_game->enemies()[std::size_t(nearest)];
-            const float left = m_game->windupTime(e) - e.timer;
-            if (e.state == hd::EnemyState::Windup && left > 0.08f && left < 0.2f &&
-                m_game->player().canParry()) {
-                input.block = true;
-                input.light = true;
-                input.heavy = false;
-            }
-        } else if (glm::length(to) > 0.2f) {
-            input.move = glm::normalize(glm::vec2(to.x, to.z));
-        }
-        input.flask =
-            m_game->player().health() < m_game->player().maxHealth() * 0.35f && m_demoTick % 60 == 0;
-        const auto interaction = m_game->interaction();
-        input.interact =
-            (interaction == hd::Game::Interaction::Chest || interaction == hd::Game::Interaction::Descend) &&
-            m_demoTick % 30 == 0;
-        return input;
+        return m_bot.think(*m_game);
     }
 
     // HD_KEYS="Down Down Return" (SDL's key names): presses them one after another, 8 frames apart from frame

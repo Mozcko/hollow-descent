@@ -311,8 +311,11 @@ namespace hd::app {
             const hd::Chest& c = m_game->chests()[i];
             m_chestCoins.push_back({});
             if (c.kind == hd::ChestKind::Shrine) continue;
-            const bool golden = c.kind == hd::ChestKind::Golden && m_kit.hasModel("prop_chest_gold");
-            m_chestActors[i].spawn(m_registry, m_kit.model(golden ? "prop_chest_gold" : "prop_chest"));
+            const char* model = c.kind == hd::ChestKind::Golden      ? "prop_chest_gold"
+                                : c.kind == hd::ChestKind::Cursed    ? "prop_chest_cursed"
+                                : c.kind == hd::ChestKind::Challenge ? "prop_chest_challenge"
+                                                                     : "prop_chest";
+            m_chestActors[i].spawn(m_registry, m_kit.model(model));
             if (c.kind == hd::ChestKind::Golden)
                 m_chestCoins.back() = place(m_kit.model("prop_coin_pile"),
                                             c.position + glm::vec3(1.1f, 0.0f, 0.4f), c.yaw, 1.4f)[0];

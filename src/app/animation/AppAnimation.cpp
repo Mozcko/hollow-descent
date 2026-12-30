@@ -387,7 +387,9 @@ namespace hd::app {
             actor.play(actor.clip(chest.opened ? "Chest_Open" : "Chest_Closed"), m_chestOpenTime[i], false,
                        0.0f);
             actor.update(m_registry, dt, chest.position, chest.yaw,
-                         chest.kind == hd::ChestKind::Golden ? 1.45f : 1.25f);
+                         chest.kind == hd::ChestKind::Golden || chest.kind == hd::ChestKind::Challenge
+                             ? 1.45f
+                             : 1.25f);
         }
         // The Peddler waits with folded arms, turns to whoever comes near, talks while you shop, nods on
         // a sale
@@ -434,7 +436,7 @@ namespace hd::app {
         }
         for (std::size_t i = 0; i < m_gates.size(); ++i) {
             mge::Transform& gate = m_registry.get<mge::Transform>(m_gates[i]);
-            const float target = dungeon.gatesClosed() ? 0.0f : -4.2f;
+            const float target = dungeon.gatesClosed(dungeon.gates()[i].room) ? 0.0f : -4.2f;
             gate.position.y += (target - gate.position.y) * std::min(1.0f, dt * 8.0f);
         }
         const bool open = !m_game->bossAlive();

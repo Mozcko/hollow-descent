@@ -19,6 +19,7 @@ namespace hd {
         : m_runSeed(runSeed), m_config(config), m_player(config.playerClass, config.race) {
         m_player.m_weapons = {m_player.classDef().weapon, WeaponId::Count};
         m_player.m_armor = m_player.classDef().armor;
+        m_player.m_fewerFlasks = descends(Descent::DrySeason) ? 1 : 0;
         m_player.m_health = m_player.maxHealth();
         m_player.m_stamina = m_player.maxStamina();
         m_player.m_flasks = m_player.maxFlasks();
@@ -244,6 +245,7 @@ namespace hd {
         m_buffered.light |= pressed.light;
         m_buffered.heavy |= pressed.heavy;
         m_buffered.roll |= pressed.roll;
+        m_buffered.skill |= pressed.skill;
         m_buffered.interact |= pressed.interact;
         m_buffered.flask |= pressed.flask;
         m_buffered.swap |= pressed.swap;
@@ -261,6 +263,7 @@ namespace hd {
         input.light = m_buffered.light;
         input.heavy = m_buffered.heavy;
         input.roll = m_buffered.roll;
+        input.skill = m_buffered.skill;
         input.interact = m_buffered.interact;
         input.flask = m_buffered.flask;
         input.swap = m_buffered.swap;
@@ -288,6 +291,7 @@ namespace hd {
         updateTraps();
         updatePickups();
         updateBossRoom();
+        updateChallenge();
         separate();
     }
 
