@@ -72,6 +72,9 @@ namespace hd::app {
                                "The resolution of the 3D world. Lower is faster and softer");
         changed |= toggle("Shadows", st.shadows, "Shadows cast by the moonlight");
         changed |= toggle("Bloom", st.bloom, "Fire and magic glow");
+        changed |= toggle("Mist", st.mist, "The light of fire and moon, seen in the air");
+        changed |=
+            toggle("Contact shadows", st.contactShadows, "Darker corners, and feet that touch the floor");
         changed |= toggle("Anti-aliasing", st.antiAliasing, "Smooths the jagged edges");
         changed |= toggle("Vignette", st.vignette, "Darkens the corners of the screen");
         return changed;
@@ -218,6 +221,9 @@ namespace hd::app {
             post.vignette = st.vignette ? st.vignetteStrength : 0.0f;
             post.fxaa = st.antiAliasing;
             post.dither = false;
+            post.ssao = st.contactShadows;
+            post.ssaoRadius = 0.7f;
+            post.ssaoIntensity = 1.3f;
             m_post->setSettings(post);
         }
         if (m_shadows) {

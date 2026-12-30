@@ -21,6 +21,8 @@
 - **Look:** 212 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
+- **Atmosphere (2026-12-29):** the owner's choice, on top of the flat low poly: mist lit by the torches, contact shadows, a
+  rim light on characters, and walls that are cut down when they hide the hero.
 - **Interface (2026-12-29):** the owner's chosen look: light while playing (thin bars, icon slots, no panels), carved
   stone and ember in the menus, Cinzel and EB Garamond, icons rendered from our models, a live floor behind the title.
   Settings in six tabs, with separate music / effects / voices volumes. Rules in `docs/ART_DIRECTION.md`.
@@ -53,10 +55,8 @@
   panning), then footsteps per surface (stone, earth, planks, iron, crystal; mail under heavy armour) and an
   ambience per stratum (a looping bed and distant sounds), creature voices (beast, spirit, construct: alert, hurt,
   idle) and footfalls; waiting for the owner's listen.
-- The camera used to crowd the character against walls in small rooms; since engine v1.4.0 it rises over the wall
-  instead (`obstructionLift` 40°, the chosen pitch kept). Seen since: right against a wall, the wall's top face can
-  fill the lower half of the screen (the camera above it, looking down). A cutaway (hide or fade the wall pieces
-  between camera and hero) would fix it.
+- Camera against walls: it rises over the wall (`obstructionLift` 40°) and, since 2026-12-29, what stands between it and
+  the hero is cut down to a stump (`AppAtmosphere.cpp`). To judge in play: how fast walls drop and return.
 - Performance (2026-12-21): the release build runs ~200 FPS on the owner's settings (RTX 3070, 1366×768, 4096
   shadows × 4 cascades); the Debug build ~35 (skeleton animation unoptimized), which with VSync showed as 30.
   Settings → General → Max FPS caps it (engine v1.5.0). Engine v2.1.0 (2026-12-29) draws the same image 15–25 %
@@ -70,8 +70,8 @@
   not used here yet: textures shared between models (`TextureCache`), morph targets and faces (`Face`).
 
 ## Next steps (in order unless the owner says otherwise)
-1. The owner's play-test of 2026-12-21: settings and options (what feels unfinished, in detail), the camera
-   cutaway against walls, more interaction animations (consumables in hand, chests, levers).
+1. The owner's play-test of 2026-12-21: settings and options (what feels unfinished, in detail), more
+   interaction animations (consumables in hand, chests, levers).
 2. Sounds: tune from the owner's listen.
 3. Animations: clip timings from the owner's play.
 4. In-run progression follow-ups as play testing asks: balance of shop prices, relic caps, consumable drops.

@@ -31,7 +31,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - `src/app/` – the view, by system: `core/` (`App.h` the app class, `App.cpp` start-up and frame loop,
   `AppInput`, `AppEvents` messages / sounds / effects, `Settings` saved to `settings.cfg`, `Main.cpp`), `world/`
   (`AppWorld` building models, `Kit` model loading), `animation/` (`AppAnimation`, `Actor`: body + outfit layers +
-  attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`), `ui/`
+  attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`, `AppAtmosphere` mist / rim light / cutaway walls), `ui/`
   (`UiSkin` fonts / slabs / icons, `AppWidgets`, `AppHud`, `AppMenus`, `AppSettingsMenu`, `AppRunMenus` bonfire / inventory / forge / shops), `audio/` (`Music`, `Voice` Animalese typewriter blips).
 - `assets/` – `game/` (212 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
 - `assets-src/custom/` – Blender generator scripts for every model and SFX. `tools/` – `blender/` (`universal_rig.glb`, `body_metrics.py`, `hd_build.py`, `palette.py`, `rig_helper.py`, `qpreview.py`), `check_rig.py`, `audit_models.py`. KayKit, Quaternius placeholders, and `qwen-art/` have been removed.

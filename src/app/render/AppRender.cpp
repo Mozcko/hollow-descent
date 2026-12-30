@@ -108,7 +108,8 @@ namespace hd::app {
         const glm::vec3 eye = kPreviewSpot + glm::vec3(0.0f, 1.25f, distZ);
         const glm::vec3 at = kPreviewSpot + glm::vec3(shiftX, 0.95f, 0.0f);
         const glm::mat4 view = glm::lookAt(eye, at, glm::vec3(0.0f, 1.0f, 0.0f));
-        const glm::mat4 viewProj = glm::perspectiveRH_ZO(glm::radians(40.0f), aspect, 0.1f, 30.0f) * view;
+        const glm::mat4 projection = glm::perspectiveRH_ZO(glm::radians(40.0f), aspect, 0.1f, 30.0f);
+        const glm::mat4 viewProj = projection * view;
 
         mge::Lighting light;
         light.sunDirection = glm::normalize(glm::vec3(-0.5f, -0.8f, -0.6f));
@@ -117,6 +118,7 @@ namespace hd::app {
         light.groundAmbient = glm::vec3(0.12f, 0.1f, 0.09f);
         light.fog = false;
         m_renderer->setLighting(light);
+        m_renderer->setVolumetricFog({});
         m_renderer->setShadows(nullptr);
         m_renderer->setLocalLights({mge::LocalLight::point(kPreviewSpot + glm::vec3(1.6f, 1.6f, 1.2f),
                                                            {1.0f, 0.6f, 0.3f}, 1.4f, 6.0f)});
@@ -135,6 +137,8 @@ namespace hd::app {
         }
         if (m_post) {
             if (m_sightPass >= 0) m_post->setPassEnabled(m_sightPass, false);
+            if (m_rimPass >= 0) m_post->setPassEnabled(m_rimPass, false);
+            m_post->setDepth(m_renderer->depthTexture(), projection);
             m_post->apply(cmd, target, m_clock);
         }
         drawUi(cmd, target, width, height, viewProj);
@@ -212,6 +216,8 @@ namespace hd::app {
 
         // Culling, after the shadows (something out of view can still cast into it): what the camera
         // can't see, or what stands behind the walls, is never drawn
+        updateCutaways(eye);
+        applyCutaways();
         m_perf.queued = m_queue.size();
         m_perf.culled = cullHidden(viewProj, eye);
         m_instances->clear();
@@ -274,6 +280,7 @@ namespace hd::app {
                 mge::LocalLight::point(c + glm::vec3(4.0f, 3.0f, -1.0f), {1.0f, 0.95f, 0.85f}, 1.0f, 12.0f));
         }
         m_renderer->setLocalLights(lights);
+        m_renderer->setVolumetricFog(mist(), m_clock);
         m_restFlash = std::max(0.0f, m_restFlash - 0.02f);
 
         if (m_renderer->begin(cmd, scene, sceneW, sceneH, glm::vec4(light.fogColor, 1.0f))) {
@@ -325,7 +332,9 @@ namespace hd::app {
             const glm::vec3 right(inv[0]), up(inv[1]);
             m_particles->add(m_fire, eye, right, up);
             for (const Torch& t : m_torches)
-                if (glm::length(t.flame - me) < 26.0f) m_particles->add(t.fire, eye, right, up);
+                if (glm::length(t.flame - me) < 26.0f &&
+                    (t.cutaway < 0 || m_cutaways[std::size_t(t.cutaway)].amount < 0.5f))
+                    m_particles->add(t.fire, eye, right, up);
             for (const EnemyView& v : m_enemyViews)
                 if (v.aura) m_particles->add(v.auraEmitter, eye, right, up);
             m_particles->add(m_beacon, eye, right, up);
@@ -342,6 +351,9 @@ namespace hd::app {
         }
         if (m_post) {
             updateSight(viewProj, float(width) / float(height > 0 ? height : 1));
+            updateRim(viewProj, fovY);
+            if (m_rimPass >= 0) m_post->setPassEnabled(m_rimPass, true);
+            m_post->setDepth(m_renderer->depthTexture(), proj);
             m_post->apply(cmd, target, m_clock);
         }
         drawUi(cmd, target, width, height, viewProj);
@@ -402,7 +414,7 @@ namespace hd::app {
             if (glm::all(glm::greaterThan(eye, box.min - 0.3f)) &&
                 glm::all(glm::lessThan(eye, box.max + 0.3f)))
                 continue; // The camera inside (or touching) a wall must not hide the whole room
-            if (frustum.intersects(box)) m_occlusion.addOccluder(box);
+            if (frustum.intersects(box) && !cutThrough(box)) m_occlusion.addOccluder(box);
         }
         m_occlusion.finish();
         return m_queue.cull(&frustum, &m_occlusion);

@@ -1,6 +1,7 @@
 # src/app/render — drawing a frame
 
-`AppRender.cpp` draws the 3D scene; the 2D on top is `ui/`.
+`AppRender.cpp` draws the 3D scene, `AppAtmosphere.cpp` has its air (mist, rim light) and the walls cut out of the
+camera's way; the 2D on top is `ui/`.
 
 ```mermaid
 flowchart TD
@@ -9,10 +10,12 @@ flowchart TD
     PV -- no --> CAM["camera matrices (with shake), lighting() per stratum"]
     CAM --> Q["every model entity into a draw queue, sorted"]
     Q --> SHD["shadow map (cascades) from the queue"]
-    SHD --> CUL["cullHidden: drop what is off screen<br/>or behind the walls' occluders"]
-    CUL --> LL["local lights: bonfire, nearest torches, lantern,<br/>bolts, fire, beacon, altar"]
+    SHD --> CUT["cutaways: walls between the camera and the hero, drawn low"]
+    CUT --> CUL["cullHidden: drop what is off screen<br/>or behind the walls' occluders"]
+    CUL --> LL["local lights: bonfire, nearest torches, lantern,<br/>bolts, fire, beacon, altar; the mist they light"]
     LL --> SC["scene: instanced batches, skinned characters,<br/>bolts, pickups, relics, particles"]
-    SC --> PP["post-processing: bloom, tonemap, colour grade,<br/>vignette, FXAA"]
+    SC --> RIM["rim light (our own HDR pass)"]
+    RIM --> PP["post-processing: contact shadows (SSAO), bloom, tonemap, colour grade,<br/>vignette, FXAA"]
     PP --> DS["dungeon sight (our own pass):<br/>lifts the darks, keeps edges, more near the hero"]
     DS --> UI(["drawUi (ui/)"])
 ```
@@ -20,6 +23,19 @@ flowchart TD
 Performance: `HD_BENCH=1` on the release build logs fps, frame time, draws, culling every 2 s; the settings
 have an FPS overlay. Culling happens after the shadows, because something off screen can still cast a
 shadow into view.
+
+## Atmosphere
+
+- **Mist** (`mist()`): the engine's volumetric fog, lying on the floor and lit by torches, fire and moonlight; a
+  colour and a density per stratum. **Settings → Graphics → Mist.**
+- **Contact shadows**: the engine's SSAO, set in `applyGraphics`. **Settings → Graphics → Contact shadows.**
+- **Rim light** (`shaders/character_rim.frag`, `updateRim`): a thin light on the upper outline of the hero and the five
+  nearest creatures, so dark bodies stand out from dark stone. It finds the outline in the depth buffer, only
+  around the characters it is told about: walls and props get none.
+- **Cutaways** (`updateCutaways`, `applyCutaways`): the walls and pillars between the camera and the hero shrink to a
+  stump, with the wall pieces beside them in the same line. It happens to the draw queue after the shadow map, so
+  they still cast their whole shadow and the light doesn't change; their occluders are skipped, because they no
+  longer hide anything.
 
 ## Dungeon sight
 

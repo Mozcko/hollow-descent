@@ -200,6 +200,8 @@ namespace hd::app {
         m_lyra.destroy(m_registry);
         m_krag.destroy(m_registry);
         m_torches.clear();
+        m_cutaways.clear();
+        m_cutawayOf.clear();
         m_props.clear();
         m_spikes.clear();
         m_gates.clear();
@@ -240,14 +242,16 @@ namespace hd::app {
         const int act = hd::actOf(d.depth());
         int banner = 0;
         for (const hd::Piece& piece : d.pieces()) {
+            std::vector<mge::Entity> placed;
             if (piece.kind == hd::PieceKind::Candles)
                 place(m_kit.model("prop_candles"), piece.position, piece.yaw, 1.6f);
             else if (const mge::GpuModel* model = m_kit.piece(piece.kind, act))
-                place(*model, piece.position, piece.yaw);
+                placed = place(*model, piece.position, piece.yaw);
             const glm::vec3 inward(std::sin(piece.yaw), 0.0f, std::cos(piece.yaw));
             if (piece.kind == hd::PieceKind::WallTorch) {
                 const glm::vec3 base = piece.position + inward * 0.5f + glm::vec3(0.0f, 2.1f, 0.0f);
-                place(m_kit.torch(), base, piece.yaw);
+                const std::vector<mge::Entity> torch = place(m_kit.torch(), base, piece.yaw);
+                placed.insert(placed.end(), torch.begin(), torch.end());
                 mge::ParticleEmitterDesc flame = mge::particles::fire();
                 flame.rate = 28.0f;
                 flame.radius = 0.08f;
@@ -255,10 +259,21 @@ namespace hd::app {
                 flame.sizeMax = 0.26f;
                 flame.capacity = 64;
                 flame.seed = std::uint64_t(m_torches.size() + 1);
-                m_torches.push_back(
-                    {base + inward * 0.42f + glm::vec3(0.0f, 0.75f, 0.0f), mge::ParticleEmitter(flame)});
+                m_torches.push_back({base + inward * 0.42f + glm::vec3(0.0f, 0.75f, 0.0f),
+                                     mge::ParticleEmitter(flame), int(m_cutaways.size())});
             } else if (piece.kind == hd::PieceKind::WallBanner) {
-                place(m_kit.banner(banner++), piece.position, piece.yaw);
+                const std::vector<mge::Entity> cloth =
+                    place(m_kit.banner(banner++), piece.position, piece.yaw);
+                placed.insert(placed.end(), cloth.begin(), cloth.end());
+            }
+            switch (piece.kind) {
+            case hd::PieceKind::Wall:
+            case hd::PieceKind::WallCracked:
+            case hd::PieceKind::WallTorch:
+            case hd::PieceKind::WallBanner:
+            case hd::PieceKind::Pillar:
+            case hd::PieceKind::Column: addCutaway(piece, placed); break;
+            default: break;
             }
         }
         place(m_kit.bonfire(), d.bonfire(), 0.6f, 0.85f);

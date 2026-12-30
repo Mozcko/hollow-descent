@@ -108,9 +108,16 @@ namespace hd::app {
         mge::ParticleEmitter auraEmitter;
     };
 
+    // A wall or a pillar that is cut down while it hides the hero from the camera (AppAtmosphere.cpp)
+    struct Cutaway {
+        glm::vec2 center{0.0f}, half{0.0f}; // x, z
+        bool wall = true, alongX = true;
+        float amount = 0.0f; // 0 whole .. 1 cut
+    };
     struct Torch {
         glm::vec3 flame{0.0f};
         mge::ParticleEmitter fire;
+        int cutaway = -1; // Its wall, in m_cutaways
     };
 
     struct WeaponView {
@@ -449,6 +456,14 @@ namespace hd::app {
                            std::uint32_t height);
 
         void updateSight(const glm::mat4& viewProj, float aspect);
+
+        // The air and the camera's view of the hero (AppAtmosphere.cpp)
+        mge::VolumetricFogSettings mist() const;
+        void updateRim(const glm::mat4& viewProj, float fovY);
+        void addCutaway(const hd::Piece& piece, const std::vector<mge::Entity>& placed);
+        void updateCutaways(const glm::vec3& eye);
+        void applyCutaways();
+        bool cutThrough(const mge::Aabb& box) const;
         void renderTo(mge::CommandBuffer& cmd, SDL_GPUTexture* target, std::uint32_t width,
                       std::uint32_t height);
 
@@ -724,11 +739,17 @@ namespace hd::app {
         std::vector<mge::Entity> m_itemViews; // Holders of the floor items (Map, Compass, Lantern)
         mge::Entity m_grateOpen{}, m_grateClosed{};
         std::vector<Torch> m_torches;
+        std::vector<Cutaway> m_cutaways;
+        std::vector<int> m_cutawayOf; // By entity index: which one it belongs to, or -1
+        std::vector<int> m_cutting;   // In the way in this frame
+        std::vector<mge::DrawItem> m_cutQueue;
+        float m_cutawayClock = 0.0f;
         mge::ThirdPersonCamera m_camera;
         int m_lockedEnemy = -1;
         float m_lockHidden = 0.0f; // Seconds the locked enemy has been behind a wall
         std::unique_ptr<mge::PostProcess> m_post;
         int m_sightPass = -1; // The dungeon sight pass (render/shaders/dungeon_sight.frag), -1 if it failed
+        int m_rimPass = -1;   // The characters' rim light (render/shaders/character_rim.frag)
         std::unique_ptr<mge::MeshRenderer> m_renderer;
         std::unique_ptr<mge::Renderer2D> m_ui2d;
         std::unique_ptr<mge::ParticleRenderer> m_particles;

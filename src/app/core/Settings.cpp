@@ -32,6 +32,8 @@ namespace hd {
             f("bloom", s.bloom);
             f("fxaa", s.antiAliasing);
             f("vignette", s.vignette);
+            f("mist", s.mist);
+            f("contact_shadows", s.contactShadows);
             f("shadow_resolution", s.shadowResolution);
             f("shadow_cascades", s.shadowCascades);
             f("shadow_distance", s.shadowDistance);
@@ -49,13 +51,13 @@ namespace hd {
             bool shadows;
             int shadowResolution, shadowCascades;
             float shadowDistance;
-            bool bloom, antiAliasing;
+            bool bloom, antiAliasing, mist, contactShadows;
         };
         constexpr Preset kPresets[kQualityPresets] = {
-            {0.75f, false, 1024, 1, 20.0f, false, false}, // Low
-            {1.0f, true, 1024, 2, 25.0f, true, true},     // Medium
-            {1.0f, true, 2048, 3, 35.0f, true, true},     // High (the defaults)
-            {1.0f, true, 4096, 4, 60.0f, true, true},     // Ultra
+            {0.75f, false, 1024, 1, 20.0f, false, false, false, false}, // Low
+            {1.0f, true, 1024, 2, 25.0f, true, true, false, true},      // Medium
+            {1.0f, true, 2048, 3, 35.0f, true, true, true, true},       // High (the defaults)
+            {1.0f, true, 4096, 4, 60.0f, true, true, true, true},       // Ultra
         };
     } // namespace
 
@@ -124,6 +126,8 @@ namespace hd {
         shadowDistance = p.shadowDistance;
         bloom = p.bloom;
         antiAliasing = p.antiAliasing;
+        mist = p.mist;
+        contactShadows = p.contactShadows;
     }
 
     // The preset the advanced options match, or Custom
@@ -136,7 +140,7 @@ namespace hd {
                 (!shadows || (shadowResolution == p.shadowResolution && shadowCascades == p.shadowCascades &&
                               std::abs(shadowDistance - p.shadowDistance) < 0.5f));
             if (std::abs(renderScale - p.renderScale) < 0.01f && shadowsMatch && bloom == p.bloom &&
-                antiAliasing == p.antiAliasing)
+                antiAliasing == p.antiAliasing && mist == p.mist && contactShadows == p.contactShadows)
                 return Quality(i);
         }
         return Quality::Custom;

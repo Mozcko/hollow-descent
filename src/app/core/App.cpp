@@ -2,6 +2,7 @@
 #include "app/core/App.h"
 
 #include "shaders/dungeon_sight_frag.h" // Built by mge_add_shaders (CMakeLists.txt)
+#include "shaders/character_rim_frag.h"
 
 namespace hd::app {
 
@@ -56,6 +57,7 @@ namespace hd::app {
         m_post = std::make_unique<mge::PostProcess>(device, format);
         if (!m_post->valid()) m_post.reset();
         if (m_post) m_sightPass = m_post->addPass(mge::shaders::kDungeonSightFrag);
+        if (m_post) m_rimPass = m_post->addPass(mge::shaders::kCharacterRimFrag, {mge::PostStage::Hdr, true});
         const SDL_GPUTextureFormat sceneFormat = m_post ? mge::PostProcess::kSceneFormat : format;
         m_renderer = std::make_unique<mge::MeshRenderer>(device, sceneFormat);
         m_particles = std::make_unique<mge::ParticleRenderer>(device, sceneFormat);

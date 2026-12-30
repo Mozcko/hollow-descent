@@ -47,6 +47,8 @@ namespace hd {
         bool bloom = true;
         bool antiAliasing = true;
         bool vignette = true;
+        bool mist = true;           // Volumetric fog: the light seen in the air
+        bool contactShadows = true; // Ambient occlusion: darker corners
 
         // Advanced
         int shadowResolution = 2048; // Per cascade
@@ -65,7 +67,7 @@ namespace hd {
         bool save(const std::filesystem::path& file) const;
         void clamp();
 
-        void applyQuality(Quality quality); // Render scale, shadows, bloom and anti-aliasing
+        void applyQuality(Quality quality); // Render scale, shadows, bloom, anti-aliasing, mist
         Quality quality() const;            // The preset these values match, or Custom
         void resetAdvanced();               // The advanced values back to their defaults (quality stays)
     };
