@@ -34,7 +34,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`, `AppAtmosphere` mist / rim light / cutaway walls), `ui/`
   (`UiSkin` fonts / slabs / icons, `AppWidgets`, `AppHud`, `AppMenus`, `AppSettingsMenu`, `AppRunMenus` bonfire / inventory / forge / shops), `audio/` (`Music`, `Voice` Animalese typewriter blips).
 - `assets/` – `game/` (212 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
-- `assets-src/custom/` – Blender generator scripts for every model and SFX. `tools/` – `blender/` (`universal_rig.glb`, `body_metrics.py`, `hd_build.py`, `palette.py`, `rig_helper.py`, `qpreview.py`), `check_rig.py`, `audit_models.py`. KayKit, Quaternius placeholders, and `qwen-art/` have been removed.
+- `assets-src/custom/` – Blender generator scripts for every model and SFX. `tools/` – `blender/` (`universal_rig.glb`, `body_metrics.py`, `hd_build.py`, `flesh.py` (sculpted bodies), `palette.py`, `rig_helper.py`, `qpreview.py`), `check_rig.py`, `audit_models.py`. KayKit, Quaternius placeholders, and `qwen-art/` have been removed.
 
 ## Rules of the project
 - Roguelike, not roguelite: only options carry between runs (classes, starting acts), never power.
@@ -55,7 +55,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
   wall torch, banners a/b/c, bonfire, floor items, souls, 11 consumables, `prop_hand_flask` (held while drinking), `prop_lore_tablet`, chests skinned with clips, forge and store-room
   pieces, the soul altar and the Peddler's stall). `assets-src/custom/relics_kit.py` builds the 32 `prop_relic_*.glb`. `assets-src/custom/strata_decor.py` builds each stratum's corner decoration (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds all 26 `wpn_*.glb` (20 weapons + 6 shields, grip at the origin).
-- Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` builds all 16
+- Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` (from the package `brood/`: `common.py` limbs, claws, rocks and cloth, `beasts.py`, `brutes.py`, `spirits.py`) builds all 16
   `assets/game/characters/crt_*.glb` (10 ordinary: crawler, skitterer, carapace, stalker, lancer, echo, spitter, husk, golem, shade; 6 bosses: shellback, matron, gilded, weaver, colossus, warden) on the universal rig; `lookFor()` in `src/app/core/App.h` picks them. Never name a mesh node like a bone.
 - Heroes: `assets-src/custom/body_base.py` builds the 6 `body_*.glb`, `hair_kit.py` builds 4 `hair_*.glb`, and `armor_kit.py` builds all 9 modular 4-piece armor & robe sets (36 `armor_*.glb`s) derived from `tools/blender/body_metrics.py` so every combination works cross-class on every race/sex with zero clipping. See `spawnHero` in `AppWorld.cpp`.
 - Interface: the rules are in `docs/ART_DIRECTION.md` ("Interface"): light while playing, stone in the menus. `python3 assets-src/custom/ui_kit.py` builds `assets/game/ui/` (slabs, and the icons rendered from our models: run it again when a relic, item, weapon or armour model changes); the fonts are in `assets/fonts/`.

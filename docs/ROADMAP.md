@@ -51,6 +51,8 @@
   (guard raised while walking, drinking on the move, a flinch when struck without being stunned, hero and
   creatures), eased crossfades that never jump, our own backstab (hero and victim) and flask drink with the flask
   in hand (2026-12-21). Still to judge in play: clip timings; the victim's kneel on the non-human creatures.
+- **Creatures and bosses remodelled** (2026-12-29): all 16 have a body sculpted as one skin (1,500 to 6,700 triangles) and
+  a silhouette of their own. Next in the model review: bodies, hair, helmets and armour, then the environment's patches.
 - Sounds were all remade (2026-12-19: 26 layered sounds, one per kind of event, stone reverb, pitch variation,
   panning), then footsteps per surface (stone, earth, planks, iron, crystal; mail under heavy armour) and an
   ambience per stratum (a looping bed and distant sounds), creature voices (beast, spirit, construct: alert, hurt,

@@ -115,6 +115,10 @@ assets/game/<kind>/<name>.glb   what the game loads
 outlines) and a preview render. `tools/blender/stylize.py` converts third-party models to the palette; it is for
 checks and placeholders, not for shipping assets.
 
+Bodies of flesh are sculpted with `tools/blender/flesh.py`: rough limbs and masses are melted into one skin, then
+reduced to large flat facets, so hips, shoulders and necks are whole. Hard parts (horns, claws, plates, rocks, cloth) go
+on top as separate pieces, `assets-src/custom/brood/common.py`. A creature must be known by its silhouette alone.
+
 Naming: `snake_case`, prefixed by kind – `chr_` characters, `enm_` enemies, `wpn_` weapons, `prop_` props,
 `env_` architecture, `fx_` effect meshes. Example: `enm_drowned_knight.glb`.
 
