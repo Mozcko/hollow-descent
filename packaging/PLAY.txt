@@ -1,0 +1,20 @@
+HOLLOW DESCENT - alpha
+
+To play
+  Windows: open hollow_descent.exe (Windows may warn that it doesn't know the author: More info, Run anyway).
+  Linux:   ./hollow_descent
+Keep the "assets" folder beside the game. It needs a graphics card with Vulkan and an up-to-date driver.
+
+First steps
+  The first floor has four tablets that teach how to dodge, block, parry and strike from behind.
+  Settings has graphics presets, keys you can change, and an Access tab (screen shake, flashes, text size).
+
+If something goes wrong
+  The game keeps a log and a report of each crash in this folder:
+    Windows: %APPDATA%\hollow-descent\hollow-descent
+    Linux:   ~/.local/share/hollow-descent/hollow-descent
+  They never leave your computer by themselves. To report a problem, send log.txt (or log_previous.txt if you have
+  opened the game again since) and the newest file in "crashes", and say what you were doing.
+  The end of a run shows its seed: with it we can play the same floors.
+
+Code under the MIT license (LICENSE). Fonts: Cinzel and EB Garamond, SIL Open Font License (assets/fonts).

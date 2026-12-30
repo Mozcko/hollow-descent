@@ -1,0 +1,75 @@
+# The game to download, for Windows and Linux: run by hand (Actions -> Package), or by a version tag (v0.1.0).
+# Each package is unpacked and started before it is kept.
+name: Package
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    paths: [".github/workflows/package.yml", "packaging/**", "CMakeLists.txt", "CMakePresets.json"]
+    branches: ["**"]
+jobs:
+  linux:
+    runs-on: ubuntu-22.04 # The oldest: what is built here runs on newer systems
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libglm-dev libstb-dev glslang-tools mesa-vulkan-drivers \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
+            libwayland-dev libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libudev-dev libdbus-1-dev
+      - name: Build
+        run: cmake --preset package -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" && cmake --build --preset package
+      - name: Rules tests
+        run: ./build-package/hd_tests
+      - name: Pack
+        run: |
+          cmake --install build-package --component game --strip --prefix "$PWD/out/hollow-descent"
+          tar -C out -czf hollow-descent-linux-x86_64.tar.gz hollow-descent
+      - name: Unpack and start it
+        env: { SDL_VIDEODRIVER: offscreen, SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
+        run: |
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/try" && tar -C "$RUNNER_TEMP/try" -xzf hollow-descent-linux-x86_64.tar.gz
+          mv assets assets-hidden # Only what is in the package
+          cd / && "$RUNNER_TEMP/try/hollow-descent/hollow_descent" | tee "$RUNNER_TEMP/log.txt"
+          ! grep -E "\[(ERROR|FATAL)" "$RUNNER_TEMP/log.txt"
+      - uses: actions/upload-artifact@v4
+        with: { name: hollow-descent-linux, path: hollow-descent-linux-x86_64.tar.gz, compression-level: 0 }
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: "msys2 {0}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git zip unzip
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-glm mingw-w64-ucrt-x86_64-stb mingw-w64-ucrt-x86_64-glslang
+            mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader
+      - name: Build
+        run: cmake --preset package && cmake --build --preset package
+      - name: Rules tests
+        run: ./build-package/hd_tests.exe
+      - name: Pack
+        run: |
+          cmake --install build-package --component game --strip --prefix "$PWD/out/hollow-descent"
+          (cd out && zip -qr ../hollow-descent-windows-x86_64.zip hollow-descent)
+          objdump -p out/hollow-descent/hollow_descent.exe | grep "DLL Name"
+      - name: Unpack and start it (software Vulkan)
+        env: { SDL_VIDEODRIVER: offscreen, SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/try && unzip -q hollow-descent-windows-x86_64.zip -d /tmp/try
+          mv assets assets-hidden
+          export VK_DRIVER_FILES=$(cygpath -w "$(ls /ucrt64/share/vulkan/icd.d/lvp_icd*.json)")
+          cd /tmp && try/hollow-descent/hollow_descent.exe | tee log.txt
+          ! grep -E "\[(ERROR|FATAL)" log.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: hollow-descent-windows, path: hollow-descent-windows-x86_64.zip, compression-level: 0 }

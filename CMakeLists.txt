@@ -123,8 +123,27 @@ hd_warnings(hollow_descent)
 # Our own post-processing pass (src/app/render/shaders): GLSL compiled into an embedded header
 mge_add_shaders(hollow_descent SHADERS src/app/render/shaders/dungeon_sight.frag
     src/app/render/shaders/character_rim.frag)
-target_compile_definitions(hollow_descent PRIVATE HD_SOURCE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-    HD_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(hollow_descent PRIVATE HD_VERSION="${PROJECT_VERSION}")
+
+# To download and play: the executable beside its assets/, with no path of this computer in it
+#   cmake --preset package && cmake --build --preset package && cmake --install build-package --component game --prefix <folder>
+option(HD_PACKAGE "Build for a package: only the assets beside the executable, no console on Windows" OFF)
+if(HD_PACKAGE)
+    if(WIN32)
+        set_target_properties(hollow_descent PROPERTIES WIN32_EXECUTABLE ON)
+        if(MSVC)
+            target_link_options(hollow_descent PRIVATE /ENTRY:mainCRTStartup)
+        endif()
+    endif()
+    if(MINGW) # Nothing to install first: GCC's libraries go in the executable
+        target_link_options(hollow_descent PRIVATE -static)
+    endif()
+else()
+    target_compile_definitions(hollow_descent PRIVATE HD_SOURCE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+endif()
+install(TARGETS hollow_descent RUNTIME DESTINATION . COMPONENT game)
+install(DIRECTORY assets DESTINATION . COMPONENT game)
+install(FILES LICENSE packaging/PLAY.txt DESTINATION . COMPONENT game)
 
 # Unit tests (doctest, headless)
 option(HD_BUILD_TESTS "Build the unit tests" ON)

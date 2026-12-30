@@ -8,16 +8,21 @@
     { "name": "release", "displayName": "Release", "inherits": "base", "binaryDir": "${sourceDir}/build-release",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "ci", "displayName": "CI (Release, -Werror)", "inherits": "base", "binaryDir": "${sourceDir}/build-ci",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "HD_WERROR": "ON" } }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "HD_WERROR": "ON" } },
+    { "name": "package", "displayName": "Package (Release, to download)", "inherits": "base", "binaryDir": "${sourceDir}/build-package",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "HD_PACKAGE": "ON", "MGE_SOURCE_ASSET_FALLBACK": "OFF",
+        "FETCHCONTENT_TRY_FIND_PACKAGE_MODE": "NEVER" } }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
-    { "name": "ci", "configurePreset": "ci" }
+    { "name": "ci", "configurePreset": "ci" },
+    { "name": "package", "configurePreset": "package" }
   ],
   "testPresets": [
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } }
+    { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } },
+    { "name": "package", "configurePreset": "package", "output": { "outputOnFailure": true } }
   ]
 }
