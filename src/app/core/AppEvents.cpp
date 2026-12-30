@@ -42,10 +42,13 @@ namespace hd::app {
             break;
         case EventKind::Parried:
             slowMotion(0.3f, 0.35f);
-            m_glint.burst(30, e.position);
-            m_sparks.burst(40, e.position);
-            m_shake = std::max(m_shake, 0.4f);
-            play(m_sndParry, 0.7f);
+            m_glint.burst(45, e.position);
+            m_sparks.burst(70, e.position);
+            m_ring.burst(36, e.position);
+            m_shake = std::max(m_shake, 0.6f);
+            m_punch = 1.0f;
+            play(m_sndParry, 1.0f);
+            play(m_sndBoom, 0.3f, e.position, 1.6f); // The weight under the ring of the steel
             break;
         case EventKind::Blocked:
             m_sparks.burst(14, chest + glm::vec3(0.0f, 0.2f, 0.0f));

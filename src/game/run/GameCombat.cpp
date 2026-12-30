@@ -42,13 +42,19 @@ namespace hd {
             e.timer = 0.0f;
             e.combo = 0;
             m_hitstop = std::max(m_hitstop, 0.12f);
-            m_player.m_actionTime =
-                std::max(m_player.m_actionTime, pr.parryTime - 0.2f); // A clean deflect recovers quickly
+            const glm::vec3 away = flatDir(m_player.m_position, e.position);
+            e.knockback = away * (pr.parryPush * (isBoss(e.kind) ? 0.25f : 1.0f));
+            m_player.m_action = PlayerAction::ParrySuccess;
+            m_player.m_actionTime = 0.0f;
+            m_player.m_comboQueued = false;
+            m_player.m_yaw = yawOf(away);
             if (m_player.hasRelic(Relic::ParryBloom)) {
                 m_player.m_health = std::min(m_player.maxHealth(), m_player.m_health + 15.0f);
                 m_player.m_stamina = m_player.maxStamina();
             }
-            m_events.push_back({EventKind::Parried, e.position + glm::vec3(0.0f, 1.2f, 0.0f)});
+            // Where the weapon met the guard: at arm's length in front of the hero
+            m_events.push_back(
+                {EventKind::Parried, m_player.m_position + away * 0.7f + glm::vec3(0.0f, 1.35f, 0.0f)});
             thorns(damage);
             return;
         }
@@ -529,14 +535,18 @@ namespace hd {
     }
 
     // Fire on the ground burns whoever stands in it every step, then goes out. The creatures' fire hurts the
-    // hero; the hero's (relics, firebombs) hurts the creatures
+    // hero; the hero's (relics, firebombs) hurts the creatures. Fires that overlap burn like one: a pile of
+    // them lasts, but hurts no more
     void Game::updateHazards() {
         const float dt = kStep;
+        bool heroBurned = false;
+        std::vector<bool> burned(m_enemies.size(), false);
         for (Hazard& h : m_hazards) {
             h.life -= dt;
             if (h.hurtsPlayer) {
-                if (!m_player.dead() && !m_player.invulnerable() &&
+                if (!heroBurned && !m_player.dead() && !m_player.invulnerable() &&
                     flatDistance(h.position, m_player.m_position) < h.radius + rules.player.radius) {
+                    heroBurned = true;
                     m_player.m_health -= rules.fireDps * dt;
                     if (m_player.m_health <= 0.0f) {
                         m_player.m_health = 0.5f;
@@ -545,11 +555,12 @@ namespace hd {
                 }
                 continue;
             }
-            for (std::size_t i = 0; i < m_enemies.size(); ++i) {
+            for (std::size_t i = 0; i < burned.size(); ++i) { // Not those a death brings in this step
                 Enemy& e = m_enemies[i];
-                if (!e.alive() ||
+                if (burned[i] || !e.alive() ||
                     flatDistance(h.position, e.position) > h.radius + rules.stats(e.kind).radius)
                     continue;
+                burned[i] = true;
                 e.health -= rules.fireDps * m_player.damageMultiplier(DamageType::Magic) * dt;
                 if (e.health <= 0.0f) killEnemy(i);
             }

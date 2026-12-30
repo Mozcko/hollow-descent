@@ -22,6 +22,7 @@ flowchart LR
     L -- "a parried enemy in front" --> RIP["Riposte"]
     L -- "behind a creature not swinging (no boss)" --> BS["Backstab"]
     L -- "holding block, can parry" --> PAR["Parry"]
+    PAR -- "met its blow" --> PS["ParrySuccess<br/>(a light becomes the riposte)"]
     L -- "otherwise, stamina" --> LA["LightAttack"]
     L -- no --> H{"heavy?"}
     H -- "yes, stamina" --> HA["HeavyAttack"]

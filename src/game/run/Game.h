@@ -308,6 +308,7 @@ namespace hd {
         void clearEnemies();
         void addEnemy(EnemyKind kind, const glm::vec3& position, float yaw = 0.0f, Elite elite = Elite::None);
         void startFloor(int depth);
+        void addHazard(const Hazard& hazard) { m_hazards.push_back(hazard); }
         void clearHitstop() { m_hitstop = 0.0f; }
 
     private:

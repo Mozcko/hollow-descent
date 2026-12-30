@@ -80,6 +80,8 @@ namespace hd {
         m_clip = m_previousClip = m_upperClip = -1;
         m_upperWeight = m_upperTarget = 0.0f;
         m_upperMask.clear();
+        m_rightArmMask.clear();
+        m_bothArmsMask.clear();
         if (const mge::Skeleton* skeleton = m_body.skeleton) {
             // The upper body: spine_01 and everything above it, half at spine_01 and most at spine_02 so the
             // waist turns with the legs
@@ -90,6 +92,11 @@ namespace hd {
             };
             soften("spine_01", 0.5f);
             soften("spine_02", 0.8f);
+            // From the upper arms on: the shoulders keep the rhythm of the steps
+            m_rightArmMask = mge::maskFromJoint(*skeleton, skeleton->find("upperarm_r"));
+            m_bothArmsMask = mge::maskFromJoint(*skeleton, skeleton->find("upperarm_l"));
+            for (std::size_t j = 0; j < m_bothArmsMask.size() && j < m_rightArmMask.size(); ++j)
+                m_bothArmsMask[j] = std::max(m_bothArmsMask[j], m_rightArmMask[j]);
         }
     }
 
@@ -217,6 +224,16 @@ namespace hd {
         m_upperRate = 1.0f / std::max(fade, 0.01f);
     }
 
+    void Actor::playArms(int clip, float time, bool both, float fade) {
+        if (clip >= 0) {
+            m_armsClip = clip;
+            m_armsTime = time;
+            m_armsBoth = both;
+        }
+        m_armsTarget = clip >= 0 ? 1.0f : 0.0f;
+        m_armsRate = 1.0f / std::max(fade, 0.01f);
+    }
+
     // Poses the skeleton (blending during a crossfade) and places the character in the world
     void Actor::advance(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                         const glm::vec3& scale) {
@@ -235,6 +252,8 @@ namespace hd {
         }
         const float step = dt * m_upperRate;
         m_upperWeight += std::clamp(m_upperTarget - m_upperWeight, -step, step);
+        const float armsStep = dt * m_armsRate;
+        m_armsWeight += std::clamp(m_armsTarget - m_armsWeight, -armsStep, armsStep);
     }
 
     void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
@@ -256,7 +275,14 @@ namespace hd {
             }
             mge::blendPoses(m_previousPose, pose, ease(m_fade / m_fadeDuration), pose);
         }
-        // The upper body over it, by the mask
+        // The arms that carry the weapon, then the upper body, each over the last by its mask
+        const std::vector<float>& arms = m_armsBoth ? m_bothArmsMask : m_rightArmMask;
+        if (m_armsWeight > 0.001f && m_armsClip >= 0 && std::size_t(m_armsClip) < all.size() &&
+            arms.size() == pose.local.size()) {
+            m_upperPose = pose;
+            mge::samplePose(all[std::size_t(m_armsClip)], m_armsTime, true, m_upperPose);
+            blendMasked(pose, m_upperPose, arms, ease(m_armsWeight), pose);
+        }
         if (m_upperWeight > 0.001f && m_upperClip >= 0 && std::size_t(m_upperClip) < all.size() &&
             m_upperMask.size() == pose.local.size()) {
             m_upperPose = pose; // Joints the clip doesn't animate keep the main pose

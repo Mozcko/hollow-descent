@@ -72,6 +72,24 @@ namespace hd::app {
         m_gearWeapon = hd::WeaponId::Count;
     }
 
+    // How each weapon is carried on the move, clear of the head (clips of anim_hd_clips.py)
+    auto HollowDescentApp::carryClip(hd::WeaponId weapon) -> const char* {
+        using W = hd::WeaponId;
+        switch (weapon) {
+        case W::Greataxe:
+        case W::Greatsword:
+        case W::Warhammer:
+        case W::Claymore:
+        case W::Battleaxe: return "HD_Carry_Shoulder";
+        case W::Halberd:
+        case W::Spear:
+        case W::Glaive: return "HD_Carry_Pole";
+        case W::Staff:
+        case W::AureliaScepter: return "HD_Carry_Staff";
+        default: return hd::weaponDef(weapon).grip == hd::Grip::Dual ? "HD_Carry_Dual" : "HD_Carry_Low";
+        }
+    }
+
     // The weapon in the right hand, the shield on the left forearm
     void HollowDescentApp::attachGear(hd::Actor& actor, hd::WeaponId weapon, hd::ArmorId shield,
                                       std::vector<hd::Attachment>& out) {
@@ -169,7 +187,13 @@ namespace hd::app {
         // into it
         g.heavy = {clipOr("Sword_Attack"), 0.0f, 0.42f, 1.0f};
         g.riposte = clipOr("Sword_Dash");
-        g.parry = clipOr("HD_Parry");
+        // The shield deflects, or the weapon alone (daggers, claws, rapier)
+        const bool shield = m_game->player().canBlock();
+        g.parry = clipOr(shield ? "HD_Parry" : "HD_Parry_Blade");
+        g.parryHit = clipOr(shield ? "HD_Parry_Hit" : "HD_Parry_Blade_Hit");
+        const char* carry = carryClip(m_gearWeapon);
+        g.carry = p.clip(carry);
+        g.carryBoth = w.grip == hd::Grip::Dual;
         if (w.grip == hd::Grip::Dual) {
             g.combo[0] = clipOr("Melee_Hook");
             g.combo[1] = clipOr("Sword_Regular_B");

@@ -152,6 +152,11 @@ namespace hd::app {
         const int depthBefore = m_game->depth();
         m_game->step(input);
         measureSteps();
+        m_benchGame += hd::Game::kStep;
+        for (const hd::Bolt& b : m_game->bolts()) { // Per step, not per frame: the same trail at any FPS
+            if (b.kind == hd::BoltKind::Magic) m_boltTrail.burst(2, b.position);
+            if (b.kind == hd::BoltKind::Firebomb) m_embers.burst(1, b.position);
+        }
         for (const hd::Event& e : m_game->events()) onEvent(e);
         m_game->events().clear();
         if (m_game->depth() != depthBefore) buildFloor();
@@ -272,6 +277,7 @@ namespace hd::app {
         // Effects that live in the world (particles, shakes, health-bar ghosts)
         const float simDt = paused && !m_backdrop ? 0.0f : dt;
         m_shake = std::max(0.0f, m_shake - dt * 3.0f);
+        m_punch = std::max(0.0f, m_punch - time().unscaledDelta() * 5.0f);
         updateSlowMotion();
         m_playerGhost.update(m_game->player().health() / m_game->player().maxHealth(), dt);
         m_enemyGhosts.resize(m_game->enemies().size());
@@ -291,10 +297,6 @@ namespace hd::app {
         m_glint.update(simDt);
         m_dust.update(simDt);
         m_ring.update(simDt);
-        for (const hd::Bolt& b : m_game->bolts()) {
-            if (b.kind == hd::BoltKind::Magic) m_boltTrail.burst(2, b.position);
-            if (b.kind == hd::BoltKind::Firebomb) m_embers.burst(1, b.position);
-        }
         m_boltTrail.update(simDt);
         m_emberTick += simDt;
         if (m_emberTick > 0.05f) {
@@ -328,7 +330,14 @@ namespace hd::app {
         m_perf.frame(std::chrono::duration<float, std::milli>(end - m_perf.lastFrame).count(),
                      std::chrono::duration<float, std::milli>(end - start).count(), frame->acquireMs);
         m_perf.lastFrame = end;
-        if (m_bench && m_perf.frames % 120 == 0)
+        updateAutoScale();
+        // Every two seconds. The game's clock must keep up with the real one at any frame rate
+        // (MGE_MAX_FPS=n)
+        const float real = std::chrono::duration<float>(end - m_benchStart).count();
+        if (m_bench && real >= 2.0f) {
+            MGE_LOG_INFO("Bench", "game time ", m_benchGame, " s in ", real, " s");
+            m_benchGame = 0.0f;
+            m_benchStart = end;
             MGE_LOG_INFO("Bench", "fps ", int(1000.0f / std::max(m_perf.frameMs, 0.01f)), "  frame ",
                          m_perf.frameMs, " ms (worst ", m_perf.worstMs, ")  render cpu ", m_perf.cpuMs,
                          " ms  wait ", m_perf.waitMs, " ms  update ", m_perf.updateMs, " (logic ",
@@ -336,8 +345,17 @@ namespace hd::app {
                          " + shadow ", m_perf.shadowDraws, "  cull ", m_perf.cullMs, " ms  tris ",
                          m_perf.triangles, "  culled ", m_perf.culled, "/", m_perf.queued,
                          "  characters hidden ", m_perf.hiddenActors);
+        }
         if (!m_capturePath.empty() && time().frameCount() == std::uint64_t(m_captureFrame))
             capture(frame->width, frame->height);
+    }
+
+    // Automatic resolution: draws the world smaller while the frame rate stays under 60 (AutoScale)
+    void HollowDescentApp::updateAutoScale() {
+        // A cap under 60 is the player's choice, not a slow machine
+        const bool capped = m_settings.maxFps > 0 && m_settings.maxFps < 60;
+        if (m_autoScale.update(time().unscaledDelta(), m_settings.autoScale && !capped && !m_bench))
+            applyGraphics();
     }
 
     // Saves and releases the GPU resources before the engine closes
@@ -379,6 +397,9 @@ namespace hd::app {
             }
         }
         config.tickRate = 1.0 / hd::Game::kStep;
+        // The rules keep real time down to 4 FPS (the engine's longest frame, 0.25 s): a slow machine draws
+        // fewer pictures of the same game, never a slower game
+        config.maxFixedStepsPerFrame = 15;
         return config;
     }
 

@@ -171,12 +171,16 @@ namespace hd::app {
             p.playUpper(clip, time, loop, 1.0f, 0.12f);
             upper = true;
         };
+        bool carrying = false; // On the move with the weapon at rest: held clear of the head
         const float t = m_game->player().actionTime();
         switch (m_game->player().action()) {
         case PlayerAction::Move:
             if (locomote()) {
                 // Moving with the shield up: the guard on the arms, the legs keep walking
-                if (m_game->player().blocking()) playUpper(g.block, m_clock, true);
+                if (m_game->player().blocking())
+                    playUpper(g.block, m_clock, true);
+                else
+                    carrying = true;
             } else {
                 p.play(m_game->player().blocking() ? g.block : g.idle, m_clock, true, 0.2f);
             }
@@ -203,7 +207,8 @@ namespace hd::app {
             }
             break;
         }
-        case PlayerAction::Parry: normalized(g.parry, t, pr.parryTime); break;
+        case PlayerAction::Parry: p.play(g.parry, std::min(t, pr.parryTime), false, 0.04f); break;
+        case PlayerAction::ParrySuccess: p.play(g.parryHit, t, false, 0.03f); break;
         case PlayerAction::Riposte: normalized(g.riposte, t, pr.riposteTime); break;
         case PlayerAction::Hit: normalized(c.hit, t, pr.hitStunTime); break;
         case PlayerAction::GuardBreak: normalized(c.blockHit, t, pr.guardBreakTime * 0.6f); break;
@@ -228,6 +233,7 @@ namespace hd::app {
             else
                 p.playUpper(-1, 0.0f, false, 0.0f, 0.15f);
         }
+        p.playArms(carrying ? g.carry : -1, m_runTime, g.carryBoth, carrying ? 0.18f : 0.08f);
         // The flask shows in the hand only while drinking it
         const bool drinking = m_game->player().action() == PlayerAction::Flask;
         if (drinking && m_heldFlask.empty())
@@ -328,8 +334,11 @@ namespace hd::app {
                 break;
             }
             case EnemyState::Parried:
-                a.play(named("Idle_Shield_Break"),
-                       std::min(e.timer * 0.4f, a.duration(named("Idle_Shield_Break")) * 0.6f), false, 0.08f);
+                if (const int reel = named("HD_Parried"); reel >= 0)
+                    a.play(reel, std::min(e.timer, a.duration(reel)), false, 0.04f);
+                else
+                    a.play(named("Hit_Knockback"), std::min(e.timer, a.duration(named("Hit_Knockback"))),
+                           false, 0.08f);
                 break;
             case EnemyState::Dead: a.play(named("Death01"), e.timer, false, 0.1f); break;
             }

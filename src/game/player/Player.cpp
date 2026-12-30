@@ -220,9 +220,10 @@ namespace hd {
     // One 60 Hz step of the hero: timers, then starting a new action from the player's input, stamina
     // regeneration, then what the current action does (moves, hits, heals...), and finally the movement
     // through the dungeon's collision. `game` gives access to the world (enemies, events, hazards).
-    void Player::update(Game& game, const Input& input) {
+    void Player::update(Game& game, const Input& pressed) {
         const PlayerRules& pr = rules.player;
         const float dt = Game::kStep;
+        Input input = pressed;
         const bool attacking = m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack;
         // Attacks run faster or slower by race; everything else in real time
         m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
@@ -238,6 +239,15 @@ namespace hd {
         // Nothing happens while dead (the timers above still run)
         m_lockOn = input.lockOn;
         if (m_action == PlayerAction::Dead) return;
+        // Out of a parry that met its blow: straight into the riposte or a roll
+        if (m_action == PlayerAction::ParrySuccess) {
+            m_comboQueued |= input.light;
+            if (m_actionTime >= pr.parryRiposteAt && (m_comboQueued || input.roll)) {
+                input.light = m_comboQueued;
+                m_comboQueued = false;
+                m_action = PlayerAction::Move;
+            }
+        }
         const glm::vec2 move = glm::length(input.move) > 1.0f ? glm::normalize(input.move) : input.move;
         // Rolling costs less for some classes and with Swift Boots
         const float rollCost =
@@ -459,6 +469,9 @@ namespace hd {
             break;
         case PlayerAction::Parry:
             if (m_actionTime >= pr.parryTime) m_action = PlayerAction::Move;
+            break;
+        case PlayerAction::ParrySuccess:
+            if (m_actionTime >= pr.parrySuccessTime) m_action = PlayerAction::Move;
             break;
         case PlayerAction::Dead: return;
         }

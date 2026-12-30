@@ -453,6 +453,10 @@ namespace hd {
         float blockConeDegrees = 150.0f, guardBreakTime = 0.9f; // Chip and stamina: the shield (shieldDef)
         // Parry (block + light): a short active window, then a recovery that a whiff can be punished in
         float parryCost = 10.0f, parryTime = 0.6f, parryStart = 0.05f, parryWindow = 0.2f;
+        // A parry that met its blow: the shock, then the hero is free. A light (even pressed during the
+        // shock) or a roll leaves it from parryRiposteAt on
+        float parrySuccessTime = 0.4f, parryRiposteAt = 0.14f;
+        float parryPush = 3.5f;       // How hard the parried creature reels back (m/s, decays)
         float bareParryBonus = 0.05f; // Extra window for bare-handed parries (the rogue)
         float riposteTime = 0.9f, riposteHit = 0.35f, riposteDamage = 3.0f; // × the heavy attack
         // Backstab (a light from behind a creature that isn't swinging, not a boss): its own action,

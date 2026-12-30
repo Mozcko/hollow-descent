@@ -1,3 +1,4 @@
+#include "app/core/AutoScale.h"
 #include "game/run/Game.h"
 
 #include <doctest/doctest.h>
@@ -219,7 +220,7 @@ TEST_CASE("Block + light parries and opens the enemy to a riposte") {
     CHECK(hasEvent(g, EventKind::Parried));
     CHECK(g.player().health() == doctest::Approx(g.player().maxHealth()));
     CHECK(g.enemies()[0].state == EnemyState::Parried);
-    run(g, 0.3f, block);
+    run(g, 0.4f, block);
     CHECK(g.player().action() == PlayerAction::Move); // A clean deflect recovers quickly
     // The riposte comes out of the same input, even with the guard still up
     g.events().clear();
@@ -228,6 +229,62 @@ TEST_CASE("Block + light parries and opens the enemy to a riposte") {
     CHECK(g.player().invulnerable());
     run(g, 1.0f);
     CHECK(hasEvent(g, EventKind::Critical));
+}
+
+TEST_CASE("A parry that meets its blow has its own moment, and a light pressed in it becomes the riposte") {
+    Game g = quiet();
+    g.addEnemy(EnemyKind::Warrior, ahead(g, 1.8f), 0.0f);
+    Enemy& e = g.enemy(0);
+    e.state = EnemyState::Windup;
+    e.timer = 0.0f;
+    const float before = glm::length(e.position - g.player().position());
+    parryJustBefore(g, e);
+    for (int i = 0; i < 30 && g.player().action() == PlayerAction::Parry; ++i) g.step({});
+    REQUIRE(g.player().action() == PlayerAction::ParrySuccess);
+    CHECK(g.player().actionTime() < 0.05f); // From its start: the shock is seen whole
+    const auto parried = std::find_if(g.events().begin(), g.events().end(),
+                                      [](const Event& ev) { return ev.kind == EventKind::Parried; });
+    REQUIRE(parried != g.events().end());
+    CHECK(glm::length(parried->position - g.player().position()) < 1.8f); // The clash, not the creature
+    // Pressed too soon to act: kept until the shock lets go
+    g.step(press(&Input::light));
+    run(g, 0.4f);
+    CHECK(g.player().action() == PlayerAction::Riposte);
+    CHECK(glm::length(g.enemies()[0].position - g.player().position()) > before - 0.1f); // It reeled back
+}
+
+TEST_CASE("Fires that overlap burn like one") {
+    auto burn = [](int fires) {
+        Game g = quiet();
+        g.addEnemy(EnemyKind::Golem, ahead(g, 6.0f), 0.0f);
+        for (int i = 0; i < fires; ++i) g.addHazard({g.enemy(0).position, 3.0f, 5.0f, false});
+        const float before = g.enemies()[0].health;
+        run(g, 0.5f);
+        return before - g.enemies()[0].health;
+    };
+    CHECK(burn(1) > 0.0f);
+    CHECK(burn(6) == doctest::Approx(burn(1)));
+}
+
+TEST_CASE("Automatic resolution: smaller while slow, back when it doesn't help") {
+    auto play = [](AutoScale& s, float seconds, auto frameTime) {
+        for (float t = 0.0f; t < seconds;) {
+            const float dt = frameTime(s.scale());
+            s.update(dt, true);
+            t += dt;
+        }
+    };
+    AutoScale fast; // 60 FPS: never touched
+    play(fast, 30.0f, [](float) { return 1.0f / 60.0f; });
+    CHECK(fast.scale() == 1.0f);
+    AutoScale fill; // The graphics card is the limit: 25 ms at full size, less with fewer pixels
+    play(fill, 9.0f, [](float s) { return std::max(1.0f / 60.0f, 0.025f * s * s); });
+    CHECK(fill.scale() < 0.95f);
+    CHECK(fill.scale() > 0.65f);
+    AutoScale processor; // The processor is: no size helps, so it goes back to full
+    play(processor, 20.0f, [](float) { return 0.03f; });
+    CHECK(processor.scale() == 1.0f);
+    CHECK_FALSE(fast.update(0.5f, false));
 }
 
 TEST_CASE("Raising the shield just in time blocks but doesn't parry") {

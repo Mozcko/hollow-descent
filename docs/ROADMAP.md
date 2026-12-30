@@ -44,6 +44,12 @@
   characters. Four strata (2/2/2/1 floors) replace the three acts of three floors.
 - Toward the complete version: rules for free builds → juice → our own modular characters (segmented bodies that
   hide under armour) → weapons and relics → enemies → dungeon → shaders and lighting on the homogeneous art → UI.
+- Combat and combinations (2026-12-30): don't chase perfect balance; give players tools to break the game by
+  combining things. What is wrong is one piece that breaks it alone, or pieces that combine into nothing.
+  Combinations are relic **fusions** (two relics make a third) and **statuses that react** with each other. Each weapon
+  family has its own sequence, attacks by context (after a roll, running, a charged heavy) and a skill on its own button.
+  Difficulty comes from enemies and groups that learn, descent levels opened by winning, and optional risk; never from
+  more health and damage per floor. Small deliveries that mix combat and combinations; each play-test adjusts the next.
 
 ## Known issues
 - Animations: drawn between the 60 Hz steps, walk / jog / sprint at the speed that keeps the feet on the ground,

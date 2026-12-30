@@ -26,6 +26,7 @@ namespace hd {
             f("effects", s.effects);
             f("voices", s.voices);
             f("render_scale", s.renderScale);
+            f("auto_scale", s.autoScale);
             f("brightness", s.brightness);
             f("visibility", s.visibility);
             f("shadows", s.shadows);

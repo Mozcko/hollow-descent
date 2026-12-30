@@ -79,6 +79,11 @@ namespace hd::app {
                 debugFlask =
                     m_preview.attach(m_registry, m_kit.model("prop_hand_flask"), "hand_l", flaskGrip());
             const std::size_t colon = spec.find(':');
+            // HD_POSE=clip:seconds+carry: with the arms of a carry clip over it
+            const std::size_t plus = spec.find('+');
+            if (plus != std::string::npos)
+                m_preview.playArms(m_preview.clip(spec.substr(plus + 1)), 0.0f,
+                                   spec.compare(plus + 1, std::string::npos, "HD_Carry_Dual") == 0, 0.0f);
             m_preview.play(posed,
                            colon == std::string::npos ? 0.0f : float(std::atof(spec.c_str() + colon + 1)),
                            false, 0.0f);
@@ -179,7 +184,8 @@ namespace hd::app {
             camTransform.position +=
                 glm::vec3(std::sin(m_clock * 71.0f), std::sin(m_clock * 53.0f), 0.0f) * s;
         }
-        const float fovY = glm::radians(m_settings.fieldOfView);
+        const float fovY =
+            glm::radians(m_settings.fieldOfView - 5.0f * m_punch * m_punch * m_settings.cameraShake);
         const glm::mat4 view = glm::inverse(camTransform.localMatrix());
         const glm::mat4 proj = glm::perspectiveRH_ZO(fovY, aspect, 0.1f, 90.0f);
         const glm::mat4 viewProj = proj * view;

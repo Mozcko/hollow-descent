@@ -25,7 +25,8 @@ namespace hd {
         Backstab, // From behind a creature: one long thrust, invulnerable (the target is the riposte's)
         Hit,
         GuardBreak,
-        Parry, // Block + light: deflects a blow in its window, else open until it ends
+        Parry,        // Block + light: deflects a blow in its window, else open until it ends
+        ParrySuccess, // The blow met: a moment open to the riposte (or a roll)
         Flask,
         UseItem, // Drinking or rubbing a consumable
         Throw,   // A firebomb or a knife

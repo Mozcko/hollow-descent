@@ -8,14 +8,14 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   (doctest rules tests in `tests/` + a 120-frame offscreen smoke test). Must stay **warning-free**
   (`-Wall -Wextra -Wshadow`; `ci` preset adds `-Werror`). Format with `.clang-format`.
 - `dev` is Debug with asserts, at `-O2` (nearly as fast as release; the window title says so), and the owner plays it: measure performance on `release` (`./build-release/hollow_descent`) with
-  `HD_BENCH=1` (demo run, no vsync, logs fps / frame / update / render / culling every 2 s).
+  `HD_BENCH=1` (demo run, no vsync unless capped with `MGE_MAX_FPS=n`, logs game time against real time, fps / frame / update / render / culling every 2 s).
 - The engine comes from FetchContent `v2.1.1`, or a local checkout:
   `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v2.1.1` tag or newer).
   Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.
 - Logs go to stdout (`[INFO ] [Kit] …`); filter the noise with `grep -v "Slow frame"`.
 - Debug variables: `HD_DEMO=1` (plays by itself), `HD_CAPTURE=shot.png` + `HD_CAPTURE_FRAME=n` (save a frame and
   quit), `HD_SHOWCASE=1` (all 16 native abyss enemies lined up in the boss room), `HD_SEED=n`, `HD_DEPTH=n`, `HD_CLASS=0..3`,
-  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..19`, `HD_ARMOR=0..8` (a full modular armor or robe set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_SETTINGS=file` (debug runs load a copy of a settings file, never saved: bench with the owner's settings); `HD_POSE=clip:seconds` (+ `HD_POSE_YAW=deg`, with `HD_SCREEN=8`: the inventory preview frozen at that moment of a clip, real gear, no menu); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu; `HD_KEYS="Down Return"` presses those keys (SDL names) from frame 20, 8 frames apart; `HD_NOUI=1` hides the whole interface. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
+  `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_WEAPON=0..19`, `HD_ARMOR=0..8` (a full modular armor or robe set; `-1` none). `HD_WINDOW=WxH` (window size, to check the UI at other sizes); `HD_SETTINGS=file` (debug runs load a copy of a settings file, never saved: bench with the owner's settings); `HD_POSE=clip:seconds` (+ `HD_POSE_YAW=deg`, `clip:seconds+HD_Carry_Low` to add a carry pose, with `HD_SCREEN=8`: the inventory preview frozen at that moment of a clip, real gear, no menu); `HD_VISIBILITY=0..1` (the dungeon sight pass's strength); `HD_SCREEN=n` jumps to a menu; `HD_KEYS="Down Return"` presses those keys (SDL names) from frame 20, 8 frames apart; `HD_NOUI=1` hides the whole interface. `HD_SOULS=n` starts the run with n souls, `HD_RELICS=n` with n copies of every relic but the cursed ones, `HD_ITEMS=n` with n of every consumable. Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
   Look at captures yourself before claiming a visual fix works.
 
 ## Layout

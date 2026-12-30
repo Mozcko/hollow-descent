@@ -73,6 +73,8 @@ namespace hd::app {
         }
         changed |= valueSlider("Render scale", st.renderScale, 0.5f, 1.0f, 0.05f, percent(st.renderScale),
                                "The resolution of the 3D world. Lower is faster and softer");
+        changed |= toggle("Automatic resolution", st.autoScale,
+                          "Lowers the render scale by itself while the game runs under 60 FPS");
         changed |= toggle("Shadows", st.shadows, "Shadows cast by the moonlight");
         changed |= toggle("Bloom", st.bloom, "Fire and magic glow");
         changed |= toggle("Mist", st.mist, "The light of fire and moon, seen in the air");
@@ -211,7 +213,7 @@ namespace hd::app {
         const hd::Settings& st = m_settings;
         if (m_post) {
             mge::PostSettings post;
-            post.renderScale = st.renderScale;
+            post.renderScale = std::max(0.5f, st.renderScale * m_autoScale.scale());
             post.bloom = st.bloom;
             post.bloomThreshold = st.bloomThreshold;
             post.bloomIntensity = st.bloomIntensity;
@@ -238,7 +240,9 @@ namespace hd::app {
         }
         const bool vsync = st.vsync && !m_bench; // The benchmark runs as fast as it can
         if (m_gpu && m_gpu->vsync() != vsync) m_gpu->setVsync(vsync);
-        setMaxFps(m_bench ? 0.0 : double(st.maxFps)); // The frame rate cap (the engine's loop waits it out)
+        if (!std::getenv("MGE_MAX_FPS")) // A cap asked for in the environment stays
+            setMaxFps(m_bench ? 0.0
+                              : double(st.maxFps)); // The frame rate cap (the engine's loop waits it out)
         if (m_platform && !m_headless) {
             // Fullscreen is borderless at the monitor's own size (changing the monitor's mode shuffles
             // windows between monitors); the resolution sizes the window, centred on its own monitor

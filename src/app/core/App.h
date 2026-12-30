@@ -8,6 +8,7 @@
 #include "app/world/Kit.h"
 #include "app/audio/Music.h"
 #include "app/audio/Voice.h"
+#include "app/core/AutoScale.h"
 #include "app/core/Settings.h"
 #include "app/ui/UiSkin.h"
 #include "game/run/Game.h"
@@ -134,7 +135,9 @@ namespace hd::app {
               end = -1.0f; // Seconds in the clip (−1: the whole clip, stretched)
     };
     struct GripClips {
-        int idle = -1, block = -1, riposte = -1, parry = -1;
+        int idle = -1, block = -1, riposte = -1, parry = -1, parryHit = -1;
+        int carry = -1; // The arms that hold the weapon while moving
+        bool carryBoth = false;
         Swing heavy;
         int combo[3] = {-1, -1, -1};
     };
@@ -374,6 +377,8 @@ namespace hd::app {
         void slowMotion(float scale, float seconds);
 
         void updateSlowMotion();
+        void updateAutoScale();
+        static const char* carryClip(hd::WeaponId weapon);
 
         void onEvent(const hd::Event& e);
 
@@ -815,6 +820,10 @@ namespace hd::app {
         float m_deathTimer = 0.0f;
         float m_victoryTimer = 0.0f;
         float m_shake = 0.0f;
+        float m_benchGame = 0.0f; // Seconds of game since the benchmark's last line
+        std::chrono::steady_clock::time_point m_benchStart{};
+        float m_punch = 0.0f; // The view closes in for an instant (a parry), 1..0
+        hd::AutoScale m_autoScale;
         float m_playerFlash = 0.0f, m_playerLastHealth = -1.0f;
         float m_heroFlinch = 0.0f; // Seconds left of the hero's upper-body flinch
         float m_slowTimer = 0.0f;  // Real seconds of slow motion left (parry, boss felled, death)

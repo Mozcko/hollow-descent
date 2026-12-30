@@ -44,6 +44,10 @@ namespace hd {
         // keeps the legs: drinking or raising the shield while walking, a flinch while running. `weight` is
         // where the layer heads (0 = off); it moves there over `fade` seconds. clip < 0 keeps the last one
         void playUpper(int clip, float time, bool loop, float weight, float fade = 0.15f);
+        // The arms that carry a weapon while moving: `clip`'s arms (the right one, or both) over the main
+        // clip, which keeps the legs and the chest. Under playUpper. clip < 0 lets them go over `fade`
+        // seconds
+        void playArms(int clip, float time, bool both, float fade = 0.15f);
         // Places the root and computes the pose (call once per frame, before TransformSystem::update)
         void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                     float scale = 1.0f) {
@@ -107,6 +111,12 @@ namespace hd {
         float m_upperTime = 0.0f;
         bool m_upperLoop = false;
         float m_upperTarget = 0.0f, m_upperWeight = 0.0f, m_upperRate = 6.0f;
+        // The arms layer
+        int m_armsClip = -1;
+        float m_armsTime = 0.0f;
+        float m_armsTarget = 0.0f, m_armsWeight = 0.0f, m_armsRate = 6.0f;
+        bool m_armsBoth = false;
+        std::vector<float> m_rightArmMask, m_bothArmsMask;
         std::vector<float> m_upperMask; // Per joint of the body: 0 legs and hips .. 1 chest, arms, head
         mge::Pose m_upperPose;
     };

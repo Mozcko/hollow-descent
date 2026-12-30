@@ -6,9 +6,12 @@ Clips are posed from a UAL pose plus rotations about world axes (Blender: front 
 left = +X) and keyed at a few times. The file holds the rig, a one-triangle anchor mesh (the exporter writes a
 skin only for a skinned mesh) and the clips; the game retargets them by joint name like the UAL clips.
 
-  HD_Parry  0.60 s  From the shield guard, a short inward feint, then the left forearm sweeps out and forward
-                    with a twist of the chest (the deflection at 0.18 s), held, then back to the guard. Also the
-                    rogue's bare-handed parry.
+  HD_Parry  0.60 s  With a shield: drawn in, then swept across and out with the whole chest (the rules' window is
+                    0.05 to 0.25 s). HD_Parry_Hit 0.50 s: the blow met, the shield thrown up, the weapon drawn back.
+  HD_Parry_Blade / HD_Parry_Blade_Hit  The same with the weapon alone (daggers, claws, rapier).
+  HD_Parried  1.60 s  The parried creature: its arm flung back, then reeling, open to the riposte.
+  HD_Carry_Low / _Shoulder / _Pole / _Dual / _Staff  1 s loops: the arms that carry each kind of weapon on the move,
+                    clear of the head. Only the arms are used, over the walk, jog or sprint.
   HD_Strafe_L / HD_Strafe_R  The jog's cycle with the hips turned 70 degrees toward the side it runs to and the
                     chest turned back to face forward (spread over the three spine bones): the legs run sideways,
                     the eyes stay on the target. Same length and ground speed as Jog_Fwd_Loop.
@@ -31,6 +34,8 @@ import bpy
 from mathutils import Quaternion, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.append(os.path.join(ROOT, "tools", "blender"))
+from pose_tools import Poser  # noqa: E402
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.join(ROOT, args[0]) if args else os.path.join(ROOT, "assets", "anim", "hd_clips.glb")
 FPS = 24
@@ -96,13 +101,169 @@ def make_clip(name, keys):
 
 Z, X, Y = (0, 0, 1), (1, 0, 0), (0, 1, 0)
 guard, guard_pelvis = sample("Idle_Shield_Loop", 0)
-feint = [("spine_03", Z, -8), ("upperarm_l", Z, -10), ("lowerarm_l", Z, -12)]
-deflect = [("spine_02", Z, 10), ("spine_03", Z, 14), ("upperarm_l", Z, 18), ("upperarm_l", X, -28),
-           ("lowerarm_l", Z, 46), ("hand_l", Y, -20), ("Head", Z, -10)]
-hold = [(b, a, d * 0.92) for b, a, d in deflect]
-make_clip("HD_Parry", [(0.0, guard, guard_pelvis, []), (0.06, guard, guard_pelvis, feint),
-                               (0.18, guard, guard_pelvis, deflect), (0.30, guard, guard_pelvis, hold),
-                               (0.60, guard, guard_pelvis, [])])
+poser = Poser(arm)
+
+
+def make_posed(name, keys):
+    """keys: [(seconds, base pose, pelvis, pose function or None)]: like make_clip, posed with a Poser."""
+    action = bpy.data.actions.new(name)
+    arm.animation_data.action = action
+    for seconds, pose, pelvis, posing in keys:
+        apply(pose, pelvis)
+        if posing:
+            posing()
+        for pb in bones:
+            pb.keyframe_insert("rotation_quaternion", frame=seconds * FPS)
+        bones["pelvis"].keyframe_insert("location", frame=seconds * FPS)
+    return action
+
+
+def turns(*steps):
+    for bone, axis, degrees in steps:
+        turn(bone, axis, degrees)
+
+
+# --- The parry -----------------------------------------------------------------------------------------------
+# With a shield: it drops in and back (the wind-up), then swings across and out, the whole chest behind it, and
+# stays open. The window is 0.05 to 0.25 s (PlayerRules::parryStart / parryWindow): the arm is moving all along
+def shield_coil():
+    turns(("spine_01", Z, -10), ("spine_02", Z, -14), ("spine_03", Z, -12), ("spine_03", X, 8), ("Head", Z, 26))
+    poser.reach("l", (0.02, -0.30, 1.12), (0.60, -0.25, 0.95))
+
+
+def shield_sweep():
+    turns(("spine_01", Z, 12), ("spine_02", Z, 18), ("spine_03", Z, 16), ("spine_03", X, -4), ("Head", Z, -32))
+    poser.reach("l", (0.50, -0.42, 1.42), (0.70, 0.10, 1.05))
+
+
+def shield_open():
+    turns(("spine_01", Z, 14), ("spine_02", Z, 20), ("spine_03", Z, 18), ("Head", Z, -36))
+    poser.reach("l", (0.62, -0.24, 1.38), (0.75, 0.25, 1.05))
+
+
+# The blow met: thrown up and out by the shock, the weight on the back foot, and the weapon already drawn back
+# for the riposte
+def shield_shock():
+    turns(("spine_01", Z, 14), ("spine_01", X, -8), ("spine_02", Z, 22), ("spine_03", Z, 20), ("spine_03", X, -10),
+          ("Head", Z, -40))
+    poser.reach("l", (0.66, -0.16, 1.66), (0.80, 0.20, 1.20))
+    poser.reach("r", (-0.44, 0.10, 1.00), (-0.60, 0.60, 1.10))
+    poser.aim("r", (-0.15, -0.95, 0.10))
+
+
+def shield_settle():
+    turns(("spine_01", Z, 6), ("spine_02", Z, 10), ("spine_03", Z, 8), ("Head", Z, -18))
+    poser.reach("l", (0.48, -0.34, 1.26), (0.70, 0.15, 1.00))
+    poser.reach("r", (-0.42, 0.02, 1.02), (-0.60, 0.60, 1.10))
+    poser.aim("r", (-0.05, -0.98, 0.15))
+
+
+make_posed("HD_Parry", [(0.0, guard, guard_pelvis, None), (0.05, guard, guard_pelvis, shield_coil),
+                        (0.15, guard, guard_pelvis, shield_sweep), (0.26, guard, guard_pelvis, shield_open),
+                        (0.36, guard, guard_pelvis, shield_open), (0.60, guard, guard_pelvis, None)])
+make_posed("HD_Parry_Hit", [(0.0, guard, guard_pelvis, shield_sweep), (0.06, guard, guard_pelvis, shield_shock),
+                            (0.20, guard, guard_pelvis, shield_shock), (0.38, guard, guard_pelvis, shield_settle),
+                            (0.50, guard, guard_pelvis, None)])
+
+# With the weapon alone (daggers, claws, rapier): the blade beats the blow aside, from low left to high right
+ready, ready_pelvis = sample("Sword_Idle", 0)
+
+
+def blade_coil():
+    turns(("spine_02", Z, 16), ("spine_03", Z, 14), ("Head", Z, -24))
+    poser.reach("r", (0.10, -0.34, 1.08), (-0.45, -0.20, 0.85))
+    poser.aim("r", (0.70, -0.45, 0.35))
+
+
+def blade_sweep():
+    turns(("spine_02", Z, -14), ("spine_03", Z, -14), ("Head", Z, 22))
+    poser.reach("r", (-0.44, -0.40, 1.42), (-0.75, 0.10, 1.05))
+    poser.aim("r", (0.35, -0.50, 0.80))
+
+
+def blade_shock():
+    turns(("spine_01", X, -8), ("spine_02", Z, -18), ("spine_03", Z, -18), ("spine_03", X, -8), ("Head", Z, 30))
+    poser.reach("r", (-0.58, -0.18, 1.62), (-0.80, 0.25, 1.15))
+    poser.aim("r", (-0.35, -0.25, 0.90))
+    poser.reach("l", (0.40, -0.30, 1.05), (0.65, 0.20, 0.95))
+
+
+make_posed("HD_Parry_Blade", [(0.0, ready, ready_pelvis, None), (0.05, ready, ready_pelvis, blade_coil),
+                              (0.15, ready, ready_pelvis, blade_sweep), (0.34, ready, ready_pelvis, blade_sweep),
+                              (0.60, ready, ready_pelvis, None)])
+make_posed("HD_Parry_Blade_Hit", [(0.0, ready, ready_pelvis, blade_sweep), (0.06, ready, ready_pelvis, blade_shock),
+                                  (0.22, ready, ready_pelvis, blade_shock), (0.50, ready, ready_pelvis, None)])
+
+
+# The parried creature: its arm thrown up and back, the chest wide open, then it sags, reeling, until it recovers
+def flung():
+    turns(("spine_01", X, -16), ("spine_02", X, -14), ("spine_02", Z, -22), ("spine_03", X, -12), ("Head", X, -20))
+    poser.reach("r", (-0.55, 0.30, 1.75), (-0.80, 0.40, 1.30))
+    poser.reach("l", (0.62, 0.05, 1.30), (0.70, 0.50, 1.10))
+
+
+def reeling(sway):
+    def pose():
+        turns(("spine_01", X, 10), ("spine_02", X, 12), ("spine_02", Y, sway), ("spine_03", X, 10), ("Head", X, 18),
+              ("Head", Y, sway))
+        poser.reach("r", (-0.42, -0.12, 0.78), (-0.65, 0.40, 1.00))
+        poser.reach("l", (0.42, -0.10, 0.80), (0.65, 0.40, 1.00))
+    return pose
+
+
+_stand, _stand_pelvis = sample("Idle_Loop", 0)
+_low = _stand_pelvis.copy()
+make_posed("HD_Parried", [(0.0, _stand, _low, None), (0.08, _stand, _low, flung), (0.30, _stand, _low, flung),
+                          (0.60, _stand, _low, reeling(6)), (0.95, _stand, _low, reeling(-6)),
+                          (1.30, _stand, _low, reeling(4)), (1.60, _stand, _low, None)])
+
+
+# --- Carrying a weapon on the move -----------------------------------------------------------------------------
+# Only the arms of these are used, over the legs and chest of the walk, jog or sprint (Actor::playArms). Each keeps
+# the weapon clear of the head whatever its length; `sway` moves it a little with the steps
+def carry(name, pose, reaches):
+    apply(ready, ready_pelvis)
+    keys = []
+    for i, sway in enumerate((0.0, 1.0, 0.0, -1.0, 0.0)):
+        keys.append((i * 0.25, _stand, _stand_pelvis, lambda s=sway: pose(s)))
+    make_posed(name, keys)
+    apply(_stand, _stand_pelvis)
+    pose(0.0)
+    for side, length, back in reaches:
+        print(f"[hd_clips] {name} {side}: head clearance {poser.clearance(side, length, back):.2f} m")
+
+
+def carry_low(s):  # One hand: at the hip, the blade trailing behind
+    poser.reach("r", (-0.42, 0.06 + 0.03 * s, 0.92), (-0.62, 0.60, 1.10))
+    poser.aim("r", (-0.30, 0.85, -0.38 + 0.04 * s))
+
+
+def carry_shoulder(s):  # Great weapons: on the shoulder, the head of the weapon behind
+    poser.reach("r", (-0.36, -0.26, 1.20 + 0.02 * s), (-0.62, 0.05, 0.85))
+    poser.aim("r", (-0.22, 0.80, 0.52 + 0.03 * s))
+
+
+def carry_pole(s):  # Spears and halberds: level at the side, the point ahead
+    poser.reach("r", (-0.42, 0.02, 0.90 + 0.02 * s), (-0.62, 0.60, 1.10))
+    poser.aim("r", (-0.10, -0.96, 0.16 + 0.03 * s))
+
+
+def carry_dual(s):  # A blade in each hand, both trailing
+    carry_low(s)
+    poser.reach("l", (0.42, 0.06 - 0.03 * s, 0.92), (0.62, 0.60, 1.10))
+    poser.aim("l", (0.30, 0.85, -0.38 - 0.04 * s))
+
+
+def carry_staff(s):  # Upright, well out to the side
+    poser.reach("r", (-0.46, -0.20 + 0.02 * s, 1.02), (-0.66, 0.40, 0.95))
+    poser.aim("r", (-0.28, -0.22 + 0.03 * s, 0.93))
+
+
+carry("HD_Carry_Low", carry_low, [("r", 1.3, 0.3)])
+carry("HD_Carry_Shoulder", carry_shoulder, [("r", 1.8, 0.5)])
+carry("HD_Carry_Pole", carry_pole, [("r", 2.0, 1.0)])
+carry("HD_Carry_Dual", carry_dual, [("r", 0.8, 0.2), ("l", 0.8, 0.2)])
+carry("HD_Carry_Staff", carry_staff, [("r", 1.4, 1.0)])
 
 # Locomotion while facing a target, built frame by frame from the jog
 jog = bpy.data.actions["Jog_Fwd_Loop"]
