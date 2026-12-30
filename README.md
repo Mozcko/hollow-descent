@@ -74,7 +74,7 @@ in the boss room.
 Needs CMake ≥ 3.25, a C++17 compiler, Ninja, `glslang`, GLM and stb (`libglm-dev libstb-dev glslang-tools` on
 Ubuntu; SDL3 is used from the system or built from source by the engine).
 
-To play, build the release version (fetches miniGameEngine v2.1.0):
+To play, build the release version (fetches miniGameEngine v2.1.1):
 
 ```bash
 cmake --preset release && cmake --build --preset release
