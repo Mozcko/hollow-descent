@@ -353,6 +353,114 @@ TEST_CASE("Statuses: a second dose never adds up, wounds do and burst") {
     CHECK(hasEvent(h, EventKind::BloodBurst));
 }
 
+TEST_CASE(
+    "Reactions: fire and poison blast, fire and frost steam, frost shatters, wounds burst for a critical") {
+    auto reacted = [](Game& g, Reaction r) {
+        return std::any_of(g.events().begin(), g.events().end(),
+                           [&](const Event& e) { return e.kind == EventKind::Reacted && e.value == int(r); });
+    };
+    Game g = quiet(); // A blast reaches the neighbour and sets it alight
+    g.addEnemy(EnemyKind::Golem, ahead(g, 6.0f), 0.0f);
+    g.addEnemy(EnemyKind::Golem, ahead(g, 8.0f), 0.0f);
+    const float full = g.enemies()[0].health;
+    g.afflict(0, Status::Poison);
+    CHECK(g.enemies()[0].health == full);
+    g.afflict(0, Status::Burning);
+    CHECK(reacted(g, Reaction::Blast));
+    CHECK(g.enemies()[0].health < full);
+    CHECK(g.enemies()[1].health < full);
+    CHECK_FALSE(g.enemies()[0].suffers(Status::Poison));
+    CHECK(g.enemies()[1].suffers(Status::Burning));
+
+    Game s = quiet();
+    s.addEnemy(EnemyKind::Golem, ahead(s, 6.0f), 0.0f);
+    s.afflict(0, Status::Frost);
+    s.afflict(0, Status::Burning);
+    CHECK(reacted(s, Reaction::Steam));
+    CHECK(s.enemies()[0].state == EnemyState::Stagger);
+
+    auto heavyBlow = [&](bool frozen) {
+        Game h = quiet();
+        h.addEnemy(EnemyKind::Golem, ahead(h, 1.8f), 0.0f);
+        if (frozen) h.afflict(0, Status::Frost);
+        const float before = h.enemies()[0].health;
+        h.step(press(&Input::heavy));
+        run(h, 0.7f);
+        CHECK(reacted(h, Reaction::Shatter) == frozen);
+        return before - h.enemies()[0].health;
+    };
+    const float plain = heavyBlow(false);
+    REQUIRE(plain > 0.0f);
+    CHECK(heavyBlow(true) == doctest::Approx(plain * (1.0f + g.rules.status.shatterDamage)));
+}
+
+TEST_CASE("A chain of blasts through a crowd always ends") {
+    Game g = quiet();
+    for (int i = 0; i < 30; ++i) {
+        g.addEnemy(EnemyKind::Golem,
+                   ahead(g, 6.0f) + glm::vec3(0.1f * float(i % 6), 0.0f, 0.1f * float(i / 6)));
+        g.afflict(std::size_t(i), Status::Poison);
+    }
+    g.afflict(0, Status::Burning);
+    const auto blasts = std::count_if(g.events().begin(), g.events().end(),
+                                      [](const Event& e) { return e.kind == EventKind::Reacted; });
+    CHECK(blasts > 1);
+    CHECK(blasts <= g.rules.status.reactionsPerStep);
+}
+
+TEST_CASE(
+    "Two relics make a third: both stay, it is never offered, and the choice knows which half is missing") {
+    for (const RelicFusion& f : kFusions) {
+        CHECK(relicInfo(f.result).rarity == Rarity::Fusion);
+        Game g = quiet();
+        g.giveRelic(f.a);
+        CHECK_FALSE(g.player().hasRelic(f.result));
+        CHECK(g.player().completes(f.b) == f.result);
+        g.giveRelic(f.b);
+        CHECK(g.player().hasRelic(f.a));
+        CHECK(g.player().hasRelic(f.b));
+        CHECK(g.player().hasRelic(f.result));
+        CHECK(g.player().completes(f.b) == Relic::Count);
+        CHECK(hasEvent(g, EventKind::RelicsFused));
+    }
+    for (std::uint32_t seed = 1; seed < 60; ++seed) {
+        Game g(seed, {PlayerClass::Knight, 0});
+        for (const RelicSource source : {RelicSource::Chest, RelicSource::Boss, RelicSource::Shrine}) {
+            g.offerRelicChoice(source);
+            for (const Offer& o : g.relicChoice())
+                if (o.kind == OfferKind::Relic) CHECK(relicInfo(o.relic).rarity != Rarity::Fusion);
+            g.chooseRelic(-1);
+        }
+    }
+}
+
+TEST_CASE("Fusions change how the hero fights") {
+    Game venom = quiet(); // Venom Blade: any blow poisons
+    venom.giveRelic(Relic::ShadowCloak);
+    venom.giveRelic(Relic::VenomGland);
+    venom.addEnemy(EnemyKind::Golem, ahead(venom, 1.8f), 0.0f);
+    venom.step(press(&Input::light));
+    run(venom, 0.4f);
+    CHECK(venom.enemies()[0].suffers(Status::Poison));
+
+    Game fury = quiet(); // Endless Fury: free attacks under half health
+    fury.giveRelic(Relic::BerserkerBrand);
+    fury.giveRelic(Relic::StaminaLeech);
+    CHECK(fury.player().attackCost(fury.player().weaponDef().heavy) > 0.0f);
+    fury.setHealth(fury.player().maxHealth() * 0.4f);
+    CHECK(fury.player().attackCost(fury.player().weaponDef().heavy) == 0.0f);
+
+    Game axe = quiet(); // Executioner: a heavy ends what is nearly dead, but not a boss
+    axe.giveRelic(Relic::AssassinMark);
+    axe.giveRelic(Relic::PoiseBreaker);
+    axe.addEnemy(EnemyKind::Golem, ahead(axe, 1.8f), 0.0f);
+    axe.enemy(0).maxHealth = 10000.0f;
+    axe.enemy(0).health = 2000.0f;
+    axe.step(press(&Input::heavy));
+    run(axe, 0.8f);
+    CHECK_FALSE(axe.enemies()[0].alive());
+}
+
 TEST_CASE("Fires that overlap burn like one") {
     auto burn = [](int fires) {
         Game g = quiet();
@@ -1280,7 +1388,7 @@ TEST_CASE("Modular cross-class armour, new weapons, relics and consumables") {
     CHECK(kArmorSetCount == 9);
     CHECK(kShieldCount == 6);
     CHECK(kWeaponCount == 24);
-    CHECK(kRelicCount == 32);
+    CHECK(kRelicCount == 42);
     CHECK(kConsumableCount == 11);
 
     // Any class can equip robes or plate across any slot at a bonfire

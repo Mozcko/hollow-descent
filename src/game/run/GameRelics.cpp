@@ -40,8 +40,16 @@ namespace hd {
                 if (relicInfo(Relic(i)).rarity == rarity && !taken(Relic(i))) pool.push_back(Relic(i));
             if (pool.empty())
                 for (int i = 0; i < kRelicCount; ++i)
-                    if (relicInfo(Relic(i)).rarity != Rarity::Cursed && !taken(Relic(i)))
+                    if (relicInfo(Relic(i)).rarity <= Rarity::Rare && !taken(Relic(i)))
                         pool.push_back(Relic(i));
+            // Now and then the other half of a fusion, so that a build finds its way
+            if (rarity != Rarity::Cursed && rng.nextFloat01() < Rules::kFusionOfferChance) {
+                std::vector<Relic> halves;
+                for (int i = 0; i < kRelicCount; ++i)
+                    if (!taken(Relic(i)) && m_player.completes(Relic(i)) != Relic::Count)
+                        halves.push_back(Relic(i));
+                if (!halves.empty()) pool = halves;
+            }
             if (!pool.empty())
                 choice[slot] = {OfferKind::Relic, pool[rng.nextBounded(std::uint32_t(pool.size()))]};
         }
@@ -99,6 +107,7 @@ namespace hd {
         if (r == Relic::EmberHeart) m_player.m_health += 30.0f;
         if (r == Relic::DeepFlask) ++m_player.m_flasks;
         if (r == Relic::VampirePact) m_player.m_flasks = 0;
+        fuseRelics();
     }
 
 } // namespace hd

@@ -365,6 +365,15 @@ namespace hd {
         int bleedWounds = 5;                              // This many open at once burst
         float bleedBurst = 0.15f, bleedBossBurst = 0.04f; // Of its full health
         float perDepth = 0.12f;                           // Damage over time keeps up with the floors
+        // Reactions
+        int reactionsPerStep = 8; // A chain through a crowd goes far, but always ends
+        float blastRadius = 3.2f, blastDamage = 38.0f;
+        float shatterDamage = 0.7f; // This much more of the blow
+        float steamRadius = 3.2f, steamDamage = 10.0f;
+        float burstHeal = 0.12f; // Of the hero's full health
+        float venomAfterRoll = 1.2f;
+        float relicRadius = 3.5f; // Ember Shield, Still Winter
+        float executeBelow = 0.25f;
     };
 
     // What the consumables do
@@ -451,6 +460,7 @@ namespace hd {
             return int(float(base) * (1.0f + kShopPricePerDepth * float(depth - 1)) + 0.5f);
         }
         // How often a chest's second offer is a few consumables (2..3)
+        static constexpr float kFusionOfferChance = 0.25f; // A relic slot shows the other half of a fusion
         static constexpr float kChestConsumableChance = 0.35f;
         ConsumableRules items;
         StatusRules status;
@@ -488,7 +498,6 @@ namespace hd {
         case Relic::FeatherStep:
             return {"Feather Step", "Longer roll invulnerability", Rarity::Common, K::Softcap, 2.5f};
         case Relic::BloodFang: return {"Blood Fang", "Heal 3 on every hit", Rarity::Rare, K::Softcap, 3.0f};
-        case Relic::EmberTrail: return {"Ember Trail", "Rolls leave burning embers", Rarity::Rare};
         case Relic::ParryBloom: return {"Parry Bloom", "Parries heal 15 and refill stamina", Rarity::Rare};
         case Relic::EchoStrike: return {"Echo Strike", "Combo finishers release a shockwave", Rarity::Rare};
         case Relic::ThornGuard:
@@ -519,9 +528,41 @@ namespace hd {
         case Relic::AbyssalEye: return {"Abyssal Eye", "+50% crit damage. -15% defence", Rarity::Cursed};
         case Relic::LeadShackles:
             return {"Lead Shackles", "+40 poise, +20% def. Slower roll", Rarity::Cursed};
+        case Relic::CinderCore: return {"Cinder Core", "Critical hits and full charges burn", Rarity::Rare};
+        case Relic::VenomGland: return {"Venom Gland", "Blows right after a roll poison", Rarity::Rare};
+        case Relic::FrostShard: return {"Frost Shard", "The last blow of a chain chills", Rarity::Rare};
+        case Relic::EmberTrail: return {"Ember Trail", "Rolls leave a trail of fire", Rarity::Fusion};
+        case Relic::VenomBlade: return {"Venom Blade", "Every blow poisons", Rarity::Fusion};
+        case Relic::EchoStorm:
+            return {"Echo Storm", "The last blow of a chain looses five bolts", Rarity::Fusion};
+        case Relic::EmberShield:
+            return {"Ember Shield", "Blocks and parries set everyone near alight", Rarity::Fusion};
+        case Relic::CrimsonRiposte:
+            return {"Crimson Riposte", "Parries open three wounds: the riposte bursts them", Rarity::Fusion};
+        case Relic::StillWinter:
+            return {"Still Winter", "Rolling through a blow chills everyone near", Rarity::Fusion};
+        case Relic::EndlessFury:
+            return {"Endless Fury", "Under half health, attacks cost no stamina", Rarity::Fusion};
+        case Relic::Executioner:
+            return {"Executioner", "Heavy blows finish anything under a quarter health", Rarity::Fusion};
         default: return {"?", "", Rarity::Common};
         }
     }
+
+    // Two relics held together make a third; both stay
+    struct RelicFusion {
+        Relic a, b, result;
+    };
+    inline constexpr std::array<RelicFusion, 8> kFusions{{
+        {Relic::SwiftBoots, Relic::CinderCore, Relic::EmberTrail},
+        {Relic::ShadowCloak, Relic::VenomGland, Relic::VenomBlade},
+        {Relic::EchoStrike, Relic::SpellEcho, Relic::EchoStorm},
+        {Relic::ThornGuard, Relic::CinderCore, Relic::EmberShield},
+        {Relic::ParryBloom, Relic::BloodFang, Relic::CrimsonRiposte},
+        {Relic::FeatherStep, Relic::FrostShard, Relic::StillWinter},
+        {Relic::BerserkerBrand, Relic::StaminaLeech, Relic::EndlessFury},
+        {Relic::AssassinMark, Relic::PoiseBreaker, Relic::Executioner},
+    }};
 
     // What `copies` of a relic are worth, in first copies: 0 without it, 1 with one. Stacks add up;
     // softcapped relics approach their cap (each copy closes 1/cap of the gap left); unique relics count once

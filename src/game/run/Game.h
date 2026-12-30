@@ -127,6 +127,7 @@ namespace hd {
         EnemyHit,
         Afflicted,  // A status took hold (value = Status)
         BloodBurst, // Its open wounds burst
+        Reacted,    // Statuses met (value = Reaction, subject = the creature)
         Charged,    // The heavy reached its full charge
         EnemyStaggered,
         EnemyNoticed,
@@ -152,6 +153,7 @@ namespace hd {
         FlaskEmpty,
         ChestOpened,
         RelicChosen,
+        RelicsFused, // Two relics made a third (value = Relic)
         WeaponTaken, // value = WeaponId (in hand, or the bag when both hands are full)
         WeaponSwapped,
         ArmorTaken,  // value = ArmorId (into the bag)
@@ -338,6 +340,14 @@ namespace hd {
         void applyStatus(std::size_t index, Status status, float time, float power);
         void applyWeaponStatus(std::size_t index, Status status); // As a weapon's blow leaves it
         bool updateAfflictions(std::size_t index);                // One step; false when it dies of them
+        void react(std::size_t index);                            // Two statuses that meet on a creature
+        void stun(std::size_t index);
+        float reactToBlow(std::size_t index, float damage, bool heavy, bool critical);
+        // GameFusions.cpp: relics that touch the statuses, and two relics that make a third
+        void fuseRelics();
+        void relicsOnBlow(std::size_t index, bool closing, bool strong);
+        void afflictNear(const glm::vec3& position, float radius, Status status);
+        void looseEchoes();
         // GameFloor.cpp: traps, pickups, the boss room, the map
         void updateTraps();
         void updatePickups();
@@ -398,7 +408,8 @@ namespace hd {
         std::array<std::vector<ShopItem>, 2> m_stock; // By Shop
         float m_time = 0.0f;
         float m_hitstop = 0.0f;
-        Input m_buffered; // Presses during hitstop or a relic choice, applied on the next step
+        int m_reactions = 0; // This step (StatusRules::reactionsPerStep)
+        Input m_buffered;    // Presses during hitstop or a relic choice, applied on the next step
 
         std::vector<std::pair<glm::vec3, int>> m_summonQueue; // Position, room: added after the enemy loop
         std::vector<Event> m_events;

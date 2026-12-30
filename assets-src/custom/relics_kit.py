@@ -334,7 +334,104 @@ def lead_shackles(p):
     p.box((0, 0, 0.11), (0.04, 0.04, 0.14), "iron")
 
 
+# --- What touches the statuses, and the fusions: two relics grown into one, on a gold base ---------------------------
+def cinder_core(p):
+    base(p, "gold", 0.075, 0.03)
+    p.tube((0, 0, 0.03), (0, 0, 0.07), 0.045, 0.03, "gold", sides=8)
+    p.ball((0, 0, 0.13), 0.085, "iron_dark", detail=1)
+    for k in range(5):  # Cracks that glow
+        a = k * 2 * math.pi / 5
+        x, y = math.cos(a), math.sin(a)
+        p.tube((x * 0.075, y * 0.075, 0.07), (x * 0.06, y * 0.06, 0.20), 0.014, 0.008, "flame", sides=4)
+    p.ball((0, 0, 0.215), 0.028, "ember")
+
+
+def venom_gland(p):
+    base(p, "gold", 0.07, 0.025)
+    p.ball((-0.028, 0, 0.10), 0.062, "poison", scale=(0.9, 0.9, 1.15))
+    p.ball((0.045, 0, 0.085), 0.045, "poison", scale=(0.9, 0.9, 1.1))
+    p.tube((-0.02, 0, 0.15), (0.02, 0, 0.24), 0.022, 0.014, "bone_old", sides=6)
+    p.tube((0.02, 0, 0.24), (0.07, 0, 0.29), 0.014, 0.0, "bone", sides=5)
+
+
+def frost_shard(p):
+    base(p, "gold", 0.075, 0.025)
+    for x, y, h, r, lean in ((0, 0, 0.30, 0.036, 0.0), (0.045, 0.01, 0.19, 0.024, 0.05), (-0.045, 0.012, 0.21, 0.026, -0.05),
+                             (0.01, -0.045, 0.15, 0.022, 0.01)):
+        p.tube((x, y, 0.02), (x + lean * 0.6, y, h * 0.7), r * 0.8, r, "soul", sides=5)
+        p.tube((x + lean * 0.6, y, h * 0.7), (x + lean, y, h), r, 0.0, "soul", sides=5)
+
+
+def _wreath(p):
+    base(p, "gold", 0.085, 0.022)
+    ring_of(p, 0.03, 0.082, "gold_light", n=10, thick=0.007)
+
+
+def venom_blade(p):
+    _wreath(p)
+    p.prism([(-0.03, 0.05), (0.03, 0.05), (0.022, 0.26), (0, 0.33), (-0.022, 0.26)], 0.018, "steel")
+    p.box((0, 0, 0.06), (0.12, 0.03, 0.02), "bone_old")
+    for z, x in ((0.13, 0.018), (0.20, -0.014), (0.27, 0.008)):
+        p.ball((x, -0.014, z), 0.017, "poison", scale=(0.9, 0.7, 1.4))
+
+
+def echo_storm(p):
+    _wreath(p)
+    for k, r in enumerate((0.05, 0.075, 0.10)):
+        ring_of(p, 0.09 + 0.065 * k, r, "soul" if k != 1 else "curse", n=10, thick=0.009)
+    p.ball((0, 0, 0.155), 0.036, "soul")
+
+
+def ember_shield(p):
+    _wreath(p)
+    p.prism([(-0.09, 0.27), (0.09, 0.27), (0.09, 0.15), (0, 0.04), (-0.09, 0.15)], 0.026, "iron_dark")
+    p.prism([(-0.055, 0.24), (0.055, 0.24), (0.055, 0.16), (0, 0.085), (-0.055, 0.16)], 0.036, "ember")
+    p.ball((0, -0.02, 0.18), 0.026, "flame")
+
+
+def crimson_riposte(p):
+    _wreath(p)
+    for s in (-1, 1):
+        p.tube((s * 0.075, 0, 0.04), (s * -0.07, 0, 0.29), 0.011, 0.003, "steel_light", sides=4)
+        p.box((s * 0.062, 0, 0.065), (0.06, 0.02, 0.014), "gold", rot=(0, s * 0.52, 0))
+    p.ball((0, -0.008, 0.165), 0.036, "blood", scale=(0.9, 0.9, 1.25))
+
+
+def still_winter(p):
+    _wreath(p)
+    for k in range(6):
+        a = k * math.pi / 3
+        x, z = math.cos(a), math.sin(a)
+        p.tube((0, 0, 0.18), (x * 0.11, 0, 0.18 + z * 0.11), 0.010, 0.006, "soul", sides=4)
+        for t in (-0.6, 0.6):
+            p.tube((x * 0.065, 0, 0.18 + z * 0.065),
+                   (x * 0.065 + math.cos(a + t) * 0.035, 0, 0.18 + z * 0.065 + math.sin(a + t) * 0.035), 0.006, 0.003,
+                   "soul", sides=4)
+    p.tube((0, 0, 0.02), (0, 0, 0.08), 0.02, 0.012, "gold", sides=6)
+
+
+def endless_fury(p):
+    _wreath(p)
+    p.tube((0, 0, 0.02), (0, 0, 0.08), 0.045, 0.028, "gold", sides=8)
+    p.ball((0, 0, 0.13), 0.07, "blood", scale=(1.0, 0.85, 1.1))
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        p.tube((math.cos(a) * 0.05, math.sin(a) * 0.045, 0.17), (math.cos(a) * 0.075, math.sin(a) * 0.07, 0.28), 0.018, 0.0,
+               "ember" if k % 2 else "flame", sides=4)
+
+
+def executioner(p):
+    _wreath(p)
+    p.tube((0, 0, 0.02), (0, 0, 0.32), 0.012, 0.012, "wood_dark", sides=6)
+    p.prism([(0.01, 0.20), (0.075, 0.16), (0.10, 0.23), (0.075, 0.31), (0.01, 0.28)], 0.018, "steel")
+    p.prism([(-0.01, 0.28), (-0.06, 0.27), (-0.06, 0.21), (-0.01, 0.20)], 0.018, "iron_dark")
+    p.ball((0.05, -0.012, 0.235), 0.014, "glow_red")
+
+
 RELICS = {
+    "cinder_core": cinder_core, "venom_gland": venom_gland, "frost_shard": frost_shard, "venom_blade": venom_blade,
+    "echo_storm": echo_storm, "ember_shield": ember_shield, "crimson_riposte": crimson_riposte,
+    "still_winter": still_winter, "endless_fury": endless_fury, "executioner": executioner,
     "ember_heart": ember_heart, "whetstone": whetstone, "iron_skin": iron_skin, "swift_boots": swift_boots,
     "deep_flask": deep_flask, "soul_siphon": soul_siphon, "stamina_leech": stamina_leech,
     "feather_step": feather_step, "blood_fang": blood_fang, "ember_trail": ember_trail, "parry_bloom": parry_bloom,

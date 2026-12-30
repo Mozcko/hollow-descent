@@ -21,6 +21,11 @@ namespace hd {
     //   5. otherwise it hurts; Second Wind may save a death; poise decides whether the hero flinches.
     // `unblockable` = slams and explosions (no parry or block). `attacker` = index of the enemy, -1 = none.
     void Game::hitPlayer(float damage, const glm::vec3& from, bool unblockable, int attacker) {
+        if (m_player.m_action == PlayerAction::Roll && m_player.invulnerable() && !m_player.m_dodged) {
+            m_player.m_dodged = true; // Once a roll
+            if (m_player.hasRelic(Relic::StillWinter))
+                afflictNear(m_player.m_position, rules.status.relicRadius, Status::Frost);
+        }
         if (m_player.invulnerable() || m_player.dead()) return;
         const PlayerRules& pr = rules.player;
         damage *= 1.0f - 0.15f * m_player.relicScale(Relic::IronSkin);
@@ -34,6 +39,8 @@ namespace hd {
                 m_enemies[std::size_t(attacker)].alive())
                 damageEnemy(std::size_t(attacker), amount * 0.6f * m_player.relicScale(Relic::ThornGuard),
                             false, m_player.m_position);
+            if (m_player.hasRelic(Relic::EmberShield))
+                afflictNear(m_player.m_position, rules.status.relicRadius, Status::Burning);
         };
         // Parry: a melee blow from the front during the parry's active window
         if (m_player.parrying() && !unblockable && attacker >= 0 && facing) {
@@ -56,6 +63,8 @@ namespace hd {
             m_events.push_back(
                 {EventKind::Parried, m_player.m_position + away * 0.7f + glm::vec3(0.0f, 1.35f, 0.0f)});
             thorns(damage);
+            if (m_player.hasRelic(Relic::CrimsonRiposte))
+                for (int k = 0; k < 3; ++k) applyWeaponStatus(std::size_t(attacker), Status::Bleed);
             return;
         }
         // Blocking: each point of damage costs the shield's stamina (scaled by the class); with too little
@@ -194,6 +203,7 @@ namespace hd {
         m_hitstop = std::max(m_hitstop, 0.16f);
         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
         damageEnemy(std::size_t(target), dmg, true, m_player.m_position, true);
+        relicsOnBlow(std::size_t(target), false, true);
         e.knockback *= 0.25f; // A stumble, not a shove out of the hero's reach
     }
 
@@ -218,6 +228,7 @@ namespace hd {
                         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 1});
                         damageEnemy(std::size_t(m_player.m_riposteTarget), dmg, true, m_player.m_position,
                                     true);
+                        relicsOnBlow(std::size_t(m_player.m_riposteTarget), false, true);
                     }
                 }
             }
@@ -262,6 +273,7 @@ namespace hd {
                                                         a.reach + rules.stats(m_enemies[i].kind).radius) {
                             damageEnemy(i, dmg, true, m_player.m_position);
                             applyWeaponStatus(i, w.status);
+                            relicsOnBlow(i, false, m_player.m_charge >= 1.0f);
                         }
                     m_hitstop = std::max(m_hitstop, 0.08f);
                     m_events.push_back({EventKind::Nova, m_player.m_position, int(a.reach * 10.0f)});
@@ -305,6 +317,7 @@ namespace hd {
                 damageEnemy(i, dmg, heavy || finisher || m_player.m_move == Move::Run, m_player.m_position,
                             false, weight);
                 applyWeaponStatus(i, w.status);
+                relicsOnBlow(i, finisher, heavy && m_player.m_charge >= 1.0f);
             }
             // Barrels and crates break
             for (std::size_t b = 0; b < m_dungeon.breakables().size(); ++b) {
@@ -340,6 +353,7 @@ namespace hd {
                         flatDistance(m_enemies[i].position, m_player.m_position) < 3.5f)
                         damageEnemy(i, 25.0f * m_player.damageMultiplier(), true, m_player.m_position);
                 m_events.push_back({EventKind::Shockwave, m_player.m_position});
+                if (m_player.hasRelic(Relic::EchoStorm)) looseEchoes();
             }
         }
         // The attack is over: continue the combo if the next light was pressed in time and there is stamina
@@ -374,7 +388,11 @@ namespace hd {
         Enemy& e = m_enemies[index];
         if (!e.alive()) return;
         const EnemyStats& stats = rules.stats(e.kind);
+        damage = reactToBlow(index, damage, heavy, critical);
         e.health -= damage;
+        if (heavy && from == m_player.m_position && m_player.hasRelic(Relic::Executioner) &&
+            !isBoss(e.kind) && e.health < e.maxHealth * rules.status.executeBelow)
+            e.health = 0.0f;
         e.memory = 8.0f;
         e.lastSeen = m_player.m_position;
         if (weight <= 0.0f) weight = critical ? 1.8f : heavy ? 1.4f : 0.8f;
@@ -522,6 +540,7 @@ namespace hd {
                                     rules.items.venomDps *
                                         (1.0f + rules.items.perDepth * float(m_depth - 1)));
                     applyWeaponStatus(i, b.status);
+                    if (b.kind == BoltKind::Magic) relicsOnBlow(i, false, false);
                     if (m_player.hasRelic(Relic::StaminaLeech))
                         m_player.m_stamina =
                             std::min(m_player.maxStamina(),

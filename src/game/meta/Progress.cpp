@@ -45,6 +45,7 @@ namespace hd {
         o["actsUnlocked"] = actsUnlocked;
         o["seenPrologue"] = seenPrologue;
         o["codexMask"] = int(codexMask);
+        o["fusionMask"] = int(fusionMask);
         return o;
     }
 
@@ -59,6 +60,7 @@ namespace hd {
         p.actsUnlocked = std::clamp(value.integer("actsUnlocked"), 1, kStartingActs);
         p.seenPrologue = value["seenPrologue"].isBool() ? value["seenPrologue"].asBool() : (p.runs > 0);
         p.codexMask = value["codexMask"].isNumber() ? std::uint32_t(value.integer("codexMask")) : 0u;
+        p.fusionMask = value["fusionMask"].isNumber() ? std::uint32_t(value.integer("fusionMask")) : 0u;
         out = p;
         return true;
     }
@@ -81,7 +83,11 @@ namespace hd {
                                             v.object()["codexMask"] = 0;
                                             return true;
                                         }};
-        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion, {fromV1, fromV2});
+        const mge::SaveMigration fromV3{3, [](mge::json::Value& v) {
+                                            v.object()["fusionMask"] = 0;
+                                            return true;
+                                        }};
+        const mge::SaveReadResult read = mge::readSaveFile(file, kProgressVersion, {fromV1, fromV2, fromV3});
         if (!read) {
             if (error) *error = read.error;
             return false;

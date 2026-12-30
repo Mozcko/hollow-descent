@@ -44,6 +44,45 @@ namespace hd::app {
             m_shake = std::max(m_shake, 0.4f);
             play(m_sndBloodBurst, 0.7f, e.position);
             break;
+        case EventKind::Reacted: {
+            const bool blast = hd::Reaction(e.value) == hd::Reaction::Blast;
+            switch (hd::Reaction(e.value)) {
+            case hd::Reaction::Blast:
+            case hd::Reaction::Steam:
+                (blast ? m_embers : m_wisps).burst(blast ? 60 : 90, chest);
+                m_ring.burst(blast ? 90 : 20, e.position + glm::vec3(0.0f, 0.4f, 0.0f));
+                if (!blast) m_dust.burst(14, chest);
+                m_shake = std::max(m_shake, blast ? 0.6f : 0.35f);
+                play(blast ? m_sndBoom : m_sndSteam, 0.6f, e.position, blast ? 1.15f : 1.0f);
+                break;
+            case hd::Reaction::Shatter:
+                m_wisps.burst(60, chest);
+                m_glint.burst(12, chest);
+                m_shake = std::max(m_shake, 0.45f);
+                play(m_sndShatter, 0.7f, e.position);
+                break;
+            case hd::Reaction::BloodBurst:
+                m_blood.burst(110, chest);
+                m_shake = std::max(m_shake, 0.5f);
+                play(m_sndBloodBurst, 0.8f, e.position);
+                break;
+            }
+            break;
+        }
+        case EventKind::RelicsFused: {
+            const auto made = hd::Relic(e.value);
+            for (std::size_t i = 0; i < hd::kFusions.size(); ++i)
+                if (hd::kFusions[i].result == made && !m_progress.knowsFusion(int(i))) {
+                    m_progress.fusionMask |= 1u << unsigned(i);
+                    saveProgress();
+                }
+            showBanner(std::string(hd::relicInfo(made).name), "Two relics become a third",
+                       std::string(hd::relicInfo(made).description));
+            m_glint.burst(30, chest);
+            m_ring.burst(60, chest);
+            play(m_sndForge, 0.5f);
+            break;
+        }
         case EventKind::Charged:
             m_glint.burst(14, chest);
             play(m_sndCharged, 0.5f);

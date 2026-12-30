@@ -40,6 +40,7 @@ add_library(hd_logic STATIC
     src/game/run/GameFloor.cpp
     src/game/run/GameRelics.cpp
     src/game/run/GameStatus.cpp
+    src/game/run/GameFusions.cpp
     src/game/run/GameItems.cpp
     src/game/run/GameInteraction.cpp
     src/game/run/GameCombat.cpp

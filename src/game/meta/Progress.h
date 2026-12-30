@@ -17,10 +17,11 @@ namespace hd {
         int victories = 0;
         int bestDepth = 0;
         int totalKills = 0;
-        std::uint32_t classes = 1u;   // Bit per PlayerClass; the Knight is always there
-        int actsUnlocked = 1;         // Acts you may start a run in (1 = only the first)
-        bool seenPrologue = false;    // Plays automatically on first launch
-        std::uint32_t codexMask = 0u; // Bit per unlocked Codex entry (0..9)
+        std::uint32_t classes = 1u;    // Bit per PlayerClass; the Knight is always there
+        int actsUnlocked = 1;          // Acts you may start a run in (1 = only the first)
+        bool seenPrologue = false;     // Plays automatically on first launch
+        std::uint32_t codexMask = 0u;  // Bit per unlocked Codex entry (0..9)
+        std::uint32_t fusionMask = 0u; // Bit per fusion made at least once (kFusions order): the Codex
 
         bool classUnlocked(PlayerClass c) const { return (classes >> unsigned(c)) & 1u; }
         bool hasCodex(int id) const { return id >= 0 && id < 32 && ((codexMask >> unsigned(id)) & 1u) != 0; }
@@ -29,6 +30,7 @@ namespace hd {
             codexMask |= 1u << unsigned(id);
             return true;
         }
+        bool knowsFusion(int index) const { return (fusionMask >> unsigned(index)) & 1u; }
         int codexCount() const {
             int n = 0;
             for (int i = 0; i < 32; ++i)
@@ -50,6 +52,6 @@ namespace hd {
         std::uint32_t nextRunSeed() const;
     };
 
-    inline constexpr int kProgressVersion = 3;
+    inline constexpr int kProgressVersion = 4;
 
 } // namespace hd

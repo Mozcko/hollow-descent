@@ -200,6 +200,7 @@ namespace hd::app {
         case hd::Rarity::Common: return "Common";
         case hd::Rarity::Rare: return "Rare";
         case hd::Rarity::Cursed: return "Cursed";
+        case hd::Rarity::Fusion: return "Fusion";
         }
         return "";
     }

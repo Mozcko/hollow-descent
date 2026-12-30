@@ -181,6 +181,7 @@ namespace hd {
 
     // Stamina an attack costs; spells cost more or less by class (ClassDef::spellCost).
     float Player::attackCost(const AttackDef& a) const {
+        if (hasRelic(Relic::EndlessFury) && m_health < maxHealth() * 0.5f) return 0.0f;
         return a.cost * (weaponDef().grip == Grip::Magic ? classDef().spellCost : 1.0f);
     }
 
@@ -281,6 +282,7 @@ namespace hd {
                 glm::length(move) > 0.1f ? glm::normalize(move) : glm::vec2(std::sin(m_yaw), std::cos(m_yaw));
             m_yaw = std::atan2(m_rollDirection.x, m_rollDirection.y);
             if (hasRelic(Relic::ShadowCloak)) m_shadowBonusTimer = 3.0f;
+            m_dodged = false;
             game.m_events.push_back({EventKind::Rolled, m_position});
         };
         // Attacks face the locked enemy, else the stick's direction, else stay as they are

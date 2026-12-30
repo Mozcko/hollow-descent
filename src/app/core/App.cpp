@@ -477,7 +477,9 @@ namespace hd::app {
         mge::ParticleEmitterDesc dust = mge::particles::smoke();
         dust.rate = 0.0f;
         dust.colorOverLife =
-            mge::ParticleGradient::fade({0.8f, 0.75f, 0.65f, 0.5f}, {0.5f, 0.45f, 0.4f, 0.0f});
+            mge::ParticleGradient::fade({0.55f, 0.5f, 0.44f, 0.22f}, {0.4f, 0.36f, 0.32f, 0.0f});
+        dust.sizeMin = 0.25f;
+        dust.sizeMax = 0.5f;
         m_dust = mge::ParticleEmitter(dust);
         mge::ParticleEmitterDesc embers = mge::particles::fire();
         embers.rate = 0.0f;
@@ -605,7 +607,7 @@ namespace hd::app {
         if (const char* relics = std::getenv("HD_RELICS")) // n copies of every relic but the cursed ones
             for (int i = 0; i < hd::kRelicCount; ++i)
                 for (int n = 0; n < std::atoi(relics); ++n)
-                    if (hd::relicInfo(hd::Relic(i)).rarity != hd::Rarity::Cursed)
+                    if (hd::relicInfo(hd::Relic(i)).rarity <= hd::Rarity::Rare)
                         m_game->giveRelic(hd::Relic(i)); // Debug
         m_deathTimer = 0.0f;
         m_victoryTimer = 0.0f;

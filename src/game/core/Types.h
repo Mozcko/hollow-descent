@@ -217,6 +217,13 @@ namespace hd {
         Count
     };
     inline constexpr int kStatusCount = int(Status::Count);
+    // What two of them do together, or one with the right blow (GameStatus.cpp)
+    enum class Reaction : std::uint8_t {
+        Blast,     // Burning + poison: everyone near is hurt and set alight
+        Shatter,   // Frost + a heavy blow: the blow hurts far more
+        Steam,     // Burning + frost: everyone near is stunned
+        BloodBurst // Open wounds + a critical: they burst, and heal the hero
+    };
 
     enum class Grip : std::uint8_t {
         OneHanded,
@@ -228,7 +235,8 @@ namespace hd {
     enum class Rarity : std::uint8_t {
         Common,
         Rare,
-        Cursed
+        Cursed,
+        Fusion // Two relics become a third
     };
 
     enum class Relic : std::uint8_t {
@@ -246,9 +254,8 @@ namespace hd {
         GuardRing,
         MiserCoin,
         StoneHeart,
-        // Rare (13)
+        // Rare (15)
         BloodFang,
-        EmberTrail,
         ParryBloom,
         EchoStrike,
         ThornGuard,
@@ -260,6 +267,9 @@ namespace hd {
         ShadowCloak,
         PhoenixAsh,
         SoulForge,
+        CinderCore,
+        VenomGland,
+        FrostShard,
         // Cursed (6)
         GlassSoul,
         VampirePact,
@@ -267,6 +277,15 @@ namespace hd {
         BloodOath,
         AbyssalEye,
         LeadShackles,
+        // Fusions (8): never offered, made by holding their two halves (kFusions, Rules.h)
+        EmberTrail,
+        VenomBlade,
+        EchoStorm,
+        EmberShield,
+        CrimsonRiposte,
+        StillWinter,
+        EndlessFury,
+        Executioner,
         Count
     };
     inline constexpr int kRelicCount = int(Relic::Count);

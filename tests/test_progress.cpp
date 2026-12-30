@@ -96,3 +96,30 @@ TEST_CASE("Progress v2 migrates to v3 with seenPrologue derived from runs") {
     }
     std::filesystem::remove(file);
 }
+
+TEST_CASE("Progress v3 saves are still read: no fusion found yet") {
+    const auto file = std::filesystem::temp_directory_path() / "hd_progress_v3_test.sav";
+    mge::json::Value::Object o;
+    o["runs"] = 9;
+    o["victories"] = 1;
+    o["bestDepth"] = 7;
+    o["totalKills"] = 300;
+    o["classes"] = 15;
+    o["actsUnlocked"] = 3;
+    o["seenPrologue"] = true;
+    o["codexMask"] = 5;
+    REQUIRE(mge::writeSaveFile(file, o, 3));
+    Progress q;
+    REQUIRE(Progress::load(file, q));
+    CHECK(q.runs == 9);
+    CHECK(q.codexMask == 5u);
+    CHECK(q.fusionMask == 0u);
+    q.fusionMask = 0x81u;
+    REQUIRE(q.save(file));
+    Progress r;
+    REQUIRE(Progress::load(file, r));
+    CHECK(r.knowsFusion(0));
+    CHECK(r.knowsFusion(7));
+    CHECK_FALSE(r.knowsFusion(3));
+    std::filesystem::remove(file);
+}

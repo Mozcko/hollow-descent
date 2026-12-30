@@ -187,6 +187,10 @@ namespace hd::app {
                 kind = rarityName(rarity);
                 if (rarity == hd::Rarity::Rare) colour = ink::kRare;
                 if (rarity == hd::Rarity::Cursed) colour = ink::kCursed;
+                if (const hd::Relic made = g.player().completes(offer.relic); made != hd::Relic::Count) {
+                    kind = "Makes " + std::string(hd::relicInfo(made).name);
+                    colour = ink::kGold;
+                }
             } else if (offer.kind == hd::OfferKind::Consumable) {
                 kind = "Consumable";
             } else if (offer.kind == hd::OfferKind::WeaponUpgrade) {
@@ -318,11 +322,36 @@ namespace hd::app {
             const std::string title(hd::lore::kCodex[std::size_t(i)].title);
             if (row(known ? title : std::string("Unknown"), look).chosen) m_codexEntry = i;
         }
+        // The fusions found, after the lore
+        for (int i = 0; i < int(hd::kFusions.size()); ++i) {
+            const int entry = hd::lore::kCodexCount + i;
+            const bool known = m_unlockAll || m_progress.knowsFusion(i);
+            RowLook look;
+            look.id = "entry" + std::to_string(entry);
+            look.enabled = known;
+            look.marked = entry == m_codexEntry;
+            const std::string title(hd::relicInfo(hd::kFusions[std::size_t(i)].result).name);
+            if (row(known ? title : std::string("Unknown fusion"), look).chosen) m_codexEntry = entry;
+        }
         m_ui.endScroll();
         m_ui.endLayout();
         const Rect page = m_ui.allocate({m_menuWidth - 335.0f * s, 420.0f * s});
-        const hd::lore::CodexEntry& entry = hd::lore::kCodex[std::size_t(m_codexEntry)];
-        const bool known = m_unlockAll || m_progress.hasCodex(m_codexEntry);
+        hd::lore::CodexEntry entry{};
+        bool known = false;
+        std::string recipe;
+        if (m_codexEntry >= hd::lore::kCodexCount) {
+            const int index = m_codexEntry - hd::lore::kCodexCount;
+            const hd::RelicFusion& f = hd::kFusions[std::size_t(index)];
+            known = m_unlockAll || m_progress.knowsFusion(index);
+            recipe = std::string(hd::relicInfo(f.a).name) + " and " + std::string(hd::relicInfo(f.b).name) +
+                     ", held together. " + std::string(hd::relicInfo(f.result).description) + ".";
+            entry.title = hd::relicInfo(f.result).name;
+            entry.category = "Relic fusion";
+            entry.text = recipe;
+        } else {
+            entry = hd::lore::kCodex[std::size_t(m_codexEntry)];
+            known = m_unlockAll || m_progress.hasCodex(m_codexEntry);
+        }
         const Rect inner{page.pos + glm::vec2(24.0f * s, 0.0f), page.size - glm::vec2(30.0f * s, 0.0f)};
         textIn({inner.pos, {inner.size.x, 34.0f * s}}, known ? entry.title : "Unknown", ink::kGold, 23.0f,
                Align::Left, true);
@@ -332,8 +361,11 @@ namespace hd::app {
                   known ? entry.text : "Read the tablets and speak with the travellers of the abyss.",
                   known ? ink::kText : ink::kMuted, kBodySize);
         m_ui.endLayout();
+        int fusions = 0;
+        for (int i = 0; i < int(hd::kFusions.size()); ++i) fusions += m_progress.knowsFusion(i) ? 1 : 0;
         note(std::to_string(m_progress.codexCount()) + " of " + std::to_string(hd::lore::kCodexCount) +
-                 " found",
+                 " found  ·  " + std::to_string(fusions) + " of " + std::to_string(hd::kFusions.size()) +
+                 " fusions made",
              true);
         if (option("Back") || backPressed()) m_screen = m_codexFrom;
         endMenu();

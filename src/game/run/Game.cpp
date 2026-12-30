@@ -262,6 +262,7 @@ namespace hd {
         input.item = m_buffered.item;
         m_buffered = {};
         m_time += kStep;
+        m_reactions = 0;
         const int depthBefore = m_depth;
         m_player.update(*this, input);
         if (m_depth != depthBefore) return; // A new floor starts next step

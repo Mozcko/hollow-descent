@@ -26,6 +26,7 @@ Nothing carries over between runs except *options*: new classes and later starti
   Acid Spitter, Rusted Husk, Forge Golem, Hollow Shade) across stratum-aware rosters; elites (burning, armored, swift,
   explosive); 6 bosses (Shellback, Echo Matron, Gilded Stalker, Abyssal Weaver, Forge Colossus, Hollow Warden).
 - **Relics**: 32 (common, rare, cursed); every chest, shrine and boss offers three to choose from. Numeric
+  **34 relics, 8 fusions** (two relics held together make a third) and statuses that react with each other;
   relics stack with diminishing returns, a few stack linearly, abilities and cursed pacts are once per run.
 - **Consumables** (11; C / D-pad down uses the one marked in the inventory; up to 9 of each): Ember Oil, Ash Ward,
   Soul Lure, Clear Draught, Firebomb, Throwing Knife, Frost Flask (slows), Iron Elixir, Arcane Tonic, Soul Shard,
@@ -35,7 +36,7 @@ Nothing carries over between runs except *options*: new classes and later starti
 - **Forge** (sometimes): an anvil where souls reinforce the weapon in hand up to +5 (+12 % damage each).
 - **Items** (5 Isaac-style floor items): Map, Compass, Lantern, Wayfinder Bell (shrines, tablets, boss room), and
   Pact Signet (20 % shop discount).
-- **Lore & Voices**: Prologue plays automatically on first launch (`Progress` v3); **3D NPCs** (Archivist Lyra,
+- **Lore & Voices**: Prologue plays automatically on first launch (`Progress` v4); **3D NPCs** (Archivist Lyra,
   Forgemaster Krag, the Peddler) with race- and depth-reactive multi-page dialogue; carved **Lore Tablets** unlocking
   a persistent 10-entry **Codex**; Custodian boss-entry lines; Animal Crossing-style procedural voice blips (`Voice.*`).
 - **Unlocks** (`src/game/meta/Progress.*`): Barbarian (Act I's Warden), Rogue (depth 5), Mage (Act II's Warden), and
@@ -113,6 +114,6 @@ The code is organised by system, and every folder under `src/` has a README with
 
 ## Credits
 
-All 216 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
+All 226 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
 character skeletons use the standalone 65-bone `tools/blender/universal_rig.glb` with the Universal Animation Library
 (`assets/anim/`). Obsolete KayKit, Quaternius placeholders, and `qwen-art/` assets have been removed.

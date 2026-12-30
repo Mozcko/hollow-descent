@@ -90,6 +90,7 @@ namespace hd {
 
         // Relics
         bool hasRelic(Relic r) const { return m_relicCopies[std::size_t(r)] > 0; }
+        Relic completes(Relic relic) const; // The fusion it would make with those held (Count = none)
         int relicCopies(Relic r) const { return m_relicCopies[std::size_t(r)]; }
         // The relic's effect for the copies owned (relicScale in Rules.h: softcapped, linear or once)
         float relicScale(Relic r) const { return hd::relicScale(relicInfo(r), relicCopies(r)); }
@@ -193,6 +194,7 @@ namespace hd {
         bool m_comboQueued = false;
         Move m_move = Move::Chain;
         float m_runTimer = 0.0f;   // Seconds running without stopping
+        bool m_dodged = false;     // This roll already went through a blow
         float m_sinceRoll = 10.0f; // Seconds since the last roll ended
         bool m_charging = false;   // The heavy held back
         float m_charge = 0.0f;
