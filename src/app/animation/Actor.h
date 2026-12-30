@@ -52,9 +52,24 @@ namespace hd {
         // Per-axis scale: a build (broader, slimmer, taller) on the same rig and clips
         void update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
                     const glm::vec3& scale);
+        // The cheap part of update, for an actor out of view: it moves and its crossfades go on, but the pose
+        // stays, so it comes back into view in the right place and state
+        void advance(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
+                     const glm::vec3& scale);
         mge::Entity root() const { return m_root; }
         // Mixes everything this actor shows (body, layers, held models) toward flash.rgb by flash.a (0 = off)
         void setFlash(mge::Registry& registry, const glm::vec4& flash);
+
+        // Every skinned part of the character that is drawn (its body and what it wears)
+        template <typename Visit> void eachSkin(mge::Registry& registry, Visit&& visit) {
+            const auto parts = [&](const Layer& layer) {
+                for (const mge::Entity e : layer.skinned)
+                    if (registry.valid(e) && registry.has<mge::SkinnedModelComponent>(e))
+                        visit(registry.get<mge::SkinnedModelComponent>(e));
+            };
+            parts(m_body);
+            for (const Layer& layer : m_layers) parts(layer);
+        }
 
     private:
         struct Layer {

@@ -34,7 +34,7 @@ namespace hd::app {
         l.fog = true;
         l.fogColor = fog[act];
         l.fogStart = 10.0f;
-        l.fogEnd = 38.0f;
+        l.fogEnd = kFogEnd;
         return l;
     }
 
@@ -146,9 +146,9 @@ namespace hd::app {
 
     // Draws one frame of the game, in order:
     //   1. the camera (with its shake) and the lighting;
-    //   2. every model entity into a sorted draw queue;
+    //   2. every model entity into a sorted draw queue, without the characters far from the view;
     //   3. the shadow map, from that queue;
-    //   4. culling: what is off screen or behind walls is dropped;
+    //   4. culling (AppCulling.cpp): what is off screen or behind walls is dropped;
     //   5. local lights (bonfire, nearest torches, lantern, bolts, fire, beacon);
     //   6. the scene: models, bolts, pickups, particles;
     //   7. post-processing (bloom, vignette) and then the 2D UI on top
@@ -193,6 +193,8 @@ namespace hd::app {
         // Collect the models (static and skinned) to draw
         const mge::Lighting light = lighting();
         m_renderer->setLighting(light);
+        setSeen(view, fovY, aspect);
+        hideActors([this](const mge::Sphere& body) { return nearView(body); });
         const bool skinned = mge::prepareSkinnedModels(m_registry, *m_palette);
         m_queue.clear();
         mge::enqueueModelEntities(m_registry, m_queue);
@@ -201,14 +203,7 @@ namespace hd::app {
         const hd::Dungeon& dungeon = m_game->dungeon();
         const glm::vec3 bonfire = dungeon.bonfire();
         if (m_shadows && m_settings.shadows) {
-            const mge::ShadowCascades cascades = mge::computeShadowCascades(
-                view, fovY, aspect, 0.1f, light.sunDirection, m_shadows->settings());
-            m_perf.shadowDraws = 0;
-            m_shadows->render(cmd, cascades, [&](mge::ShadowPass& pass) {
-                pass.submit(m_queue);
-                if (skinned) mge::drawSkinnedModels(m_registry, pass, *m_palette);
-                m_perf.shadowDraws += pass.drawCalls();
-            });
+            renderShadows(cmd, view, fovY, aspect, light.sunDirection, skinned);
             m_renderer->setShadows(m_shadows.get());
         } else {
             m_renderer->setShadows(nullptr);
@@ -220,6 +215,9 @@ namespace hd::app {
         applyCutaways();
         m_perf.queued = m_queue.size();
         m_perf.culled = cullHidden(viewProj, eye);
+        hideActors([this](const mge::Sphere& body) {
+            return m_seen.intersects(body) && m_occlusion.isVisible(body);
+        });
         m_instances->clear();
         // Batches are split by 12 m cells (about twice a torch's reach): each instanced draw takes the 8
         // local lights nearest its own pieces, not 8 of the whole floor, so walls don't flicker as the
@@ -349,6 +347,7 @@ namespace hd::app {
             m_perf.draws = m_renderer->stats().totalDrawCalls();
             m_perf.triangles = m_renderer->stats().totalTriangles();
         }
+        showActors();
         if (m_post) {
             updateSight(viewProj, float(width) / float(height > 0 ? height : 1));
             updateRim(viewProj, fovY);
@@ -401,23 +400,6 @@ namespace hd::app {
     // Draws a model that is not an entity (bolts, pickups, relics)
     void HollowDescentApp::drawModel(const mge::GpuModel& model, const glm::mat4& transform) {
         for (const mge::GpuModelNode& node : model.nodes) drawNode(model, node, transform);
-    }
-
-    // Removes from the queue what the camera can't see or what the occluders (walls) hide; returns how many
-    auto HollowDescentApp::cullHidden(const glm::mat4& viewProj, const glm::vec3& eye) -> std::size_t {
-        const Timed timed(m_perf.cullAcc);
-        const mge::Frustum frustum = mge::Frustum::fromViewProjection(viewProj);
-        m_occlusion.begin(viewProj);
-        for (const mge::Aabb& box : m_occluders) {
-            const glm::vec3 nearest = glm::clamp(eye, box.min, box.max);
-            if (glm::length(nearest - eye) > kOccluderRange) continue; // Far walls hide little, cost the same
-            if (glm::all(glm::greaterThan(eye, box.min - 0.3f)) &&
-                glm::all(glm::lessThan(eye, box.max + 0.3f)))
-                continue; // The camera inside (or touching) a wall must not hide the whole room
-            if (frustum.intersects(box) && !cutThrough(box)) m_occlusion.addOccluder(box);
-        }
-        m_occlusion.finish();
-        return m_queue.cull(&frustum, &m_occlusion);
     }
 
     void HollowDescentApp::drawNode(const mge::GpuModel& model, const mge::GpuModelNode& node,

@@ -81,8 +81,8 @@ cmake --preset release && cmake --build --preset release
 ./build-release/hollow_descent
 ```
 
-To develop, the `dev` preset is a Debug build (asserts on, about 6x slower: around 35 FPS where release runs
-200+; its window title says "debug build"):
+To develop, the `dev` preset is a Debug build with asserts, compiled with `-O2` so it plays about as fast as release (its
+window title says "debug build"; for stepping through code, configure with `-DCMAKE_CXX_FLAGS_DEBUG=-g`):
 
 ```bash
 cmake --preset dev && cmake --build --preset dev

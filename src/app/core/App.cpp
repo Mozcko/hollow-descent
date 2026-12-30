@@ -64,8 +64,9 @@ namespace hd::app {
         m_ui2d = std::make_unique<mge::Renderer2D>(device, format);
         m_palette = std::make_unique<mge::JointPalette>(device);
         m_instances = std::make_unique<mge::InstanceBuffer>(device);
+        m_shadowInstances = std::make_unique<mge::InstanceBuffer>(device);
         if (!m_renderer->valid() || !m_ui2d->valid() || !m_particles->valid() || !m_palette->valid() ||
-            !m_instances->valid())
+            !m_instances->valid() || !m_shadowInstances->valid())
             return false;
         if (!m_skin.load(device)) {
             MGE_LOG_ERROR("HollowDescent", "Interface files missing (assets/fonts, assets/game/ui)");
@@ -333,7 +334,8 @@ namespace hd::app {
                          " ms  wait ", m_perf.waitMs, " ms  update ", m_perf.updateMs, " (logic ",
                          m_perf.logicMs, ", animate ", m_perf.animateMs, ") ms  draws ", m_perf.draws,
                          " + shadow ", m_perf.shadowDraws, "  cull ", m_perf.cullMs, " ms  tris ",
-                         m_perf.triangles, "  culled ", m_perf.culled, "/", m_perf.queued);
+                         m_perf.triangles, "  culled ", m_perf.culled, "/", m_perf.queued,
+                         "  characters hidden ", m_perf.hiddenActors);
         if (!m_capturePath.empty() && time().frameCount() == std::uint64_t(m_captureFrame))
             capture(frame->width, frame->height);
     }
@@ -350,6 +352,7 @@ namespace hd::app {
         m_healMesh = {};
         m_shadows.reset();
         m_instances.reset();
+        m_shadowInstances.reset();
         m_palette.reset();
         m_particles.reset();
         m_ui2d.reset();
@@ -364,7 +367,7 @@ namespace hd::app {
 #ifdef NDEBUG
         config.title = "Hollow Descent";
 #else
-        config.title = "Hollow Descent (debug build: slow, play the release build)";
+        config.title = "Hollow Descent (debug build)";
 #endif
         config.width = 1280;
         config.height = 720;

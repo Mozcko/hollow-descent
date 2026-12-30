@@ -62,7 +62,10 @@
 - Performance (2026-12-21): the release build runs ~200 FPS on the owner's settings (RTX 3070, 1366×768, 4096
   shadows × 4 cascades); the Debug build ~35 (skeleton animation unoptimized), which with VSync showed as 30.
   Settings → General → Max FPS caps it (engine v1.5.0). Engine v2.1.0 (2026-12-29) draws the same image 15–25 %
-  faster (~255 → ~307 FPS in the demo run at depth 1).
+  faster (~255 → ~307 FPS in the demo run at depth 1). The owner was playing the Debug build, which with V-Sync fell to 30:
+  since 2026-12-29 `dev` is built with `-O2` (45 → ~317 FPS at 1080p), characters out of view are neither posed nor drawn,
+  and shadow casters go in instanced batches. Now the GPU is the limit, above all the shadow maps: 4096 × 4 cascades
+  take ~2 of ~3.4 ms (2048: ~450 FPS; no shadows: ~730).
 - On the owner's machine (NVIDIA, Vulkan) the offscreen smoke test can't start: "This surface does not support
   presenting" in GPU init; CI passes.
 - Repository size: `assets-src/quaternius`, the KayKit packs and the placeholders were pruned from the history

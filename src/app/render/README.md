@@ -1,6 +1,6 @@
 # src/app/render — drawing a frame
 
-`AppRender.cpp` draws the 3D scene, `AppAtmosphere.cpp` has its air (mist, rim light) and the walls cut out of the
+`AppRender.cpp` draws the 3D scene, `AppCulling.cpp` decides what isn't drawn, `AppAtmosphere.cpp` has its air (mist, rim light) and the walls cut out of the
 camera's way; the 2D on top is `ui/`.
 
 ```mermaid
@@ -8,8 +8,8 @@ flowchart TD
     A(["renderTo"]) --> PV{"class / inventory preview?"}
     PV -- yes --> RP(["renderPreview: the hero alone"])
     PV -- no --> CAM["camera matrices (with shake), lighting() per stratum"]
-    CAM --> Q["every model entity into a draw queue, sorted"]
-    Q --> SHD["shadow map (cascades) from the queue"]
+    CAM --> Q["every model entity into a draw queue, sorted,<br/>without the characters far from the view"]
+    Q --> SHD["renderShadows: the cascades, casters in instanced batches"]
     SHD --> CUT["cutaways: walls between the camera and the hero, drawn low"]
     CUT --> CUL["cullHidden: drop what is off screen<br/>or behind the walls' occluders"]
     CUL --> LL["local lights: bonfire, nearest torches, lantern,<br/>bolts, fire, beacon, altar; the mist they light"]
@@ -23,6 +23,11 @@ flowchart TD
 Performance: `HD_BENCH=1` on the release build logs fps, frame time, draws, culling every 2 s; the settings
 have an FPS overlay. Culling happens after the shadows, because something off screen can still cast a
 shadow into view.
+
+Characters (`AppCulling.cpp`) are culled by a sphere around each one, in two steps. Those outside the view by more than
+their shadow's reach (`nearView`) are neither posed (`Actor::advance` only moves them) nor drawn at all; those that are
+near but off screen or behind a wall still cast their shadow, and are left out of the scene. The view ends where the fog
+hides everything (`kSightReach`), and so do the shadows. `hideActors` sets the skin matrices aside, `showActors` puts them back.
 
 ## Atmosphere
 

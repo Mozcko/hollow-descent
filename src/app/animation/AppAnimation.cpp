@@ -335,7 +335,11 @@ namespace hd::app {
             }
             creatureSounds(v, e, dt);
             const Pose drawn = enemyPose(i);
-            a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale);
+            // Out of view its pose is never seen: only its place, crossfades, sounds and timers go on
+            if (nearView(boundsOf(drawn.position, stats.scale)))
+                a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale);
+            else
+                a.advance(m_registry, dt, drawn.position, drawn.yaw, glm::vec3(stats.scale));
             if (v.aura) {
                 if (!e.alive() && v.auraEmitter.emitting()) v.auraEmitter.stop();
                 v.auraEmitter.update(dt, e.position + glm::vec3(0.0f, 0.8f, 0.0f));

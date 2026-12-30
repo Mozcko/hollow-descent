@@ -444,6 +444,9 @@ namespace hd::app {
         center.align = mge::ui::Align::Center;
         if (m_settings.performance == 1) {
             m_ui.label(std::to_string(int(fps + 0.5f)) + " FPS", center);
+#ifndef NDEBUG
+            m_ui.label("DEBUG BUILD", center);
+#endif
             endMenu();
             return;
         }
@@ -461,7 +464,7 @@ namespace hd::app {
         row("%s tris  culled %zu/%zu", amount((long long)m_perf.triangles).c_str(), m_perf.culled,
             m_perf.queued);
 #ifndef NDEBUG
-        m_ui.label("DEBUG BUILD (slow)", center);
+        m_ui.label("DEBUG BUILD", center);
 #endif
         endMenu();
     }

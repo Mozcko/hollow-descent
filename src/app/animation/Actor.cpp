@@ -218,14 +218,29 @@ namespace hd {
     }
 
     // Poses the skeleton (blending during a crossfade) and places the character in the world
-    void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
-                       const glm::vec3& scale) {
+    void Actor::advance(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
+                        const glm::vec3& scale) {
         if (!m_body.model) return;
         mge::Transform& root = registry.get<mge::Transform>(m_root);
         root.position = position;
         root.rotation = glm::angleAxis(yaw, glm::vec3(0.0f, 1.0f, 0.0f));
         root.scale = scale;
-        if (!m_body.skeleton) return;
+        if (m_previousClip >= 0) {
+            m_fade += dt;
+            if (m_previousLoop) m_previousTime += dt;
+            if (m_fade >= m_fadeDuration || std::size_t(m_previousClip) >= clips().size()) {
+                m_previousClip = -1;
+                m_frozenFrom = false;
+            }
+        }
+        const float step = dt * m_upperRate;
+        m_upperWeight += std::clamp(m_upperTarget - m_upperWeight, -step, step);
+    }
+
+    void Actor::update(mge::Registry& registry, float dt, const glm::vec3& position, float yaw,
+                       const glm::vec3& scale) {
+        advance(registry, dt, position, yaw, scale);
+        if (!m_body.model || !m_body.skeleton) return;
 
         const auto& all = clips();
         const mge::Skeleton& skeleton = *m_body.skeleton;
@@ -234,23 +249,14 @@ namespace hd {
         if (m_clip >= 0 && std::size_t(m_clip) < all.size())
             mge::samplePose(all[std::size_t(m_clip)], m_time, m_loop, pose);
         if (m_previousClip >= 0) {
-            m_fade += dt;
-            if (m_previousLoop) m_previousTime += dt;
-            if (m_fade >= m_fadeDuration || std::size_t(m_previousClip) >= all.size()) {
-                m_previousClip = -1;
-                m_frozenFrom = false;
-            } else {
-                if (!m_frozenFrom) {
-                    m_previousPose = skeleton.restPose();
-                    mge::samplePose(all[std::size_t(m_previousClip)], m_previousTime, m_previousLoop,
-                                    m_previousPose);
-                }
-                mge::blendPoses(m_previousPose, pose, ease(m_fade / m_fadeDuration), pose);
+            if (!m_frozenFrom) {
+                m_previousPose = skeleton.restPose();
+                mge::samplePose(all[std::size_t(m_previousClip)], m_previousTime, m_previousLoop,
+                                m_previousPose);
             }
+            mge::blendPoses(m_previousPose, pose, ease(m_fade / m_fadeDuration), pose);
         }
         // The upper body over it, by the mask
-        const float step = dt * m_upperRate;
-        m_upperWeight += std::clamp(m_upperTarget - m_upperWeight, -step, step);
         if (m_upperWeight > 0.001f && m_upperClip >= 0 && std::size_t(m_upperClip) < all.size() &&
             m_upperMask.size() == pose.local.size()) {
             m_upperPose = pose; // Joints the clip doesn't animate keep the main pose

@@ -82,7 +82,8 @@ mge_add_game(hollow_descent
         src/app/core/AppEvents.cpp
         src/app/animation/AppAnimation.cpp
         src/app/render/AppAtmosphere.cpp
-    src/app/render/AppRender.cpp
+        src/app/render/AppCulling.cpp
+        src/app/render/AppRender.cpp
         src/app/ui/AppHud.cpp
         src/app/ui/AppMenus.cpp
         src/app/ui/AppSettingsMenu.cpp

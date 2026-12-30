@@ -635,6 +635,15 @@ namespace hd::app {
         // Frustum and occlusion culling of m_queue; the walls (their collision boxes, a little smaller, so
         // always inside the stone) are the occluders. Returns how many items were removed
         std::size_t cullHidden(const glm::mat4& viewProj, const glm::vec3& eye);
+        // Characters: those that can't matter to the picture are neither posed nor drawn (AppCulling.cpp)
+        void setSeen(const glm::mat4& view, float fovY, float aspect);
+        bool nearView(const mge::Sphere& body) const;
+        static mge::Sphere boundsOf(const glm::vec3& feet, float scale);
+        void eachActor(const std::function<void(hd::Actor&, const mge::Sphere&)>& visit);
+        void hideActors(const std::function<bool(const mge::Sphere&)>& keep);
+        void showActors();
+        void renderShadows(mge::CommandBuffer& cmd, const glm::mat4& view, float fovY, float aspect,
+                           const glm::vec3& sun, bool skinned);
 
         // The floor's occluders: its full-height walls, a little inside the stone, with the walls in a line
         // merged into one long box (a few dozen boxes instead of hundreds)
@@ -755,6 +764,7 @@ namespace hd::app {
         std::unique_ptr<mge::ParticleRenderer> m_particles;
         std::unique_ptr<mge::JointPalette> m_palette;
         std::unique_ptr<mge::InstanceBuffer> m_instances;
+        std::unique_ptr<mge::InstanceBuffer> m_shadowInstances; // renderShadows
         std::unique_ptr<mge::ShadowMap> m_shadows;
         mge::RenderQueue m_queue;
         mge::GpuMesh m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
@@ -828,7 +838,7 @@ namespace hd::app {
             float frameMs = 16.7f, worstMs = 0.0f, cpuMs = 0.0f, waitMs = 0.0f;
             std::uint32_t draws = 0, shadowDraws = 0;
             std::uint64_t triangles = 0, frames = 0;
-            std::size_t culled = 0, queued = 0;
+            std::size_t culled = 0, queued = 0, hiddenActors = 0;
             float windowWorst = 0.0f;
             float logicMs = 0.0f, updateMs = 0.0f, animateMs = 0.0f, cullMs = 0.0f;     // Averages
             float logicAcc = 0.0f, updateAcc = 0.0f, animateAcc = 0.0f, cullAcc = 0.0f; // This frame so far
@@ -864,6 +874,13 @@ namespace hd::app {
         mge::OcclusionBuffer m_occlusion{128, 64}; // Small: walls are big, and rasterizing costs per pixel
         std::vector<mge::Aabb> m_occluders;        // buildOccluders
         static constexpr float kOccluderRange = 40.0f; // Metres
+        static constexpr float kFogEnd = 38.0f;        // Metres from the eye where the fog hides everything
+        static constexpr float kSightReach = kFogEnd + 1.0f;
+        static constexpr float kShadowReach = 6.0f; // How far a creature's shadow falls from it
+        mge::Frustum m_seen;                        // Of the last frame drawn (setSeen)
+        bool m_seenSet = false;
+        std::vector<mge::Aabb> m_shadowBounds; // Per batch of renderShadows
+        std::vector<std::pair<mge::SkinnedModelComponent*, std::vector<glm::mat4>>> m_hiddenSkins;
         bool m_bench = false;                 // HD_BENCH: demo run without vsync, logging the numbers
         hd::Settings m_settings;              // Saved to settings.cfg next to the progress file
         int m_settingsTab = 0;                // See settingsMenu

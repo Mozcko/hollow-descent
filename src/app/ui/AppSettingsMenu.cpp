@@ -38,14 +38,17 @@ namespace hd::app {
         hd::Settings& st = m_settings;
         bool changed = toggle("Fullscreen", st.fullscreen, "Fill the monitor, without borders");
         changed |= resolutionStepper();
-        changed |= toggle("V-Sync", st.vsync, "Waits for the monitor: no torn frames, a little more delay");
+        changed |= toggle("V-Sync", st.vsync,
+                          "Never more FPS than the monitor shows: no torn frames, a little more delay");
         std::vector<std::string> caps;
         int cap = 0;
         for (std::size_t i = 0; i < hd::kFrameCaps.size(); ++i) {
             caps.push_back(hd::kFrameCaps[i] > 0 ? std::to_string(hd::kFrameCaps[i]) : "Unlimited");
             if (hd::kFrameCaps[i] == st.maxFps) cap = int(i);
         }
-        if (stepper("Max FPS", cap, caps, "Limits how many frames are drawn each second")) {
+        if (stepper("Max FPS", cap, caps,
+                    st.vsync ? "V-Sync is on: the monitor is the limit too"
+                             : "Limits how many frames are drawn each second")) {
             st.maxFps = hd::kFrameCaps[std::size_t(cap)];
             changed = true;
         }
@@ -230,7 +233,7 @@ namespace hd::app {
             mge::ShadowSettings shadows = m_shadows->settings();
             shadows.resolution = std::uint32_t(st.shadowResolution);
             shadows.cascadeCount = st.shadowCascades;
-            shadows.maxDistance = st.shadowDistance;
+            shadows.maxDistance = std::min(st.shadowDistance, kSightReach); // Beyond, only fog
             m_shadows->setSettings(shadows);
         }
         const bool vsync = st.vsync && !m_bench; // The benchmark runs as fast as it can
