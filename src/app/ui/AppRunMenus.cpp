@@ -279,11 +279,8 @@ namespace hd::app {
             return {std::string(hd::armorDef(offer.armor).name), pieceNote(offer.armor, true)};
         case hd::OfferKind::Weapon: {
             const hd::WeaponDef& w = hd::weaponDef(offer.weapon);
-            const char* grip = w.grip == hd::Grip::TwoHanded ? "Two hands"
-                               : w.grip == hd::Grip::Dual    ? "Dual"
-                               : w.grip == hd::Grip::Magic   ? "Magic"
-                                                             : "One hand";
-            return {std::string(w.name), std::string(grip) + "  ·  " + weaponNeeds(*m_game, offer.weapon)};
+            return {std::string(w.name), std::string(hd::movesetDef(w.family).style) + "  ·  " +
+                                             weaponNeeds(*m_game, offer.weapon)};
         }
         case hd::OfferKind::WeaponUpgrade: {
             const std::string w(m_game->player().weaponDef().name);

@@ -80,7 +80,9 @@ namespace hd::app {
         case W::Greatsword:
         case W::Warhammer:
         case W::Claymore:
-        case W::Battleaxe: return "HD_Carry_Shoulder";
+        case W::Battleaxe:
+        case W::Longsword:
+        case W::Scythe: return "HD_Carry_Shoulder";
         case W::Halberd:
         case W::Spear:
         case W::Glaive: return "HD_Carry_Pole";
@@ -180,12 +182,6 @@ namespace hd::app {
         GripClips g;
         g.idle = clipOr("Sword_Idle");
         g.block = m_game->player().canBlock() ? clipOr("Idle_Shield_Loop") : clipOr("Sword_Block");
-        g.combo[0] = clipOr("Sword_Regular_A");
-        g.combo[1] = clipOr("Sword_Regular_B");
-        g.combo[2] = clipOr("Sword_Regular_C");
-        // One heavy overhead blow (the blow at 0.42 s), not the four-swing Sword_Heavy_Combo squeezed
-        // into it
-        g.heavy = {clipOr("Sword_Attack"), 0.0f, 0.42f, 1.0f};
         g.riposte = clipOr("Sword_Dash");
         // The shield deflects, or the weapon alone (daggers, claws, rapier)
         const bool shield = m_game->player().canBlock();
@@ -194,17 +190,8 @@ namespace hd::app {
         const char* carry = carryClip(m_gearWeapon);
         g.carry = p.clip(carry);
         g.carryBoth = w.grip == hd::Grip::Dual;
-        if (w.grip == hd::Grip::Dual) {
-            g.combo[0] = clipOr("Melee_Hook");
-            g.combo[1] = clipOr("Sword_Regular_B");
-            g.combo[2] = clipOr("Sword_Regular_C");
-            g.heavy = {clipOr("Sword_Regular_Combo"), 1.1f, 1.54f, 2.1f}; // Its last, lunging stab
-        } else if (w.grip == hd::Grip::Magic) {
-            g.idle = clipOr("Spell_Simple_Idle_Loop");
-            g.combo[0] = g.combo[1] = g.combo[2] = clipOr("Spell_Simple_Shoot");
-            g.heavy = {
-                clipOr(w.magicHeavy == hd::MagicHeavy::Nova ? "Spell_Simple_Enter" : "Spell_Simple_Shoot")};
-        }
+        if (w.grip == hd::Grip::Magic) g.idle = clipOr("Spell_Simple_Idle_Loop");
+        pickSwings(g, w);
         m_gripClips = g;
     }
 

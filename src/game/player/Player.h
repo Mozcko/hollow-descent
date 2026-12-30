@@ -33,6 +33,13 @@ namespace hd {
         Dead
     };
 
+    // Which light attack: the chain's step, or the one its situation calls for
+    enum class Move : std::uint8_t {
+        Chain,
+        Roll, // Out of a roll
+        Run   // At the end of a run
+    };
+
     // A weapon in the bag (not in either hand), with its forge level.
     struct StoredWeapon {
         WeaponId weapon = WeaponId::Sword;
@@ -62,7 +69,11 @@ namespace hd {
         int maxFlasks() const;
         PlayerAction action() const { return m_action; }
         float actionTime() const { return m_actionTime; } // Seconds into the current action
-        int comboStep() const { return m_comboStep; }     // Light attack in the chain (0..2)
+        int comboStep() const { return m_comboStep; }     // Light attack in the chain (0..3)
+        Move move() const { return m_move; }              // Which light: the chain's, out of a roll or a run
+        float charge() const { return m_charge; }         // The heavy's charge, 0..1
+        bool charging() const { return m_charging; }
+        bool finisher() const; // The last light of a chain of three or more: it hits like a heavy
         bool blocking() const { return m_blocking; }
         bool invulnerable() const;
         bool parrying() const; // In the active window of a parry
@@ -180,6 +191,11 @@ namespace hd {
         // The light combo: which step, and whether the next one was pressed in time (buffered)
         int m_comboStep = 0;
         bool m_comboQueued = false;
+        Move m_move = Move::Chain;
+        float m_runTimer = 0.0f;   // Seconds running without stopping
+        float m_sinceRoll = 10.0f; // Seconds since the last roll ended
+        bool m_charging = false;   // The heavy held back
+        float m_charge = 0.0f;
         // A spell's bolt leaves once per cast
         bool m_projectileFired = false;
         // The enemy being riposted or backstabbed (index into Game's enemies)

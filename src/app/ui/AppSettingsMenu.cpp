@@ -111,6 +111,7 @@ namespace hd::app {
         std::vector<std::string> sizes;
         for (const UiSize& size : kUiSizes) sizes.emplace_back(size.name);
         stepper("Interface size", m_settings.uiSize, sizes, "Bars, menus and text");
+        toggle("Damage numbers", m_settings.damageNumbers, "How much each of your blows takes");
         static const std::vector<std::string> kPerf{"Off", "FPS", "Detailed"};
         stepper("Performance", m_settings.performance, kPerf, "Shows the frame rate at the top");
     }

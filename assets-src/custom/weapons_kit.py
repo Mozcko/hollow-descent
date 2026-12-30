@@ -411,6 +411,65 @@ def hollow_tome():
     return p
 
 
+# --- The families of delivery 2: a short and a long sword, the scythe, the gauntlets -------------------------------
+def shortsword():
+    """A broad leaf blade, made for close work."""
+    p = hb.Part("wpn_shortsword")
+    leaf = [(-0.026, 0.09), (0.026, 0.09), (0.022, 0.22), (0.036, 0.40), (0.026, 0.52), (0, 0.63), (-0.026, 0.52),
+            (-0.036, 0.40), (-0.022, 0.22)]
+    p.prism(leaf, 0.013, "steel")
+    p.box((0, 0, 0.32), (0.012, 0.018, 0.42), "steel_light")
+    p.box((0, 0, 0.08), (0.13, 0.036, 0.03), "bronze")
+    wrap(p, -0.09, 0.07, 0.018, "leather", bands=3)
+    p.ball((0, 0, -0.11), 0.032, "bronze", scale=(1.2, 0.8, 0.8))
+    return p
+
+
+def longsword():
+    """Slim and long, a grip for both hands and a cross with drooping ends."""
+    p = hb.Part("wpn_longsword")
+    p.box((0, 0, 0.68), (0.052, 0.012, 1.10), "steel", taper=0.5)
+    p.prism([(-0.013, 1.225), (0.013, 1.225), (0, 1.32)], 0.012, "steel_light")
+    p.box((0, 0, 0.55), (0.012, 0.016, 0.80), "steel_light")
+    p.box((0, 0, 0.12), (0.26, 0.026, 0.024), "iron_dark")
+    for s in (-1, 1):
+        p.box((s * 0.135, 0, 0.135), (0.03, 0.028, 0.05), "gold")
+    wrap(p, -0.22, 0.11, 0.017, "cloth_red", bands=5)
+    p.tube((0, 0.012, -0.25), (0, -0.012, -0.25), 0.036, 0.036, "gold", sides=8)
+    return p
+
+
+def scythe():
+    """A bent haft and one long crescent, its edge inward."""
+    p = hb.Part("wpn_scythe")
+    p.tube((0, 0, -0.62), (0.02, 0, 0.1), 0.021, 0.021, "wood_dark", sides=6)
+    p.tube((0.02, 0, 0.1), (-0.03, 0, 0.98), 0.021, 0.019, "wood_dark", sides=6)
+    p.tube((0, 0, -0.66), (0, 0, -0.58), 0.012, 0.025, "iron_dark", sides=6)
+    wrap(p, -0.34, -0.18, 0.025, "cloth_purple")
+    wrap(p, -0.08, 0.08, 0.026, "cloth_purple")
+    p.tube((-0.025, 0, 0.88), (-0.032, 0, 1.04), 0.032, 0.03, "iron_dark", sides=6)
+    outer = [(-0.05, 1.05), (0.08, 1.12), (0.26, 1.12), (0.44, 1.04), (0.58, 0.88), (0.66, 0.66)]
+    inner = [(0.52, 0.82), (0.38, 0.94), (0.22, 0.99), (0.06, 0.98), (-0.04, 0.94)]
+    p.prism(list(reversed(outer + inner)), 0.013, "steel")
+    edge_strip(p, [(0.66, 0.66)] + inner, depth=0.017)
+    p.prism([(-0.05, 0.96), (-0.05, 1.04), (-0.17, 1.02)], 0.016, "iron_dark")
+    p.ball((-0.03, 0, 1.06), 0.03, "curse")
+    return p
+
+
+def gauntlets():
+    """A fist of forge iron: the knuckles' studs lead (+Z), the plates cover the hand and the wrist."""
+    p = hb.Part("wpn_gauntlets")
+    p.box((0, 0, 0.0), (0.125, 0.12, 0.15), "iron_dark")
+    p.box((0, 0, 0.085), (0.145, 0.135, 0.05), "iron")
+    for x in (-0.045, 0.045):
+        for y in (-0.036, 0.036):
+            p.tube((x, y, 0.105), (x, y, 0.165), 0.026, 0.004, "steel_light", sides=4)
+    p.box((0, 0, -0.075), (0.14, 0.13, 0.026), "gold")
+    p.ball((0.066, 0, 0.0), 0.026, "glow_red", scale=(0.5, 1.0, 1.0))
+    return p
+
+
 WEAPONS = {
     "wpn_sword": sword, "wpn_axe": axe, "wpn_greataxe": greataxe, "wpn_greatsword": greatsword,
     "wpn_daggers": daggers, "wpn_staff": staff, "wpn_wand": wand, "wpn_mace": mace,
@@ -418,6 +477,7 @@ WEAPONS = {
     "wpn_rapier": rapier, "wpn_scimitar": scimitar, "wpn_flail": flail, "wpn_claymore": claymore,
     "wpn_battleaxe": battleaxe, "wpn_glaive": glaive, "wpn_twin_claws": twin_claws,
     "wpn_aurelia_scepter": aurelia_scepter, "wpn_hollow_tome": hollow_tome,
+    "wpn_shortsword": shortsword, "wpn_longsword": longsword, "wpn_scythe": scythe, "wpn_gauntlets": gauntlets,
     "wpn_shield": shield_kite, "wpn_shield_wooden": shield_wooden, "wpn_shield_tower": shield_tower,
     "wpn_shield_buckler": shield_buckler, "wpn_shield_aurelia": shield_aurelia,
     "wpn_shield_iron_round": shield_iron_round,

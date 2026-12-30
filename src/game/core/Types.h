@@ -178,9 +178,45 @@ namespace hd {
         TwinClaws,
         AureliaScepter,
         HollowTome,
+        Shortsword,
+        Longsword,
+        Scythe,
+        Gauntlets,
         Count // = no weapon
     };
     inline constexpr int kWeaponCount = int(WeaponId::Count);
+
+    // How a weapon is fought with (movesetDef in Weapons.h)
+    enum class MovesetId : std::uint8_t {
+        StraightSword,
+        ShortSword,
+        LongSword,
+        Greatsword,
+        Paired,
+        Rapier,
+        Curved,
+        Axe,
+        GreatAxe,
+        Blunt,
+        GreatHammer,
+        Polearm,
+        Spear,
+        Sorcery,
+        Scythe,
+        Fists,
+        Count
+    };
+    inline constexpr int kMovesetCount = int(MovesetId::Count);
+
+    // What a creature suffers for a while (GameStatus.cpp)
+    enum class Status : std::uint8_t {
+        Burning, // Damage every moment
+        Poison,  // Slower damage, for longer
+        Frost,   // Half speed
+        Bleed,   // Wounds add up; the fifth bursts for a share of its health
+        Count
+    };
+    inline constexpr int kStatusCount = int(Status::Count);
 
     enum class Grip : std::uint8_t {
         OneHanded,

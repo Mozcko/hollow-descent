@@ -189,24 +189,13 @@ namespace hd::app {
         // The backstab's thrust is timed to the rules: our clip lands at backstabHit by construction
         case PlayerAction::Backstab: normalized(c.backstab, t, pr.backstabTime); break;
         case PlayerAction::LightAttack:
-            normalized(g.combo[std::clamp(m_game->player().comboStep(), 0, 2)], t,
-                       m_game->player().currentAttack().time);
+            playSwing(m_game->player().move() == hd::Move::Roll ? g.roll
+                      : m_game->player().move() == hd::Move::Run
+                          ? g.run
+                          : g.combo[std::size_t(std::clamp(m_game->player().comboStep(), 0, 3))],
+                      t, m_game->player().currentAttack());
             break;
-        case PlayerAction::HeavyAttack: {
-            const hd::AttackDef& a = m_game->player().currentAttack();
-            const Swing& s = g.heavy;
-            if (s.impact < 0.0f) {
-                normalized(s.clip, t, a.time);
-            } else {
-                // Windup up to the blow at the rules' hitStart, then the follow-through to the end
-                const float clipTime =
-                    t < a.hitStart ? s.start + (s.impact - s.start) * (t / a.hitStart)
-                                   : s.impact + (s.end - s.impact) *
-                                                    std::min(1.0f, (t - a.hitStart) / (a.time - a.hitStart));
-                p.play(s.clip, clipTime, false, 0.08f);
-            }
-            break;
-        }
+        case PlayerAction::HeavyAttack: playSwing(g.heavy, t, m_game->player().currentAttack()); break;
         case PlayerAction::Parry: p.play(g.parry, std::min(t, pr.parryTime), false, 0.04f); break;
         case PlayerAction::ParrySuccess: p.play(g.parryHit, t, false, 0.03f); break;
         case PlayerAction::Riposte: normalized(g.riposte, t, pr.riposteTime); break;
@@ -453,6 +442,7 @@ namespace hd::app {
             }
         }
         mge::TransformSystem::update(m_registry);
+        updateTrails(dt);
     }
 
 } // namespace hd::app

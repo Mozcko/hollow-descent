@@ -285,6 +285,39 @@ namespace hd::app {
         }
     }
 
+    // What a creature suffers, over its bar: an icon each, fading in the last second. Wounds count themselves
+    void HollowDescentApp::statusMarks(const hd::Enemy& e, const glm::vec2& at) {
+        static constexpr const char* kIcons[] = {"status_burning", "status_poison", "status_frost",
+                                                 "status_bleed"};
+        int count = 0;
+        for (int s = 0; s < hd::kStatusCount; ++s) count += e.suffers(hd::Status(s)) ? 1 : 0;
+        const float side = px(20.0f), gap = px(3.0f);
+        glm::vec2 corner{at.x - (float(count) * (side + gap) - gap) * 0.5f, at.y - side - px(6.0f)};
+        for (int s = 0; s < hd::kStatusCount; ++s) {
+            if (!e.suffers(hd::Status(s))) continue;
+            const hd::Enemy::Affliction& a = e.afflictions[std::size_t(s)];
+            drawIcon({corner, glm::vec2(side)}, kIcons[s],
+                     {1.0f, 1.0f, 1.0f, std::clamp(a.time, 0.3f, 1.0f)});
+            if (hd::Status(s) == hd::Status::Bleed)
+                textIn({{corner.x, corner.y - px(15.0f)}, {side, px(15.0f)}}, std::to_string(int(a.power)),
+                       ink::kText, 13.0f, mge::ui::Align::Center);
+            corner.x += side + gap;
+        }
+    }
+
+    void HollowDescentApp::damageNumbers(const glm::mat4& viewProj, const glm::vec2& screen) {
+        for (const DamageNumber& n : m_damageNumbers) {
+            const glm::vec3 at = n.position + glm::vec3(0.0f, 0.9f * (1.0f - std::exp(-3.0f * n.age)), 0.0f);
+            const auto p = mge::ui::worldToScreen(viewProj, at, screen);
+            if (!p) continue;
+            glm::vec4 colour = n.weight >= 1.7f ? ink::kGold : ink::kText;
+            colour.a *= std::clamp((0.9f - n.age) * 3.0f, 0.0f, 1.0f);
+            const float size = 15.0f + 5.0f * n.weight;
+            textIn({{p->x - px(50.0f), p->y - px(size)}, {px(100.0f), px(size)}}, std::to_string(n.value),
+                   colour, size, mge::ui::Align::Center);
+        }
+    }
+
     // The play HUD: creatures' health bars (only those in sight), the lock-on mark, the hero's bars and
     // status, the consumable, souls, the boss bar and the interaction prompt
     void HollowDescentApp::hud(const glm::mat4& viewProj, const glm::vec2& screen) {
@@ -304,6 +337,8 @@ namespace hd::app {
                             e.elite != hd::Elite::None ? glm::vec4(0.95f, 0.65f, 0.1f, 1.0f) : kHealth,
                             false);
                 }
+            if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.6f * scale, 0), screen))
+                statusMarks(e, *p);
             if (e.state == EnemyState::Parried)
                 if (auto p =
                         mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 2.9f * scale, 0), screen))
@@ -315,6 +350,7 @@ namespace hd::app {
             if (auto p = mge::ui::worldToScreen(viewProj, e.position + glm::vec3(0, 1.3f * scale, 0), screen))
                 lozenge(*p, px(13.0f), glm::vec4(2.0f, 2.0f, 2.0f, 0.9f));
         }
+        damageNumbers(viewProj, screen);
         heroBars();
         heldItems(screen);
 
@@ -333,6 +369,7 @@ namespace hd::app {
             textIn({{at.x, at.y - px(32.0f)}, {w, px(28.0f)}}, g.rules.stats(boss.kind).name, ink::kText,
                    21.0f, mge::ui::Align::Center, true);
             thinBar({at, {w, px(9.0f)}}, boss.health / boss.maxHealth, m_bossGhost.ghost, kHealth, true);
+            statusMarks(boss, {screen.x * 0.5f, at.y - px(30.0f)});
         }
 
         if (m_screen == Screen::Game && !g.player().dead()) {

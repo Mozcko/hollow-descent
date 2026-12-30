@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -94,10 +95,13 @@ namespace hd {
         float poiseDamage = 0.0f;
         // Floor spikes hurt it at most this often
         float spikeCooldown = 0.0f;
-        // Status timers (Frost Flask slow, Venom Dart poison)
-        float slowTimer = 0.0f;
-        float poisonTimer = 0.0f;
-        float poisonDps = 0.0f;
+        // What it suffers (Game::applyStatus): seconds left, and the damage per second or the open wounds
+        struct Affliction {
+            float time = 0.0f;
+            float power = 0.0f;
+        };
+        std::array<Affliction, kStatusCount> afflictions{};
+        bool suffers(Status s) const { return afflictions[std::size_t(s)].time > 0.0f; }
         // The dungeon room it belongs to (doors close while a room's creatures live)
         int room = -1;
         bool alive() const { return state != EnemyState::Dead; }

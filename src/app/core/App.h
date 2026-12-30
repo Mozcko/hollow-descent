@@ -14,6 +14,7 @@
 #include "game/run/Game.h"
 #include "game/core/Lore.h"
 #include "game/meta/Progress.h"
+#include <mge/graphics/DynamicMesh.h>
 #include <mge/core/math/OcclusionBuffer.h>
 #include <mge/mge.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -127,19 +128,61 @@ namespace hd::app {
         mge::Entity holder{};
     };
 
-    // Clips of the hero rig that depend on the weapon in hand
-    // A part of a clip played over an attack: its blow (impact) lands at the rules' hitStart
+    // A clip played over an attack, in seconds of the clip: its blow (impact) lands at the rules' hitStart
+    // and has gone through (follow) at hitEnd. impact < 0: the whole clip, stretched
     struct Swing {
         int clip = -1;
-        float start = 0.0f, impact = -1.0f,
-              end = -1.0f; // Seconds in the clip (−1: the whole clip, stretched)
+        float start = 0.0f, impact = -1.0f, follow = -1.0f, end = -1.0f;
     };
+    // What a creature is made of, for the sparks and the sound of a blow
+    enum class Hide : std::uint8_t {
+        Flesh,
+        Shell, // Stone and carapace
+        Metal,
+        Spirit
+    };
+    inline Hide hideOf(hd::EnemyKind kind) {
+        switch (kind) {
+        case hd::EnemyKind::Warrior:
+        case hd::EnemyKind::Brute:
+        case hd::EnemyKind::Golem: return Hide::Shell;
+        case hd::EnemyKind::Husk:
+        case hd::EnemyKind::ForgeColossus:
+        case hd::EnemyKind::Warden: return Hide::Metal;
+        case hd::EnemyKind::Mage:
+        case hd::EnemyKind::Hexer:
+        case hd::EnemyKind::Shade: return Hide::Spirit;
+        default: return Hide::Flesh;
+        }
+    }
+    inline glm::vec3 statusColour(hd::Status s) {
+        switch (s) {
+        case hd::Status::Burning: return {1.0f, 0.52f, 0.18f};
+        case hd::Status::Poison: return {0.5f, 0.85f, 0.3f};
+        case hd::Status::Frost: return {0.55f, 0.85f, 1.0f};
+        case hd::Status::Bleed: return {0.85f, 0.12f, 0.14f};
+        case hd::Status::Count: break;
+        }
+        return glm::vec3(1.0f);
+    }
+    // The edge of the weapon at one moment of a blow (AppTrails)
+    struct TrailPoint {
+        glm::vec3 base{0.0f}, tip{0.0f};
+        float age = 0.0f;
+    };
+    // A number rising from a blow (the "Damage numbers" setting)
+    struct DamageNumber {
+        glm::vec3 position{0.0f};
+        int value = 0;
+        float weight = 1.0f, age = 0.0f;
+    };
+    // Clips of the hero rig that depend on the weapon in hand
     struct GripClips {
         int idle = -1, block = -1, riposte = -1, parry = -1, parryHit = -1;
         int carry = -1; // The arms that hold the weapon while moving
         bool carryBoth = false;
-        Swing heavy;
-        int combo[3] = {-1, -1, -1};
+        std::array<Swing, 4> combo;
+        Swing roll, run, heavy;
     };
     struct HeroClips {
         int run, backpedal, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing, backstab;
@@ -348,6 +391,17 @@ namespace hd::app {
 
         // Weapons in the hero's hands follow the rules' weapon slot
         void refreshPlayerGear();
+        void pickSwings(GripClips& g, const hd::WeaponDef& weapon) const; // AppSwings.cpp
+        void playSwing(const Swing& s, float t, const hd::AttackDef& a);
+        // The weapon's trail (AppTrails.cpp)
+        void updateTrails(float dt);
+        void buildTrails();
+        void drawTrails();
+        auto weaponTip(hd::WeaponId weapon) const -> float;
+        // A blow landing on a creature: sparks, sound and shake by its weight and what it hit
+        void blowLands(const hd::Event& e);
+        void statusMarks(const hd::Enemy& e, const glm::vec2& at);
+        void damageNumbers(const glm::mat4& viewProj, const glm::vec2& screen);
 
         void clearFloor();
 
@@ -727,6 +781,11 @@ namespace hd::app {
         WornArmor m_gearArmor{}; // The armour the hero's actor was built with
         HeroClips m_heroClips{};
         GripClips m_gripClips{};
+        std::array<std::vector<TrailPoint>, 2> m_trails; // Right hand, left hand
+        mge::DynamicMesh m_trailMesh;
+        bool m_trailShown = false;
+        glm::vec3 m_kick{0.0f}; // The view pushed along a blow, metres, springing back
+        std::vector<DamageNumber> m_damageNumbers;
         std::vector<EnemyView> m_enemyViews;
         std::vector<mge::Entity> m_floorEntities;
         std::vector<mge::Entity> m_chestCoins, m_spikes, m_gates;
@@ -775,6 +834,7 @@ namespace hd::app {
         mge::GpuMesh m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
         Screen m_inventoryFrom = Screen::Game;
         mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
+        mge::ParticleEmitter m_blood, m_chips, m_wisps; // What a blow throws off flesh, stone and spirits
         mge::ui::Context m_ui;
         Screen m_screen = Screen::Title;
         std::array<mge::SongId, hd::kActs> m_songExplore{mge::kInvalidSong, mge::kInvalidSong,
@@ -785,6 +845,8 @@ namespace hd::app {
         // Sound effects (assets-src/custom/sfx_kit.py), one per kind of event
         Sound m_sndSwing, m_sndSwingHeavy, m_sndHit, m_sndCrit, m_sndPlayerHit, m_sndBlock, m_sndParry,
             m_sndGuardBreak, m_sndRoll, m_sndTell, m_sndKill, m_sndCast, m_sndBoom; // Combat
+        Sound m_sndHitShell, m_sndHitMetal, m_sndHitSpirit, m_sndCharged, m_sndBloodBurst, m_sndShatter,
+            m_sndSteam;
         Sound m_sndSouls, m_sndPickup, m_sndDrink, m_sndRest, m_sndRelic, m_sndBuy, m_sndForge, m_sndChest,
             m_sndGate, m_sndPropBreak, m_sndEquip, m_sndSecondWind; // World
         Sound m_sndClick;                                           // Interface

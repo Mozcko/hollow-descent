@@ -21,6 +21,7 @@ namespace hd {
             f("sensitivity", s.sensitivity);
             f("invert_y", s.invertY);
             f("camera_shake", s.cameraShake);
+            f("damage_numbers", s.damageNumbers);
             f("volume", s.volume);
             f("music", s.music);
             f("effects", s.effects);

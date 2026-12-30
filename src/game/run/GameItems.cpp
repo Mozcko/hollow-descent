@@ -216,7 +216,7 @@ namespace hd {
                 if (!e.alive() || flatDistance(e.position, at) > ir.frostRadius + rules.stats(e.kind).radius)
                     continue;
                 damageEnemy(i, bomb.damage, false, at);
-                if (e.alive()) e.slowTimer = ir.frostSlowTime;
+                applyStatus(i, Status::Frost, ir.frostSlowTime, 1.0f);
             }
             return;
         }

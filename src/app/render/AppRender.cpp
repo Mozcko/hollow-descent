@@ -184,6 +184,7 @@ namespace hd::app {
             camTransform.position +=
                 glm::vec3(std::sin(m_clock * 71.0f), std::sin(m_clock * 53.0f), 0.0f) * s;
         }
+        camTransform.position += m_kick * m_settings.cameraShake;
         const float fovY =
             glm::radians(m_settings.fieldOfView - 5.0f * m_punch * m_punch * m_settings.cameraShake);
         const glm::mat4 view = glm::inverse(camTransform.localMatrix());
@@ -286,6 +287,7 @@ namespace hd::app {
         m_renderer->setLocalLights(lights);
         m_renderer->setVolumetricFog(mist(), m_clock);
         m_restFlash = std::max(0.0f, m_restFlash - 0.02f);
+        buildTrails();
 
         if (m_renderer->begin(cmd, scene, sceneW, sceneH, glm::vec4(light.fogColor, 1.0f))) {
             m_renderer->setCamera(viewProj, eye);
@@ -313,6 +315,7 @@ namespace hd::app {
                 drawModel(m_kit.consumable(c), glm::scale(m, glm::vec3(1.4f)));
             }
             drawAltarWares();
+            drawTrails();
             for (const hd::Pickup& pk : m_game->pickups()) {
                 const float bob = 0.15f * std::sin(m_clock * 3.0f + pk.position.x);
                 const glm::mat4 at =
@@ -348,6 +351,9 @@ namespace hd::app {
             m_particles->add(m_ring, eye, right, up);
             m_particles->add(m_sparks, eye, right, up);
             m_particles->add(m_glint, eye, right, up);
+            m_particles->add(m_blood, eye, right, up);
+            m_particles->add(m_chips, eye, right, up);
+            m_particles->add(m_wisps, eye, right, up);
             m_particles->flush(*m_renderer);
             m_renderer->end();
             m_perf.draws = m_renderer->stats().totalDrawCalls();

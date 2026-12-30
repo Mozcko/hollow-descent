@@ -697,6 +697,71 @@ def crt_step_light(rng):
     return finish(x, 0.3)
 
 
+# Blows by what they land on, and the statuses
+
+def hit_shell(rng):
+    """Steel on a stone carapace: a dry crack, chips flying."""
+    t = t_axis(0.45)
+    x = 1.0 * thump(t, rng.uniform(190, 220), 80, 0.05)
+    x += 0.9 * modes(t, [(rng.uniform(620, 720), 1.0), (1500, 0.7), (2700, 0.45)], 0.035, rng)
+    x += 0.7 * burst(t, rng, (1200, 6000), 0.012)
+    x += 0.35 * grains(t, rng, 90, (1800, 6000), 0.004, 0.03, 0.3, decay=0.1)  # Chips
+    return finish(x)
+
+
+def hit_metal(rng):
+    """Steel on forged plate: a short clang with a body behind it."""
+    t = t_axis(0.55)
+    x = 0.9 * metal(t, rng.uniform(520, 600), rng, 0.16, bright=0.8)
+    x += 0.9 * thump(t, 170, 70, 0.06)
+    x += 0.6 * burst(t, rng, (2500, 9000), 0.007)
+    return finish(x, 0.25)
+
+
+def hit_spirit(rng):
+    """Steel through something that is barely there: a breath torn, a glassy after-ring."""
+    t = t_axis(0.6)
+    x = 0.9 * sweep_band(noise(len(t), rng), 2600 - 1800 * np.clip(t / 0.25, 0, 1), 2.5) * env(t, 0.004, 0.12)
+    x += 0.5 * modes(t, [(rng.uniform(1300, 1450), 1.0), (2110, 0.6), (3350, 0.4)], 0.14, rng)
+    x += 0.6 * thump(t, 130, 60, 0.05)
+    return finish(x, 0.3)
+
+
+def charged(rng):
+    """The heavy is ready: a low swell and a glint of steel on top."""
+    t = t_axis(0.5)
+    x = 0.6 * tone(t, 110, 165) * swell(t, 0.12, 0.4)
+    x += 0.5 * metal(t, 1500, rng, 0.2, 0.05, bright=0.5)
+    return finish(x, 0.3)
+
+
+def blood_burst(rng):
+    """Wounds giving way: a wet pop and a spatter."""
+    t = t_axis(0.55)
+    x = 1.1 * thump(t, 120, 45, 0.09)
+    x += 1.0 * burst(t, rng, (250, 1600), 0.07)
+    x += 0.6 * grains(t, rng, 120, (700, 3200), 0.006, 0.03, 0.4, decay=0.12)
+    return finish(x)
+
+
+def shatter(rng):
+    """Ice breaking: a hard crack, then shards ringing down."""
+    t = t_axis(0.9)
+    x = 1.0 * burst(t, rng, (1500, 9000), 0.012) + 0.7 * thump(t, 210, 90, 0.05)
+    for k in range(7):
+        at = 0.02 + 0.06 * k + rng.uniform(0, 0.03)
+        x += 0.35 * modes(t, [(rng.uniform(2200, 5200), 1.0), (rng.uniform(5200, 7800), 0.5)], 0.06, rng, at) / (1 + 0.3 * k)
+    return finish(x, 0.3)
+
+
+def steam(rng):
+    """Fire meeting frost: a hard hiss that opens and dies."""
+    t = t_axis(0.95)
+    x = 1.0 * sweep_band(noise(len(t), rng), 2400 + 3200 * np.clip(t / 0.3, 0, 1), 1.2) * env(t, 0.012, 0.3)
+    x += 0.7 * thump(t, 100, 45, 0.12)
+    return finish(x, 0.3)
+
+
 # Interface: no room, quiet, short
 
 def click(rng):
@@ -712,7 +777,9 @@ SOUNDS = {
     "guard_break": (guard_break, 1), "roll": (roll, 3), "tell": (tell, 2), "kill": (kill, 2), "cast": (cast, 2),
     "boom": (boom, 2), "souls": (souls, 2), "pickup": (pickup, 2), "drink": (drink, 2), "rest": (rest, 1),
     "relic": (relic, 1), "buy": (buy, 2), "forge": (forge, 1), "chest": (chest, 2), "gate": (gate, 1),
-    "prop_break": (prop_break, 3), "equip": (equip, 2), "second_wind": (second_wind, 1), "click": (click, 2),
+    "prop_break": (prop_break, 3), "hit_shell": (hit_shell, 3), "hit_metal": (hit_metal, 3),
+    "hit_spirit": (hit_spirit, 3), "charged": (charged, 1), "blood_burst": (blood_burst, 2), "shatter": (shatter, 2),
+    "steam": (steam, 2), "equip": (equip, 2), "second_wind": (second_wind, 1), "click": (click, 2),
     "step_stone": (step_stone, 4), "step_earth": (step_earth, 4), "step_wood": (step_wood, 4),
     "step_metal": (step_metal, 3), "step_crystal": (step_crystal, 3), "step_mail": (step_mail, 3),
     "amb_a1": (lambda r: amb_bed(r, 1), 1), "amb_a2": (lambda r: amb_bed(r, 2), 1),

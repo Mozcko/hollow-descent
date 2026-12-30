@@ -5,9 +5,10 @@
   a treasure room (golden chest), sometimes a shrine (cursed relics), a forge (weapon reinforcement), a soul altar
   or the Peddler (shops for souls), and a boss
   room whose gates seal during the fight; the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
-- **Combat:** buffered 3-hit light combos, heavies, hitstop, knockback, shield block / parry → riposte, backstabs,
+- **Combat:** buffered light combos of 2 to 4 blows by weapon family (16), lights out of a roll and out of a run, heavies that
+  charge while held, statuses (burning, poison, frost, bleeding), hitstop and knockback by weight, shield block / parry → riposte, backstabs,
   roll with i-frames and roll-cancel, guard breaks, flasks, lock-on.
-- **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 20 weapons in 2 slots, 9 modular 4-piece armor & robe sets
+- **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 24 weapons in 2 slots, 9 modular 4-piece armor & robe sets
   (36 pieces) + 6 shields swappable cross-class, 32 relics, chests that temper weapons, 11 consumables (including
   Frost Flask, Iron Elixir, Arcane Tonic, Soul Shard, Venom Dart), 5 floor items (Map, Compass, Lantern, Wayfinder
   Bell, Pact Signet), 10 ordinary native abyss creatures + elites + 6 bosses (Shellback, Echo Matron, Gilded Stalker,
@@ -18,7 +19,7 @@
 - **Lore & Audio:** Auto-played first-time Prologue (`Progress` v3), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
-- **Look:** 212 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
+- **Look:** 216 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
 - **Atmosphere (2026-12-29):** the owner's choice, on top of the flat low poly: mist lit by the torches, contact shadows, a

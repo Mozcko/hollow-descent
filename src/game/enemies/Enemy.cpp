@@ -60,15 +60,7 @@ namespace hd {
         const float dt = Game::kStep;
         e.timer += dt;
         e.spikeCooldown = std::max(0.0f, e.spikeCooldown - dt);
-        e.slowTimer = std::max(0.0f, e.slowTimer - dt);
-        if (e.poisonTimer > 0.0f && e.alive()) {
-            e.poisonTimer = std::max(0.0f, e.poisonTimer - dt);
-            e.health -= e.poisonDps * dt;
-            if (e.health <= 0.0f) {
-                game.killEnemy(index);
-                return;
-            }
-        }
+        if (e.alive() && !game.updateAfflictions(index)) return; // It died of them
         // Ability cooldowns run all the time, not only while chasing (a caster that never stops casting
         // still gets to summon)
         e.abilityCooldown -= dt;
@@ -92,9 +84,9 @@ namespace hd {
             return;
         }
         const bool boss = isBoss(e.kind);
-        // Swift elites and bosses in their second phase move faster; Frost Flask halves speed
+        // Swift elites and bosses in their second phase move faster; frost halves speed
         const float speedMul = (e.elite == Elite::Swift ? 1.4f : 1.0f) * (e.phase2 ? 1.2f : 1.0f) *
-                               (e.slowTimer > 0.0f ? 0.5f : 1.0f);
+                               (e.suffers(Status::Frost) ? rules.status.frostSpeed : 1.0f);
         // Bosses sleep until the gates close behind the player
         if (boss && !game.m_bossFight) {
             e.state = EnemyState::Idle;

@@ -10,6 +10,7 @@ skin only for a skinned mesh) and the clips; the game retargets them by joint na
                     0.05 to 0.25 s). HD_Parry_Hit 0.50 s: the blow met, the shield thrown up, the weapon drawn back.
   HD_Parry_Blade / HD_Parry_Blade_Hit  The same with the weapon alone (daggers, claws, rapier).
   HD_Parried  1.60 s  The parried creature: its arm flung back, then reeling, open to the riposte.
+  HD_<swing>, HD_2H_<swing>, HD_Dual<swing>, HD_Fist<swing>  1 s  The hero's blows (anim_swings.py).
   HD_Carry_Low / _Shoulder / _Pole / _Dual / _Staff  1 s loops: the arms that carry each kind of weapon on the move,
                     clear of the head. Only the arms are used, over the walk, jog or sprint.
   HD_Strafe_L / HD_Strafe_R  The jog's cycle with the hips turned 70 degrees toward the side it runs to and the
@@ -35,7 +36,9 @@ from mathutils import Quaternion, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.append(os.path.join(ROOT, "tools", "blender"))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from pose_tools import Poser  # noqa: E402
+import anim_swings  # noqa: E402
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.join(ROOT, args[0]) if args else os.path.join(ROOT, "assets", "anim", "hd_clips.glb")
 FPS = 24
@@ -108,11 +111,15 @@ def make_posed(name, keys):
     """keys: [(seconds, base pose, pelvis, pose function or None)]: like make_clip, posed with a Poser."""
     action = bpy.data.actions.new(name)
     arm.animation_data.action = action
+    last = {}
     for seconds, pose, pelvis, posing in keys:
         apply(pose, pelvis)
         if posing:
             posing()
         for pb in bones:
+            if pb.name in last:  # The same turn either way round: stay on the last key's side
+                pb.rotation_quaternion.make_compatible(last[pb.name])
+            last[pb.name] = pb.rotation_quaternion.copy()
             pb.keyframe_insert("rotation_quaternion", frame=seconds * FPS)
         bones["pelvis"].keyframe_insert("location", frame=seconds * FPS)
     return action
@@ -264,6 +271,9 @@ carry("HD_Carry_Shoulder", carry_shoulder, [("r", 1.8, 0.5)])
 carry("HD_Carry_Pole", carry_pole, [("r", 2.0, 1.0)])
 carry("HD_Carry_Dual", carry_dual, [("r", 0.8, 0.2), ("l", 0.8, 0.2)])
 carry("HD_Carry_Staff", carry_staff, [("r", 1.4, 1.0)])
+
+# --- The blows: anim_swings.py ---
+anim_swings.build(make_posed, poser, _stand, _stand_pelvis)
 
 # Locomotion while facing a target, built frame by frame from the jog
 jog = bpy.data.actions["Jog_Fwd_Loop"]

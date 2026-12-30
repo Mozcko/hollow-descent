@@ -29,6 +29,11 @@ their shadow's reach (`nearView`) are neither posed (`Actor::advance` only moves
 near but off screen or behind a wall still cast their shadow, and are left out of the scene. The view ends where the fog
 hides everything (`kSightReach`), and so do the shadows. `hideActors` sets the skin matrices aside, `showActors` puts them back.
 
+## The weapon's trail
+
+`AppTrails.cpp`: while a blow goes through, the place of the weapon's edge is kept for 0.13 s (after the poses, in
+`animate`) and drawn as one smooth, unlit, transparent ribbon (`mge::DynamicMesh`), tinted by the weapon's status.
+
 ## Atmosphere
 
 - **Mist** (`mist()`): the engine's volumetric fog, lying on the floor and lit by torches, fire and moonlight; a

@@ -27,11 +27,26 @@ namespace hd::app {
             play(m_sndRoll, 0.4f);
             m_dust.burst(10, e.position + glm::vec3(0.0f, 0.2f, 0.0f));
             break;
-        case EventKind::EnemyHit:
-        case EventKind::EnemyStaggered:
-            m_sparks.burst(e.kind == EventKind::EnemyStaggered ? 36 : 22, e.position);
-            m_shake = std::max(m_shake, 0.25f);
-            play(m_sndHit, 0.55f, e.position);
+        case EventKind::EnemyHit: blowLands(e); break;
+        case EventKind::EnemyStaggered: m_sparks.burst(24, chest); break;
+        case EventKind::Afflicted: {
+            const auto status = hd::Status(e.value);
+            if (status == hd::Status::Burning) m_embers.burst(10, chest);
+            if (status == hd::Status::Frost) {
+                m_wisps.burst(14, chest);
+                play(m_sndShatter, 0.2f, e.position, 1.3f);
+            }
+            if (status == hd::Status::Bleed) m_blood.burst(10, chest);
+            break;
+        }
+        case EventKind::BloodBurst:
+            m_blood.burst(90, chest);
+            m_shake = std::max(m_shake, 0.4f);
+            play(m_sndBloodBurst, 0.7f, e.position);
+            break;
+        case EventKind::Charged:
+            m_glint.burst(14, chest);
+            play(m_sndCharged, 0.5f);
             break;
         case EventKind::Critical:
             m_sparks.burst(80, e.position);
@@ -77,7 +92,25 @@ namespace hd::app {
             m_restFlash = 1.0f;
             play(m_sndSecondWind, 0.7f);
             break;
-        case EventKind::EnemyKilled: play(m_sndKill, 0.5f, e.position); break;
+        case EventKind::EnemyKilled: {
+            play(m_sndKill, 0.5f, e.position);
+            // It comes apart into what it was made of
+            if (e.subject >= 0 && std::size_t(e.subject) < m_game->enemies().size()) {
+                const Hide hide = hideOf(m_game->enemies()[std::size_t(e.subject)].kind);
+                (hide == Hide::Flesh   ? m_blood
+                 : hide == Hide::Shell ? m_chips
+                 : hide == Hide::Metal ? m_sparks
+                                       : m_wisps)
+                    .burst(50, chest);
+            }
+            // The last of a fight falls slowly
+            bool alone = true;
+            for (const hd::Enemy& other : m_game->enemies())
+                if (other.alive() && other.aggressive() && glm::distance(other.position, e.position) < 16.0f)
+                    alone = false;
+            if (alone) slowMotion(0.35f, 0.3f);
+            break;
+        }
         case EventKind::EnemyCast: play(m_sndCast, e.value == 1 ? 0.3f : 0.4f, e.position); break;
         case EventKind::BoltFizzled: m_sparks.burst(10, e.position); break;
         case EventKind::EnemySlam:
@@ -260,6 +293,42 @@ namespace hd::app {
             break;
         default: break;
         }
+    }
+
+    void HollowDescentApp::blowLands(const hd::Event& e) {
+        const auto& enemies = m_game->enemies();
+        const bool known = e.subject >= 0 && std::size_t(e.subject) < enemies.size();
+        const Hide hide = known ? hideOf(enemies[std::size_t(e.subject)].kind) : Hide::Flesh;
+        const float weight = std::clamp(e.weight, 0.5f, 2.2f);
+        const int count = int(14.0f * weight);
+        const float pitch = 1.18f - 0.18f * weight; // Heavier blows sound lower
+        const float gain = 0.42f + 0.14f * weight;
+        switch (hide) {
+        case Hide::Flesh:
+            m_blood.burst(count * 2, e.position);
+            m_sparks.burst(count / 2, e.position);
+            play(m_sndHit, gain, e.position, pitch);
+            break;
+        case Hide::Shell:
+            m_chips.burst(count * 2, e.position);
+            m_sparks.burst(count, e.position);
+            play(m_sndHitShell, gain, e.position, pitch);
+            break;
+        case Hide::Metal:
+            m_sparks.burst(count * 2, e.position);
+            m_glint.burst(3, e.position);
+            play(m_sndHitMetal, gain, e.position, pitch);
+            break;
+        case Hide::Spirit:
+            m_wisps.burst(count * 2, e.position);
+            play(m_sndHitSpirit, gain, e.position, pitch);
+            break;
+        }
+        // The view goes with the blow; the shake is for the heavy ones
+        m_kick = e.direction * (0.045f * weight);
+        m_shake = std::max(m_shake, 0.12f + 0.2f * weight);
+        if (m_settings.damageNumbers && e.value > 0)
+            m_damageNumbers.push_back({e.position + glm::vec3(0.0f, 0.5f, 0.0f), e.value, weight, 0.0f});
     }
 
     // Plays one of a sound's takes at random (never the last one again), its pitch varied by up to +-4 %

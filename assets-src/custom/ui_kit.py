@@ -167,9 +167,46 @@ def slabs():
     line.save(os.path.join(OUT, "line.png"))
 
 
+def status_icons(folder):
+    """The four statuses, drawn: a flame, a drop, a snowflake, an open wound, each on a dark lozenge."""
+    from PIL import Image, ImageDraw
+    s = CELL * SS
+    m = s / 2
+
+    def points(*xy):
+        return [(m + x * s / 2, m + y * s / 2) for x, y in xy]
+    colours = {"status_burning": (240, 132, 48), "status_poison": (120, 190, 72), "status_frost": (142, 206, 236),
+               "status_bleed": (206, 44, 48)}
+    for name, colour in colours.items():
+        image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        draw.polygon(points((0, -1), (1, 0), (0, 1), (-1, 0)), fill=(18, 17, 21, 235))
+        light = tuple(min(255, c + 60) for c in colour)
+        if name == "status_burning":
+            draw.polygon(points((0.02, -0.62), (0.18, -0.3), (0.34, -0.1), (0.36, 0.2), (0.2, 0.46), (-0.2, 0.46), (-0.36, 0.18),
+                                (-0.28, -0.12), (-0.14, 0.02), (-0.12, -0.34)), fill=colour)
+            draw.polygon(points((0.04, -0.12), (0.18, 0.2), (0.08, 0.42), (-0.1, 0.42), (-0.16, 0.2)), fill=(255, 226, 130))
+        elif name == "status_poison":
+            draw.polygon(points((0, -0.6), (0.3, 0.02), (0.32, 0.26), (0.16, 0.46), (-0.16, 0.46), (-0.32, 0.26), (-0.3, 0.02)), fill=colour)
+            draw.ellipse(points((-0.16, 0.06), (0.02, 0.24)), fill=light)
+        elif name == "status_frost":
+            for k in range(6):
+                a = math.radians(60 * k)
+                c, d = math.cos(a), math.sin(a)
+                draw.line(points((0, 0), (0.58 * c, 0.58 * d)), fill=colour, width=int(s * 0.05))
+                for turn in (-0.6, 0.6):
+                    draw.line(points((0.34 * c, 0.34 * d), (0.34 * c + 0.2 * math.cos(a + turn), 0.34 * d + 0.2 * math.sin(a + turn))),
+                              fill=light, width=int(s * 0.04))
+        else:
+            for x in (-0.26, 0, 0.26):
+                draw.polygon(points((x + 0.14, -0.46), (x + 0.1, 0.02), (x - 0.12, 0.46), (x - 0.02, 0.0)), fill=colour if x else light)
+        image.resize((CELL, CELL), Image.LANCZOS).save(os.path.join(folder, name + ".png"))
+    return sorted(colours)
+
+
 def atlas(folder):
     from PIL import Image
-    names = [os.path.basename(f)[:-4] for f in icon_files()]
+    names = [os.path.basename(f)[:-4] for f in icon_files()] + status_icons(folder)
     sheet = Image.new("RGBA", (COLUMNS * CELL, math.ceil(len(names) / COLUMNS) * CELL), (0, 0, 0, 0))
     with open(os.path.join(OUT, "icons.txt"), "w") as index:
         for i, name in enumerate(names):

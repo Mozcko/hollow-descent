@@ -253,6 +253,106 @@ TEST_CASE("A parry that meets its blow has its own moment, and a light pressed i
     CHECK(glm::length(g.enemies()[0].position - g.player().position()) > before - 0.1f); // It reeled back
 }
 
+TEST_CASE("Every weapon belongs to a family, and its context attacks come from it") {
+    for (int i = 0; i < kWeaponCount; ++i) {
+        const WeaponDef& w = weaponDef(WeaponId(i));
+        CAPTURE(w.name);
+        CHECK(w.comboLength >= 1);
+        CHECK(w.comboLength <= 4);
+        for (int s = 0; s < w.comboLength; ++s) {
+            const AttackDef& a = w.combo[std::size_t(s)];
+            CHECK(a.hitStart < a.hitEnd);
+            CHECK(a.hitEnd < a.time);
+        }
+        CHECK(w.roll.damage > 0.0f);
+        CHECK(w.run.damage > w.roll.damage);
+        CHECK(w.roll.time < w.run.time);
+    }
+    // The three straight blades fight differently: the short one is quicker and closer, the long one reaches
+    const WeaponDef &mid = weaponDef(WeaponId::Sword), &small = weaponDef(WeaponId::Shortsword),
+                    &large = weaponDef(WeaponId::Longsword);
+    CHECK(small.combo[0].time < mid.combo[0].time);
+    CHECK(small.comboLength == 4);
+    CHECK(small.combo[0].reach < mid.combo[0].reach);
+    CHECK(large.combo[2].reach > mid.combo[2].reach + 1.0f);
+}
+
+TEST_CASE("A light out of a roll or at the end of a run is another blow, and opens the chain") {
+    Game g = quiet();
+    Input roll;
+    roll.roll = true;
+    roll.move = {1.0f, 0.0f};
+    g.step(roll);
+    run(g, 0.45f);
+    g.step(press(&Input::light)); // During the roll: kept until it ends
+    for (int i = 0; i < 40 && g.player().action() == PlayerAction::Roll; ++i) g.step({});
+    g.step({});
+    REQUIRE(g.player().action() == PlayerAction::LightAttack);
+    CHECK(g.player().move() == Move::Roll);
+    run(g, 0.3f);
+    g.step(press(&Input::light));
+    run(g, 0.25f);
+    CHECK(g.player().move() == Move::Chain);
+    CHECK(g.player().comboStep() == 0);
+
+    Game h = quiet();
+    Input running;
+    running.move = {0.0f, -1.0f};
+    run(h, 0.3f, running);
+    running.light = true;
+    h.step(running);
+    CHECK(h.player().move() == Move::Chain); // Hardly a run
+    Game k = quiet();
+    running.light = false;
+    run(k, 1.0f, running);
+    running.light = true;
+    k.step(running);
+    CHECK(k.player().move() == Move::Run);
+}
+
+TEST_CASE("Holding the heavy charges it: later, and harder") {
+    auto blow = [](float hold) {
+        Game g = quiet();
+        g.addEnemy(EnemyKind::Golem, ahead(g, 1.9f), 0.0f);
+        g.enemy(0).state = EnemyState::Stagger;
+        g.enemy(0).health = g.enemy(0).maxHealth = 10000.0f;
+        Input held;
+        held.heavy = held.heavyHeld = true;
+        g.step(held);
+        held.heavy = false;
+        run(g, hold, held);
+        run(g, 1.2f);
+        return 10000.0f - g.enemies()[0].health;
+    };
+    const float quick = blow(0.0f), full = blow(2.0f);
+    REQUIRE(quick > 0.0f);
+    CHECK(full == doctest::Approx(quick * 1.6f).epsilon(0.02));
+    CHECK(blow(0.7f) > quick);
+    CHECK(blow(0.7f) < full);
+}
+
+TEST_CASE("Statuses: a second dose never adds up, wounds do and burst") {
+    Game g = quiet();
+    g.addEnemy(EnemyKind::Golem, ahead(g, 6.0f), 0.0f);
+    g.afflict(0, Status::Burning);
+    const float before = g.enemies()[0].health;
+    g.afflict(0, Status::Burning);
+    run(g, 0.5f);
+    const float burned = before - g.enemies()[0].health;
+    CHECK(burned ==
+          doctest::Approx(g.rules.status.burnDps * 0.5f * g.player().damageMultiplier(DamageType::Magic))
+              .epsilon(0.05));
+    Game h = quiet();
+    h.addEnemy(EnemyKind::Golem, ahead(h, 6.0f), 0.0f);
+    const float full = h.enemies()[0].health;
+    for (int i = 0; i < h.rules.status.bleedWounds - 1; ++i) h.afflict(0, Status::Bleed);
+    CHECK(h.enemies()[0].health == full);
+    h.afflict(0, Status::Bleed);
+    CHECK(h.enemies()[0].health == doctest::Approx(full * (1.0f - h.rules.status.bleedBurst)));
+    CHECK_FALSE(h.enemies()[0].suffers(Status::Bleed));
+    CHECK(hasEvent(h, EventKind::BloodBurst));
+}
+
 TEST_CASE("Fires that overlap burn like one") {
     auto burn = [](int fires) {
         Game g = quiet();
@@ -1179,7 +1279,7 @@ TEST_CASE("Poise soaks blows until it breaks; without armour every blow staggers
 TEST_CASE("Modular cross-class armour, new weapons, relics and consumables") {
     CHECK(kArmorSetCount == 9);
     CHECK(kShieldCount == 6);
-    CHECK(kWeaponCount == 20);
+    CHECK(kWeaponCount == 24);
     CHECK(kRelicCount == 32);
     CHECK(kConsumableCount == 11);
 
@@ -1464,7 +1564,7 @@ TEST_CASE("Frost Flask slows, Venom Dart poisons, Peddler stocks modular gear, a
         g.selectConsumable(Consumable::FrostFlask);
         g.step(press(&Input::item));
         run(g, 1.5f);
-        CHECK(g.enemies()[0].slowTimer > 0.0f);
+        CHECK(g.enemies()[0].suffers(Status::Frost));
     }
     // Venom Dart poisons target over time
     {
@@ -1475,7 +1575,7 @@ TEST_CASE("Frost Flask slows, Venom Dart poisons, Peddler stocks modular gear, a
         g.selectConsumable(Consumable::VenomDart);
         g.step(press(&Input::item));
         run(g, 1.0f);
-        CHECK(g.enemies()[0].poisonTimer > 0.0f);
+        CHECK(g.enemies()[0].suffers(Status::Poison));
     }
     // Peddler stocks modular armor & weapons and Pact Signet discounts prices
     {

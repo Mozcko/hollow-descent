@@ -226,8 +226,14 @@ namespace hd {
         }
         const bool heavy = m_player.m_action == PlayerAction::HeavyAttack;
         const AttackDef& a = m_player.currentAttack();
-        // The third light of a three-hit combo hits like a heavy (staggers, knocks back further)
-        const bool finisher = !heavy && w.comboLength == 3 && m_player.m_comboStep == 2;
+        // The last light of a chain hits like a heavy (staggers, knocks back further)
+        const bool finisher = m_player.finisher();
+        const Moveset& moves = movesetDef(w.family);
+        // Heavies grow with their charge; a full one always staggers
+        const float charged = heavy ? 1.0f + moves.chargeDamage * m_player.m_charge : 1.0f;
+        const float weight = moves.weight * (heavy ? 1.5f + 0.5f * m_player.m_charge
+                                             : finisher || m_player.m_move == Move::Run ? 1.4f
+                                                                                        : 1.0f);
 
         // Staves and wands: one projectile per cast, released at hitStart
         if (w.grip == Grip::Magic) {
@@ -248,13 +254,15 @@ namespace hd {
                                              glm::vec3(0, chestHeight(rules.stats(e.kind).scale), 0) - from);
                     }
                 }
-                const float dmg = m_player.attackDamage(a);
+                const float dmg = m_player.attackDamage(a) * charged;
                 // Heavy spells: a nova (an area around the hero) or a fan of three bolts, by weapon
                 if (heavy && w.magicHeavy == MagicHeavy::Nova) {
                     for (std::size_t i = 0; i < m_enemies.size(); ++i)
                         if (m_enemies[i].alive() && flatDistance(m_enemies[i].position, m_player.m_position) <
-                                                        a.reach + rules.stats(m_enemies[i].kind).radius)
+                                                        a.reach + rules.stats(m_enemies[i].kind).radius) {
                             damageEnemy(i, dmg, true, m_player.m_position);
+                            applyWeaponStatus(i, w.status);
+                        }
                     m_hitstop = std::max(m_hitstop, 0.08f);
                     m_events.push_back({EventKind::Nova, m_player.m_position, int(a.reach * 10.0f)});
                 } else if (heavy && w.magicHeavy == MagicHeavy::Spread) {
@@ -262,15 +270,17 @@ namespace hd {
                         const glm::vec3 d =
                             glm::vec3(glm::cos(spread) * dir.x + glm::sin(spread) * dir.z, dir.y,
                                       -glm::sin(spread) * dir.x + glm::cos(spread) * dir.z);
-                        m_bolts.push_back({from, glm::normalize(d) * w.boltSpeed, dmg, 2.0f, true});
+                        m_bolts.push_back({from, glm::normalize(d) * w.boltSpeed, dmg, 2.0f, true,
+                                           BoltKind::Magic, w.status});
                     }
                 } else {
-                    m_bolts.push_back({from, dir * w.boltSpeed, dmg, 2.0f, true});
+                    m_bolts.push_back({from, dir * w.boltSpeed, dmg, 2.0f, true, BoltKind::Magic, w.status});
                     if (m_player.hasRelic(Relic::SpellEcho)) {
                         const float spread = 0.14f;
                         const glm::vec3 d(glm::cos(spread) * dir.x + glm::sin(spread) * dir.z, dir.y,
                                           -glm::sin(spread) * dir.x + glm::cos(spread) * dir.z);
-                        m_bolts.push_back({from, glm::normalize(d) * w.boltSpeed, dmg * 0.7f, 2.0f, true});
+                        m_bolts.push_back({from, glm::normalize(d) * w.boltSpeed, dmg * 0.7f, 2.0f, true,
+                                           BoltKind::Magic, w.status});
                     }
                 }
                 m_events.push_back({EventKind::EnemyCast, from, 1});
@@ -289,10 +299,12 @@ namespace hd {
                 // Armoured elites take half damage from the front
                 const float angleFromFront =
                     std::abs(wrapAngle(yawOf(m_player.m_position - e.position) - e.yaw));
-                float dmg = m_player.attackDamage(a);
+                float dmg = m_player.attackDamage(a) * charged;
                 if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) dmg *= 0.5f;
                 landed = true;
-                damageEnemy(i, dmg, heavy || finisher, m_player.m_position, false);
+                damageEnemy(i, dmg, heavy || finisher || m_player.m_move == Move::Run, m_player.m_position,
+                            false, weight);
+                applyWeaponStatus(i, w.status);
             }
             // Barrels and crates break
             for (std::size_t b = 0; b < m_dungeon.breakables().size(); ++b) {
@@ -318,7 +330,7 @@ namespace hd {
                     m_player.m_stamina =
                         std::min(m_player.maxStamina(),
                                  m_player.m_stamina + 6.0f * m_player.relicScale(Relic::StaminaLeech));
-                m_hitstop = std::max(m_hitstop, heavy || finisher ? 0.09f : 0.05f);
+                m_hitstop = std::max(m_hitstop, std::clamp(0.045f * weight, 0.03f, 0.13f));
             }
             // Echo Strike: the finisher's shockwave
             if (finisher && m_player.hasRelic(Relic::EchoStrike) && !m_player.m_projectileFired) {
@@ -332,10 +344,12 @@ namespace hd {
         }
         // The attack is over: continue the combo if the next light was pressed in time and there is stamina
         if (m_player.m_actionTime >= a.time) {
+            // The light out of a roll or a run opens the chain: its first blow is the one after
+            const int next = m_player.m_move == Move::Chain ? m_player.m_comboStep + 1 : 0;
             if (m_player.m_action == PlayerAction::LightAttack && m_player.m_comboQueued &&
-                m_player.m_comboStep + 1 < w.comboLength &&
-                spend(m_player.attackCost(w.combo[std::size_t(m_player.m_comboStep + 1)]))) {
-                ++m_player.m_comboStep;
+                next < w.comboLength && spend(m_player.attackCost(w.combo[std::size_t(next)]))) {
+                m_player.m_comboStep = next;
+                m_player.m_move = Move::Chain;
                 m_player.m_actionTime = 0.0f;
                 m_player.m_comboQueued = false;
                 m_player.m_projectileFired = false;
@@ -355,21 +369,24 @@ namespace hd {
     // Damage to a creature: knockback away from the source (bosses barely move), Blood Fang's heal, then
     // death or a possible stagger. Creatures without poise stagger on heavy blows, criticals, or when caught
     // unaware; the others stagger when the damage soaked passes their poise (Rules.h, EnemyStats::poise)
-    void Game::damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
-                           bool critical) {
+    void Game::damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from, bool critical,
+                           float weight) {
         Enemy& e = m_enemies[index];
         if (!e.alive()) return;
         const EnemyStats& stats = rules.stats(e.kind);
         e.health -= damage;
         e.memory = 8.0f;
         e.lastSeen = m_player.m_position;
-        const float push = (heavy ? 6.0f : 3.0f) * (isBoss(e.kind) ? 0.25f : 1.0f);
-        e.knockback = flatDir(from, e.position) * push;
+        if (weight <= 0.0f) weight = critical ? 1.8f : heavy ? 1.4f : 0.8f;
+        const float push =
+            (heavy ? 6.0f : 3.0f) * std::clamp(weight, 0.7f, 1.6f) * (isBoss(e.kind) ? 0.25f : 1.0f);
+        const glm::vec3 direction = flatDir(from, e.position);
+        e.knockback = direction * push;
         if (m_player.hasRelic(Relic::BloodFang) && from == m_player.m_position)
             m_player.m_health = std::min(m_player.maxHealth(),
                                          m_player.m_health + 3.0f * m_player.relicScale(Relic::BloodFang));
-        m_events.push_back(
-            {EventKind::EnemyHit, e.position + glm::vec3(0, chestHeight(stats.scale), 0), int(damage)});
+        m_events.push_back({EventKind::EnemyHit, e.position + glm::vec3(0, chestHeight(stats.scale), 0),
+                            int(damage), int(index), critical ? std::max(weight, 1.8f) : weight, direction});
         if (e.health <= 0.0f) {
             killEnemy(index);
             return;
@@ -408,7 +425,7 @@ namespace hd {
         Enemy& e = m_enemies[index];
         e.state = EnemyState::Dead;
         e.timer = 0.0f;
-        e.knockback *= 0.5f;
+        e.knockback *= isBoss(e.kind) ? 0.5f : 1.5f; // The last blow throws the body
         float souls = float(rules.scaledSouls(e.kind, m_depth));
         if (e.elite != Elite::None) souls *= 2.5f;
         if (e.summoned) souls *= 0.3f;
@@ -420,7 +437,7 @@ namespace hd {
         if (m_player.hasRelic(Relic::VampirePact))
             m_player.m_health =
                 std::min(m_player.maxHealth(), m_player.m_health + m_player.maxHealth() * 0.1f);
-        m_events.push_back({EventKind::EnemyKilled, e.position, int(souls)});
+        m_events.push_back({EventKind::EnemyKilled, e.position, int(souls), int(index)});
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(index), 0xd20bu));
         if (e.elite == Elite::Explosive) e.fuse = rules.explosionFuse;
         if (e.elite != Elite::None && rng.nextFloat01() < 0.35f) {
@@ -500,11 +517,11 @@ namespace hd {
                         break;
                     }
                     damageEnemy(i, b.damage, false, b.position - b.velocity);
-                    if (b.kind == BoltKind::VenomDart && m_enemies[i].alive()) {
-                        m_enemies[i].poisonTimer = rules.items.venomTime;
-                        m_enemies[i].poisonDps =
-                            rules.items.venomDps * (1.0f + rules.items.perDepth * float(m_depth - 1));
-                    }
+                    if (b.kind == BoltKind::VenomDart)
+                        applyStatus(i, Status::Poison, rules.items.venomTime,
+                                    rules.items.venomDps *
+                                        (1.0f + rules.items.perDepth * float(m_depth - 1)));
+                    applyWeaponStatus(i, b.status);
                     if (m_player.hasRelic(Relic::StaminaLeech))
                         m_player.m_stamina =
                             std::min(m_player.maxStamina(),
@@ -535,12 +552,11 @@ namespace hd {
     }
 
     // Fire on the ground burns whoever stands in it every step, then goes out. The creatures' fire hurts the
-    // hero; the hero's (relics, firebombs) hurts the creatures. Fires that overlap burn like one: a pile of
-    // them lasts, but hurts no more
+    // hero; the hero's (relics, firebombs) hurts the creatures. It sets them alight
+    // (Status::Burning), so fires that overlap burn like one: a pile of them lasts, but hurts no more
     void Game::updateHazards() {
         const float dt = kStep;
         bool heroBurned = false;
-        std::vector<bool> burned(m_enemies.size(), false);
         for (Hazard& h : m_hazards) {
             h.life -= dt;
             if (h.hurtsPlayer) {
@@ -555,15 +571,11 @@ namespace hd {
                 }
                 continue;
             }
-            for (std::size_t i = 0; i < burned.size(); ++i) { // Not those a death brings in this step
-                Enemy& e = m_enemies[i];
-                if (burned[i] || !e.alive() ||
-                    flatDistance(h.position, e.position) > h.radius + rules.stats(e.kind).radius)
-                    continue;
-                burned[i] = true;
-                e.health -= rules.fireDps * m_player.damageMultiplier(DamageType::Magic) * dt;
-                if (e.health <= 0.0f) killEnemy(i);
-            }
+            for (std::size_t i = 0; i < m_enemies.size(); ++i)
+                if (m_enemies[i].alive() && flatDistance(h.position, m_enemies[i].position) <
+                                                h.radius + rules.stats(m_enemies[i].kind).radius)
+                    applyStatus(i, Status::Burning, rules.status.burnLinger,
+                                rules.fireDps * m_player.damageMultiplier(DamageType::Magic));
         }
         m_hazards.erase(std::remove_if(m_hazards.begin(), m_hazards.end(),
                                        [](const Hazard& h) { return h.life <= 0.0f; }),

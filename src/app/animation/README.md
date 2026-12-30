@@ -4,6 +4,7 @@
 |---|---|
 | `Actor.h/.cpp` | One animated character: a body on the universal rig, outfit layers that follow its skeleton, rigid attachments on joints (weapons, shields), crossfades between clips (eased; a change mid-crossfade starts from the pose on screen), an upper-body layer (`playUpper`: from the spine up, softened at the waist) over the main clip, the hit flash. Out of view only `advance` runs (place and crossfades, no pose). |
 | `AnimLibrary.h/.cpp` | The shared clips (`assets/anim/`: the Universal Animation Library and our own `HD_` clips), retargeted to each skeleton by joint name, relative to the rest pose. |
+| `AppSwings.cpp` | The clips each weapon family strikes with (`assets-src/custom/anim_swings.py`), and `playSwing`: the clip's blow lands at the rules' `hitStart` and has gone through at `hitEnd`, whatever the weapon's speed. |
 | `AppAnimation.cpp` | Every frame, picks each character's clip and time from the rules' state; draws bodies between the 60 Hz steps; matches walking / jogging / sprinting to the real ground speed. |
 
 ## How a clip is chosen

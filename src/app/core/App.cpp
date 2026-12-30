@@ -141,6 +141,7 @@ namespace hd::app {
             input.move = glm::vec2(move.x, move.z);
             if (glm::length(input.move) > 1.0f) input.move = glm::normalize(input.move);
             input.block = m_platform->isActionDown("Block");
+            input.heavyHeld = m_platform->isActionDown("Heavy") || m_triggerHeld;
         }
         if (m_lockedEnemy >= 0 && std::size_t(m_lockedEnemy) < m_game->enemies().size()) {
             const glm::vec3 to =
@@ -277,6 +278,11 @@ namespace hd::app {
         // Effects that live in the world (particles, shakes, health-bar ghosts)
         const float simDt = paused && !m_backdrop ? 0.0f : dt;
         m_shake = std::max(0.0f, m_shake - dt * 3.0f);
+        m_kick *= std::exp(-14.0f * time().unscaledDelta()); // Real time: it doesn't hang in slow motion
+        for (DamageNumber& n : m_damageNumbers) n.age += dt;
+        m_damageNumbers.erase(std::remove_if(m_damageNumbers.begin(), m_damageNumbers.end(),
+                                             [](const DamageNumber& n) { return n.age > 0.9f; }),
+                              m_damageNumbers.end());
         m_punch = std::max(0.0f, m_punch - time().unscaledDelta() * 5.0f);
         updateSlowMotion();
         m_playerGhost.update(m_game->player().health() / m_game->player().maxHealth(), dt);
@@ -295,6 +301,9 @@ namespace hd::app {
         m_fire.update(simDt, m_game->dungeon().bonfire() + glm::vec3(0.0f, 0.2f, 0.0f));
         m_sparks.update(simDt);
         m_glint.update(simDt);
+        m_blood.update(simDt);
+        m_chips.update(simDt);
+        m_wisps.update(simDt);
         m_dust.update(simDt);
         m_ring.update(simDt);
         m_boltTrail.update(simDt);
@@ -368,6 +377,7 @@ namespace hd::app {
         m_playerBoltMesh = {};
         m_soulMesh = {};
         m_healMesh = {};
+        m_trailMesh = {};
         m_shadows.reset();
         m_instances.reset();
         m_shadowInstances.reset();
@@ -429,6 +439,36 @@ namespace hd::app {
         glint.colorOverLife =
             mge::ParticleGradient::fade({1.0f, 0.95f, 0.6f, 1.0f}, {1.0f, 0.4f, 0.1f, 0.0f});
         m_glint = mge::ParticleEmitter(glint);
+        // Blows throw drops off flesh, dull chips off stone, and slow wisps off spirits
+        mge::ParticleEmitterDesc blood = mge::particles::sparks();
+        blood.capacity = 256;
+        blood.blend = mge::ParticleBlend::Alpha;
+        blood.gravity = {0.0f, -14.0f, 0.0f};
+        blood.sizeMin = 0.04f;
+        blood.sizeMax = 0.09f;
+        blood.lifeMin = 0.3f;
+        blood.lifeMax = 0.55f;
+        blood.colorOverLife =
+            mge::ParticleGradient::fade({0.5f, 0.05f, 0.09f, 1.0f}, {0.2f, 0.02f, 0.05f, 0.0f});
+        m_blood = mge::ParticleEmitter(blood);
+        mge::ParticleEmitterDesc chips = blood;
+        chips.sizeMin = 0.05f;
+        chips.sizeMax = 0.11f;
+        chips.colorOverLife =
+            mge::ParticleGradient::fade({0.62f, 0.58f, 0.52f, 1.0f}, {0.35f, 0.32f, 0.3f, 0.0f});
+        m_chips = mge::ParticleEmitter(chips);
+        mge::ParticleEmitterDesc wisps = mge::particles::sparks();
+        wisps.capacity = 256;
+        wisps.gravity = {0.0f, 1.6f, 0.0f};
+        wisps.speedMin = 0.8f;
+        wisps.speedMax = 2.6f;
+        wisps.sizeMin = 0.08f;
+        wisps.sizeMax = 0.2f;
+        wisps.lifeMin = 0.35f;
+        wisps.lifeMax = 0.7f;
+        wisps.colorOverLife =
+            mge::ParticleGradient::fade({0.55f, 0.75f, 1.0f, 0.9f}, {0.35f, 0.2f, 0.8f, 0.0f});
+        m_wisps = mge::ParticleEmitter(wisps);
         mge::ParticleEmitterDesc trail = mge::particles::sparks();
         trail.rate = 0.0f;
         trail.gravity = {0.0f, 0.5f, 0.0f};
@@ -477,6 +517,13 @@ namespace hd::app {
         m_sndSwing = loadTakes("swing", sfx::mutate(sfx::click(), 0.4f, 7));
         m_sndSwingHeavy = loadTakes("swing_heavy", sfx::mutate(sfx::click(), 0.4f, 9));
         m_sndHit = loadTakes("hit", sfx::hurt(3));
+        m_sndHitShell = loadTakes("hit_shell", sfx::hurt(4));
+        m_sndHitMetal = loadTakes("hit_metal", sfx::hurt(5));
+        m_sndHitSpirit = loadTakes("hit_spirit", sfx::hurt(6));
+        m_sndCharged = loadTakes("charged", sfx::powerUp(4));
+        m_sndBloodBurst = loadTakes("blood_burst", sfx::explosion(3));
+        m_sndShatter = loadTakes("shatter", sfx::explosion(4));
+        m_sndSteam = loadTakes("steam", sfx::explosion(6));
         m_sndCrit = loadTakes("crit", sfx::mutate(sfx::explosion(17), 0.3f, 2));
         m_sndPlayerHit = loadTakes("player_hit", sfx::explosion(5));
         m_sndBlock = loadTakes("block", sfx::mutate(sfx::hurt(8), 0.5f, 2));

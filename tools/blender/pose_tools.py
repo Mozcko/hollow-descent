@@ -34,9 +34,28 @@ class Poser:
         pb.rotation_quaternion = pb.rotation_quaternion @ (world.inverted() @ rotation @ world)
         bpy.context.view_layer.update()
 
+    def rotation(self, bone):
+        return self._matrix(bone).to_quaternion()
+
+    def turn_to(self, bone, rotation):
+        """Gives a bone this world-space rotation."""
+        self.rotate(bone, rotation @ self.rotation(bone).inverted())
+
+    def shift(self, bone, offset):
+        """Moves a bone (the pelvis) by a world-space offset."""
+        pb = self.bones[bone]
+        at = pb.matrix.copy()
+        at.translation += self.arm.matrix_world.to_3x3().inverted() @ Vector(offset)
+        pb.matrix = at
+        bpy.context.view_layer.update()
+
     def reach(self, side, target, elbow):
-        """Two-bone IK: the wrist to `target`, the elbow on the side of the point `elbow`."""
-        upper, lower, hand = f"upperarm_{side}", f"lowerarm_{side}", f"hand_{side}"
+        """The wrist to `target`, the elbow on the side of the point `elbow`."""
+        self.limb((f"upperarm_{side}", f"lowerarm_{side}", f"hand_{side}"), target, elbow)
+
+    def limb(self, chain, target, elbow):
+        """Two-bone IK: the end of a (upper, lower, end) chain to `target`, bent toward the point `elbow`."""
+        upper, lower, hand = chain
         target, pole = Vector(target), Vector(elbow)
         a, b, c = self.head(upper), self.head(lower), self.head(hand)
         l1, l2 = (b - a).length, (c - b).length

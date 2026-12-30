@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/core/Types.h"
+#include "game/core/Weapons.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,208 +10,6 @@
 
 // Tunable numbers of Hollow Descent. Times in seconds, distances in metres, speeds in m/s.
 namespace hd {
-
-    // One swing (or cast) of a weapon
-    struct AttackDef {
-        float cost = 15.0f;    // Stamina
-        float time = 0.6f;     // Whole animation
-        float hitStart = 0.2f; // Damage window (projectiles leave at hitStart)
-        float hitEnd = 0.35f;
-        float damage = 20.0f;
-        float reach = 2.4f;  // Melee reach; nova radius for magic heavies
-        float cone = 140.0f; // Degrees
-        float lunge = 1.5f;  // Forward speed during the window
-    };
-
-    enum class MagicHeavy : std::uint8_t {
-        None,
-        Nova,  // A ring of fire around the caster
-        Spread // Three bolts in a fan
-    };
-
-    struct WeaponDef {
-        std::string_view name;
-        Grip grip = Grip::OneHanded;
-        std::array<AttackDef, 3> combo; // Light attacks chain through these
-        int comboLength = 3;
-        AttackDef heavy;
-        bool superArmor = false; // Heavies can't be interrupted
-        MagicHeavy magicHeavy = MagicHeavy::None;
-        float boltSpeed = 14.0f; // Magic: light attacks shoot bolts
-        float stagger = 1.0f;    // × poise damage (blunt weapons break guards)
-    };
-
-    inline const WeaponDef& weaponDef(WeaponId id) {
-        //                 cost  time  start end   dmg   reach cone  lunge
-        static const std::array<WeaponDef, kWeaponCount> kWeapons{{
-            {"Sword",
-             Grip::OneHanded,
-             {{{14, 0.55f, 0.18f, 0.32f, 20, 2.4f, 140, 1.5f},
-               {14, 0.5f, 0.16f, 0.3f, 22, 2.4f, 150, 1.5f},
-               {18, 0.7f, 0.28f, 0.42f, 32, 2.6f, 170, 2.2f}}},
-             3,
-             {30, 1.0f, 0.48f, 0.64f, 46, 2.6f, 120, 2.5f}},
-            {"Axe",
-             Grip::OneHanded,
-             {{{16, 0.6f, 0.22f, 0.36f, 24, 2.3f, 150, 1.4f},
-               {16, 0.6f, 0.22f, 0.36f, 26, 2.3f, 150, 1.4f},
-               {20, 0.75f, 0.3f, 0.46f, 38, 2.5f, 170, 2.0f}}},
-             3,
-             {34, 1.1f, 0.52f, 0.68f, 55, 2.5f, 120, 2.5f}},
-            {"Greataxe",
-             Grip::TwoHanded,
-             {{{22, 0.8f, 0.32f, 0.48f, 34, 2.9f, 200, 1.2f},
-               {22, 0.8f, 0.32f, 0.48f, 36, 2.9f, 200, 1.2f},
-               {26, 1.0f, 0.45f, 0.62f, 52, 3.0f, 300, 1.0f}}},
-             3,
-             {40, 1.3f, 0.65f, 0.82f, 78, 3.1f, 200, 2.0f},
-             true},
-            {"Greatsword",
-             Grip::TwoHanded,
-             {{{20, 0.75f, 0.3f, 0.45f, 30, 3.1f, 160, 1.6f},
-               {20, 0.75f, 0.3f, 0.45f, 32, 3.1f, 120, 2.2f},
-               {24, 0.95f, 0.42f, 0.6f, 46, 3.2f, 300, 1.2f}}},
-             3,
-             {38, 1.2f, 0.6f, 0.78f, 68, 3.4f, 90, 3.0f},
-             true},
-            {"Daggers",
-             Grip::Dual,
-             {{{9, 0.35f, 0.1f, 0.2f, 12, 2.0f, 120, 1.8f},
-               {9, 0.35f, 0.1f, 0.2f, 13, 2.0f, 120, 1.8f},
-               {12, 0.5f, 0.18f, 0.3f, 20, 2.1f, 140, 2.6f}}},
-             3,
-             {22, 0.8f, 0.35f, 0.5f, 30, 2.3f, 70, 3.5f}},
-            {"Staff",
-             Grip::Magic,
-             {{{12, 0.6f, 0.3f, 0.32f, 22, 2.0f, 0, 0.0f}, {}, {}}},
-             1,
-             {35, 1.1f, 0.7f, 0.8f, 45, 4.2f, 360, 0.0f},
-             false,
-             MagicHeavy::Nova,
-             14.0f},
-            {"Wand",
-             Grip::Magic,
-             {{{7, 0.35f, 0.15f, 0.17f, 12, 2.0f, 0, 0.0f}, {}, {}}},
-             1,
-             {25, 0.8f, 0.45f, 0.47f, 16, 2.0f, 0, 0.0f},
-             false,
-             MagicHeavy::Spread,
-             17.0f},
-            {"Mace",
-             Grip::OneHanded,
-             {{{16, 0.6f, 0.22f, 0.36f, 23, 2.3f, 140, 1.4f},
-               {16, 0.6f, 0.22f, 0.36f, 25, 2.3f, 140, 1.4f},
-               {20, 0.75f, 0.3f, 0.46f, 36, 2.4f, 160, 2.0f}}},
-             3,
-             {34, 1.1f, 0.52f, 0.68f, 58, 2.5f, 120, 2.4f},
-             false,
-             MagicHeavy::None,
-             14.0f,
-             1.7f},
-            {"Warhammer",
-             Grip::TwoHanded,
-             {{{24, 0.9f, 0.38f, 0.54f, 40, 2.8f, 160, 1.0f},
-               {24, 0.9f, 0.38f, 0.54f, 42, 2.8f, 160, 1.0f},
-               {28, 1.1f, 0.5f, 0.66f, 58, 2.9f, 220, 1.0f}}},
-             3,
-             {44, 1.4f, 0.72f, 0.9f, 92, 3.0f, 160, 1.6f},
-             true,
-             MagicHeavy::None,
-             14.0f,
-             2.2f},
-            {"Halberd",
-             Grip::TwoHanded,
-             {{{20, 0.8f, 0.32f, 0.48f, 30, 3.6f, 90, 1.6f},
-               {20, 0.8f, 0.32f, 0.48f, 30, 3.4f, 180, 1.2f},
-               {24, 1.0f, 0.42f, 0.58f, 44, 3.8f, 60, 2.4f}}},
-             3,
-             {36, 1.2f, 0.58f, 0.76f, 62, 3.8f, 200, 1.6f},
-             true},
-            {"Spear",
-             Grip::TwoHanded,
-             {{{14, 0.5f, 0.18f, 0.3f, 20, 3.8f, 50, 2.2f},
-               {14, 0.5f, 0.18f, 0.3f, 21, 3.8f, 50, 2.2f},
-               {18, 0.65f, 0.26f, 0.4f, 30, 4.0f, 60, 3.0f}}},
-             3,
-             {28, 0.95f, 0.42f, 0.58f, 46, 4.2f, 50, 4.0f}},
-            {"Rapier",
-             Grip::OneHanded,
-             {{{11, 0.42f, 0.14f, 0.25f, 16, 2.9f, 55, 2.0f},
-               {11, 0.40f, 0.13f, 0.24f, 18, 2.9f, 55, 2.0f},
-               {14, 0.54f, 0.20f, 0.32f, 26, 3.1f, 60, 2.8f}}},
-             3,
-             {24, 0.82f, 0.36f, 0.50f, 42, 3.3f, 50, 3.4f}},
-            {"Scimitar",
-             Grip::OneHanded,
-             {{{12, 0.46f, 0.15f, 0.27f, 19, 2.3f, 165, 1.7f},
-               {12, 0.44f, 0.15f, 0.27f, 21, 2.3f, 165, 1.7f},
-               {16, 0.60f, 0.22f, 0.35f, 30, 2.5f, 190, 2.3f}}},
-             3,
-             {28, 0.88f, 0.40f, 0.55f, 44, 2.6f, 150, 2.6f}},
-            {"Flail",
-             Grip::OneHanded,
-             {{{18, 0.66f, 0.26f, 0.42f, 26, 2.8f, 160, 1.2f},
-               {18, 0.64f, 0.26f, 0.42f, 28, 2.8f, 170, 1.2f},
-               {22, 0.80f, 0.34f, 0.50f, 40, 3.0f, 210, 1.8f}}},
-             3,
-             {36, 1.15f, 0.55f, 0.72f, 62, 3.1f, 160, 2.0f},
-             false,
-             MagicHeavy::None,
-             14.0f,
-             1.9f},
-            {"Claymore",
-             Grip::TwoHanded,
-             {{{19, 0.72f, 0.28f, 0.42f, 29, 3.3f, 150, 1.7f},
-               {19, 0.70f, 0.28f, 0.42f, 31, 3.3f, 140, 2.0f},
-               {23, 0.90f, 0.38f, 0.54f, 44, 3.4f, 240, 1.6f}}},
-             3,
-             {36, 1.15f, 0.56f, 0.74f, 66, 3.6f, 110, 3.0f},
-             true},
-            {"Battleaxe",
-             Grip::TwoHanded,
-             {{{21, 0.78f, 0.30f, 0.46f, 33, 2.8f, 195, 1.3f},
-               {21, 0.76f, 0.30f, 0.46f, 35, 2.8f, 200, 1.3f},
-               {25, 0.96f, 0.42f, 0.58f, 50, 3.0f, 280, 1.2f}}},
-             3,
-             {39, 1.28f, 0.62f, 0.80f, 76, 3.1f, 190, 2.1f},
-             true,
-             MagicHeavy::None,
-             14.0f,
-             1.4f},
-            {"Glaive",
-             Grip::TwoHanded,
-             {{{18, 0.68f, 0.26f, 0.40f, 27, 3.6f, 165, 1.6f},
-               {18, 0.66f, 0.26f, 0.40f, 28, 3.6f, 185, 1.4f},
-               {22, 0.88f, 0.36f, 0.52f, 42, 3.8f, 230, 2.0f}}},
-             3,
-             {34, 1.12f, 0.52f, 0.68f, 60, 3.9f, 200, 2.2f},
-             true},
-            {"Twin Claws",
-             Grip::Dual,
-             {{{8, 0.30f, 0.08f, 0.17f, 11, 1.9f, 130, 2.0f},
-               {8, 0.30f, 0.08f, 0.17f, 12, 1.9f, 130, 2.0f},
-               {11, 0.44f, 0.14f, 0.25f, 19, 2.0f, 150, 2.8f}}},
-             3,
-             {20, 0.72f, 0.30f, 0.44f, 28, 2.1f, 90, 3.8f}},
-            {"Aurelia Scepter",
-             Grip::Magic,
-             {{{13, 0.56f, 0.26f, 0.28f, 28, 2.0f, 0, 0.0f}, {}, {}}},
-             1,
-             {38, 1.05f, 0.65f, 0.75f, 58, 4.8f, 360, 0.0f},
-             false,
-             MagicHeavy::Nova,
-             16.0f},
-            {"Hollow Tome",
-             Grip::Magic,
-             {{{9, 0.40f, 0.18f, 0.20f, 16, 2.0f, 0, 0.0f}, {}, {}}},
-             1,
-             {28, 0.85f, 0.48f, 0.50f, 22, 2.0f, 0, 0.0f},
-             false,
-             MagicHeavy::Spread,
-             18.0f},
-        }};
-        return kWeapons[std::size_t(id)];
-    }
 
     struct ArmorDef {
         std::string_view name;
@@ -329,42 +128,6 @@ namespace hd {
         float spellCost = 1.0f;                                     // × the stamina of magic attacks
     };
 
-    // What a weapon asks of its wielder: below a requirement it hits weaker, above it the weapon's
-    // attributes add damage in its own mix
-    struct WeaponScaling {
-        std::array<int, 3> requirement{}; // Strength, Dexterity, Intelligence
-        std::array<float, 3> scaling{};   // Share of each attribute's bonus (sums to 1)
-        float backstab = 2.0f;            // Damage × on backstabs (half of it on ripostes)
-        bool bareParry = false;           // Parries without a shield (a longer window, no lasting guard)
-    };
-
-    inline const WeaponScaling& weaponScaling(WeaponId id) {
-        //                         Str Dex Int    Str   Dex   Int
-        static const std::array<WeaponScaling, kWeaponCount> kScaling{{
-            {{2, 2, 0}, {0.5f, 0.5f, 0.0f}},             // Sword
-            {{3, 1, 0}, {0.7f, 0.3f, 0.0f}},             // Axe
-            {{5, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Greataxe
-            {{4, 2, 0}, {0.7f, 0.3f, 0.0f}},             // Greatsword
-            {{0, 4, 0}, {0.0f, 1.0f, 0.0f}, 3.0f, true}, // Daggers
-            {{0, 0, 4}, {0.0f, 0.0f, 1.0f}},             // Staff
-            {{0, 1, 3}, {0.0f, 0.0f, 1.0f}},             // Wand
-            {{3, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Mace
-            {{5, 0, 0}, {1.0f, 0.0f, 0.0f}},             // Warhammer
-            {{4, 2, 0}, {0.6f, 0.4f, 0.0f}},             // Halberd
-            {{2, 3, 0}, {0.4f, 0.6f, 0.0f}},             // Spear
-            {{1, 4, 0}, {0.2f, 0.8f, 0.0f}, 2.6f, true}, // Rapier
-            {{1, 4, 0}, {0.2f, 0.8f, 0.0f}},             // Scimitar
-            {{4, 1, 0}, {0.8f, 0.2f, 0.0f}},             // Flail
-            {{4, 2, 0}, {0.65f, 0.35f, 0.0f}},           // Claymore
-            {{5, 1, 0}, {0.9f, 0.1f, 0.0f}},             // Battleaxe
-            {{3, 3, 0}, {0.5f, 0.5f, 0.0f}},             // Glaive
-            {{0, 5, 0}, {0.0f, 1.0f, 0.0f}, 3.2f, true}, // Twin Claws
-            {{0, 0, 5}, {0.0f, 0.0f, 1.0f}},             // Aurelia Scepter
-            {{0, 1, 4}, {0.0f, 0.0f, 1.0f}},             // Hollow Tome
-        }};
-        return kScaling[std::size_t(id)];
-    }
-
     // Multipliers on the class's numbers
     struct RaceDef {
         std::string_view name;
@@ -452,6 +215,9 @@ namespace hd {
         float hitStunTime = 0.45f;
         float blockConeDegrees = 150.0f, guardBreakTime = 0.9f; // Chip and stamina: the shield (shieldDef)
         // Parry (block + light): a short active window, then a recovery that a whiff can be punished in
+        // The light out of a roll (pressed during it or just after) and at the end of a run this long
+        float rollAttackWindow = 0.18f, runAttackAfter = 0.8f;
+        float chargeAt = 0.7f; // Share of the heavy's wind-up where a held button keeps it back
         float parryCost = 10.0f, parryTime = 0.6f, parryStart = 0.05f, parryWindow = 0.2f;
         // A parry that met its blow: the shock, then the hero is free. A light (even pressed during the
         // shock) or a roll leaves it from parryRiposteAt on
@@ -589,6 +355,18 @@ namespace hd {
         }
     }
 
+    // Statuses on creatures: how long one lasts from a weapon's blow, and what it does
+    struct StatusRules {
+        float burnTime = 2.5f, burnDps = 7.0f; // From a weapon; fire on the ground burns at fireDps
+        float burnLinger = 1.0f;               // Still burning after leaving the fire
+        float poisonTime = 5.0f, poisonDps = 4.0f;
+        float frostTime = 2.5f, frostSpeed = 0.5f;
+        float bleedTime = 6.0f;
+        int bleedWounds = 5;                              // This many open at once burst
+        float bleedBurst = 0.15f, bleedBossBurst = 0.04f; // Of its full health
+        float perDepth = 0.12f;                           // Damage over time keeps up with the floors
+    };
+
     // What the consumables do
     struct ConsumableRules {
         float useTime = 0.7f, useAt = 0.35f;      // Drinking or rubbing: the effect starts at useAt
@@ -675,6 +453,7 @@ namespace hd {
         // How often a chest's second offer is a few consumables (2..3)
         static constexpr float kChestConsumableChance = 0.35f;
         ConsumableRules items;
+        StatusRules status;
         static float forgeDamage(int level) { return 1.0f + 0.12f * float(level); }
     };
     // The game's numbers: one constant set, shared by the game, the player and the creatures

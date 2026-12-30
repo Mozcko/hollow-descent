@@ -38,6 +38,7 @@ namespace hd {
         glm::vec2 move{0.0f}; // World xz direction (camera-relative, from the view), length ≤ 1
         bool light = false;   // Pressed this step
         bool heavy = false;
+        bool heavyHeld = false; // The heavy's button still down: holds the blow back to charge it
         bool roll = false;
         bool interact = false;
         bool flask = false;
@@ -64,6 +65,7 @@ namespace hd {
         float life = 0.0f;
         bool fromPlayer = false;
         BoltKind kind = BoltKind::Magic;
+        Status status = Status::Count; // What it leaves on what it hits
     };
 
     // Fire on the ground: embers from rolls (hurt enemies) or burning elites (hurt the player)
@@ -123,6 +125,9 @@ namespace hd {
         Attack,
         Critical, // Backstab or riposte (value 1 = riposte)
         EnemyHit,
+        Afflicted,  // A status took hold (value = Status)
+        BloodBurst, // Its open wounds burst
+        Charged,    // The heavy reached its full charge
         EnemyStaggered,
         EnemyNoticed,
         EnemyKilled,
@@ -184,6 +189,9 @@ namespace hd {
         EventKind kind;
         glm::vec3 position{0.0f};
         int value = 0;
+        int subject = -1;          // EnemyHit, EnemyKilled: which creature
+        float weight = 0.0f;       // EnemyHit: how heavy the blow was (Moveset::weight, more for heavies)
+        glm::vec3 direction{0.0f}; // EnemyHit: where it pushes
     };
 
     // The run: owns the hero (Player), the current floor (Dungeon), its creatures (EnemyList), projectiles,
@@ -309,6 +317,7 @@ namespace hd {
         void addEnemy(EnemyKind kind, const glm::vec3& position, float yaw = 0.0f, Elite elite = Elite::None);
         void startFloor(int depth);
         void addHazard(const Hazard& hazard) { m_hazards.push_back(hazard); }
+        void afflict(std::size_t i, Status s) { applyWeaponStatus(i, s); }
         void clearHitstop() { m_hitstop = 0.0f; }
 
     private:
@@ -325,6 +334,10 @@ namespace hd {
         void updateBackstab();            // The blow at backstabHit
         void updateBolts();
         void updateHazards();
+        // GameStatus.cpp: burning, poison, frost and bleeding on a creature
+        void applyStatus(std::size_t index, Status status, float time, float power);
+        void applyWeaponStatus(std::size_t index, Status status); // As a weapon's blow leaves it
+        bool updateAfflictions(std::size_t index);                // One step; false when it dies of them
         // GameFloor.cpp: traps, pickups, the boss room, the map
         void updateTraps();
         void updatePickups();
@@ -333,7 +346,7 @@ namespace hd {
         void separate();
         void markSeen();
         void damageEnemy(std::size_t index, float damage, bool heavy, const glm::vec3& from,
-                         bool critical = false);
+                         bool critical = false, float weight = 0.0f); // weight 0 = by the kind of blow
         void killEnemy(std::size_t index);
         void explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer);
         void hitPlayer(float damage, const glm::vec3& from, bool unblockable = false, int attacker = -1);

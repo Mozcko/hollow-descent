@@ -20,7 +20,7 @@ Nothing carries over between runs except *options*: new classes and later starti
   cheaper blocks), Barbarian (greataxe; more poise), Rogue (daggers; harder backstabs, cheaper rolls), Mage (staff;
   cheaper spells). Gear and levels can take any class into any build; only the race is fixed for the run.
 - **Attributes & modular gear** (raised/swapped at bonfires): Vigor, Endurance, Strength, Dexterity and Intelligence.
-  **20 weapons** (two in hand, rest in the bag), **9 complete modular 4-piece armor & robe sets (36 pieces) + 6 shields**
+  **24 weapons in 16 families, each with its own blows** (two in hand, rest in the bag), **9 complete modular 4-piece armor & robe sets (36 pieces) + 6 shields**
   freely swappable across any class with a live rotating 3D hero preview in the inventory.
 - **Enemies**: 10 ordinary native abyss creatures (Crawler, Skitterer, Carapace, Crystal Stalker, Bone Lancer, Echo,
   Acid Spitter, Rusted Husk, Forge Golem, Hollow Shade) across stratum-aware rosters; elites (burning, armored, swift,
@@ -113,6 +113,6 @@ The code is organised by system, and every folder under `src/` has a README with
 
 ## Credits
 
-All 212 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
+All 216 3D models are generated from scratch in code (`assets-src/custom/`, audited via `tools/audit_models.py`);
 character skeletons use the standalone 65-bone `tools/blender/universal_rig.glb` with the Universal Animation Library
 (`assets/anim/`). Obsolete KayKit, Quaternius placeholders, and `qwen-art/` assets have been removed.

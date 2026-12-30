@@ -39,6 +39,7 @@ add_library(hd_logic STATIC
     src/game/core/GameMath.h
     src/game/run/GameFloor.cpp
     src/game/run/GameRelics.cpp
+    src/game/run/GameStatus.cpp
     src/game/run/GameItems.cpp
     src/game/run/GameInteraction.cpp
     src/game/run/GameCombat.cpp
@@ -81,9 +82,11 @@ mge_add_game(hollow_descent
         src/app/world/AppWorld.cpp
         src/app/core/AppEvents.cpp
         src/app/animation/AppAnimation.cpp
+        src/app/animation/AppSwings.cpp
         src/app/render/AppAtmosphere.cpp
         src/app/render/AppCulling.cpp
         src/app/render/AppRender.cpp
+        src/app/render/AppTrails.cpp
         src/app/ui/AppHud.cpp
         src/app/ui/AppMenus.cpp
         src/app/ui/AppSettingsMenu.cpp

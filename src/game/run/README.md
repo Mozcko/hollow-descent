@@ -9,6 +9,7 @@ shops. It is one class split over several files by area, so no file grows too lo
 | `Game.cpp` | Construction, gear changes, levelling, stamina spending, the `step` itself, lock-on targeting. |
 | `GameFloor.cpp` | Starting a floor, adding creatures, the map, traps, pickups, the boss room's gates. |
 | `GameCombat.cpp` | The hero's attacks, blows on the hero (parry, block, poise), damage and death of creatures, explosions, bolts, fire. |
+| `GameStatus.cpp` | What creatures suffer: burning and poison over time, frost that slows, wounds that burst at the fifth. |
 | `GameEnemies.cpp` | Waking nearby creatures, summons, bodies pushing apart. |
 | `GameInteraction.cpp` | Capsule movement through the collision, and the interact button. |
 | `GameRelics.cpp` | Relic choices (chests, shrines, bosses) and giving relics. |

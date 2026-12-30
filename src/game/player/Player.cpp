@@ -187,8 +187,15 @@ namespace hd {
     // The attack in progress: the light combo's current step (0-2), otherwise the heavy.
     const AttackDef& Player::currentAttack() const {
         const WeaponDef& w = weaponDef();
-        if (m_action == PlayerAction::LightAttack) return w.combo[std::size_t(std::clamp(m_comboStep, 0, 2))];
-        return w.heavy;
+        if (m_action != PlayerAction::LightAttack) return w.heavy;
+        if (m_move == Move::Roll) return w.roll;
+        if (m_move == Move::Run) return w.run;
+        return w.combo[std::size_t(std::clamp(m_comboStep, 0, w.comboLength - 1))];
+    }
+
+    bool Player::finisher() const {
+        return m_action == PlayerAction::LightAttack && m_move == Move::Chain &&
+               weaponDef().comboLength >= 3 && m_comboStep == weaponDef().comboLength - 1;
     }
 
     // Every relic the hero holds, once each (copies are counted by relicCopies).
@@ -225,8 +232,19 @@ namespace hd {
         const float dt = Game::kStep;
         Input input = pressed;
         const bool attacking = m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack;
-        // Attacks run faster or slower by race; everything else in real time
-        m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
+        // Attacks run faster or slower by race; everything else in real time. A heavy held back waits near
+        // the top of its wind-up until the button is let go or the charge is full
+        const Moveset& moves = movesetDef(weaponDef().family);
+        m_charging = m_action == PlayerAction::HeavyAttack && input.heavyHeld && m_charge < 1.0f &&
+                     m_actionTime >= weaponDef().heavy.hitStart * pr.chargeAt &&
+                     m_actionTime < weaponDef().heavy.hitStart;
+        if (m_charging) {
+            m_charge = std::min(1.0f, m_charge + dt / moves.chargeTime);
+            if (m_charge >= 1.0f) game.m_events.push_back({EventKind::Charged, m_position});
+        } else {
+            m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
+        }
+        m_sinceRoll += dt;
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
         m_poiseTimer += dt;
         if (m_poiseTimer >= pr.poiseRecovery) m_poiseDamage = 0.0f;
@@ -256,6 +274,7 @@ namespace hd {
         auto startRoll = [&] {
             m_action = PlayerAction::Roll;
             m_actionTime = 0.0f;
+            m_runTimer = 0.0f;
             m_comboStep = 0;
             m_comboQueued = false;
             m_rollDirection =
@@ -278,6 +297,13 @@ namespace hd {
             m_comboStep = step;
             m_comboQueued = false;
             m_projectileFired = false;
+            m_charge = 0.0f;
+            m_move = Move::Chain;
+            if (action == PlayerAction::LightAttack)
+                m_move = m_sinceRoll < pr.rollAttackWindow ? Move::Roll
+                         : m_runTimer >= pr.runAttackAfter ? Move::Run
+                                                           : Move::Chain;
+            m_runTimer = 0.0f;
             std::fill(m_hitThisSwing.begin(), m_hitThisSwing.end(), false);
             faceAttack();
             game.m_events.push_back(
@@ -286,6 +312,8 @@ namespace hd {
 
         // Start actions (only from free movement)
         if (m_action == PlayerAction::Move) {
+            if (m_comboQueued && m_sinceRoll < pr.rollAttackWindow) input.light = true;
+            m_comboQueued = false;
             if (input.roll && game.spend(rollCost)) {
                 startRoll();
             } else if (input.light) {
@@ -374,7 +402,7 @@ namespace hd {
             // Buffer the next light; cancel the recovery into a roll
             if (input.light && m_action == PlayerAction::LightAttack && m_actionTime >= a.hitStart)
                 m_comboQueued = true;
-            if (input.roll && m_actionTime > a.hitEnd + 0.05f && game.spend(rollCost)) startRoll();
+            if (input.roll && m_actionTime > a.hitEnd + moves.rollCancel && game.spend(rollCost)) startRoll();
         }
         // Blocking only while moving freely, holding Block, with a shield or a weapon that can block
         m_blocking = input.block && canBlock() && m_action == PlayerAction::Move;
@@ -393,6 +421,7 @@ namespace hd {
         switch (m_action) {
         case PlayerAction::Move:
             if (input.lockOn) m_yaw = approachAngle(m_yaw, input.lockYaw, 14.0f * dt);
+            m_runTimer = glm::length(move) > 0.8f && !m_blocking ? m_runTimer + dt : 0.0f;
             if (glm::length(move) > 0.05f) {
                 if (!m_blocking && !input.lockOn)
                     m_yaw = approachAngle(m_yaw, std::atan2(move.x, move.y), 12.0f * dt);
@@ -411,7 +440,12 @@ namespace hd {
                     game.m_hazards.push_back({m_position, 1.0f, 2.5f, false});
                 }
             }
-            if (m_actionTime >= pr.rollTime) m_action = PlayerAction::Move;
+            // A light pressed in the second half comes out as the roll ends
+            if (input.light && m_actionTime > pr.rollTime * 0.5f) m_comboQueued = true;
+            if (m_actionTime >= pr.rollTime) {
+                m_action = PlayerAction::Move;
+                m_sinceRoll = 0.0f;
+            }
             break;
         // Backstab: slide into place behind the victim, facing its back; Game lands the blow
         case PlayerAction::Backstab:
