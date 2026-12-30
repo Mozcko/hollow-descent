@@ -76,7 +76,7 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
-          install: unzip mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader mingw-w64-ucrt-x86_64-vulkan-tools
+          install: unzip mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader
       - uses: actions/download-artifact@v4
         with: { name: hollow-descent-windows }
       - name: Unpack and start it (software Vulkan)
@@ -90,6 +90,5 @@ jobs:
           [ -f /ucrt64/bin/vulkan-1.dll ] || cp /ucrt64/bin/libvulkan-1.dll /ucrt64/bin/vulkan-1.dll
           icd=$(cygpath -w "$(ls /ucrt64/share/vulkan/icd.d/lvp_icd*.json)")
           MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$icd" /t REG_DWORD /d 0 /f
-          vulkaninfo --summary || true
           hollow-descent/hollow_descent.exe 2>&1 | tee log.txt
           ! grep -E "\[(ERROR|FATAL)" log.txt
