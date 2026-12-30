@@ -358,6 +358,7 @@ namespace hd::app {
         showBanner("Depth " + std::to_string(d.depth()), actName(d.depth()),
                    std::string(hd::lore::epitaph(d.depth())));
         m_progress.onDepthReached(d.depth());
+        noteRun();
         saveProgress();
         refreshPlayerGear();
         MGE_LOG_INFO("HollowDescent", "Depth ", d.depth(), " (seed ", m_game->runSeed(), ")\n", d.toString());

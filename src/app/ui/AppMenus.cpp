@@ -31,6 +31,9 @@ namespace hd::app {
         endMenu();
         textIn({{px(x), px(118.0f)}, {m_uiScreen.x - px(2.0f * x), px(80.0f)}}, "Hollow Descent", ink::kGold,
                66.0f, Align::Left, true);
+        if (!m_crashNotice.empty())
+            textIn({{px(x + 4.0f), m_uiScreen.y - px(88.0f)}, {m_uiScreen.x - px(2.0f * x), px(24.0f)}},
+                   m_crashNotice, ink::kWarning, kNoteSize);
         if (m_progress.runs > 0)
             textIn({{px(x + 4.0f), m_uiScreen.y - px(60.0f)}, {px(600.0f), px(24.0f)}},
                    "Runs " + std::to_string(m_progress.runs) + "  ·  Deepest " +
@@ -130,9 +133,20 @@ namespace hd::app {
             stepper("Descent", m_descent, levels, "descent");
             aboutDescent = !m_help.empty();
         }
+        // The seed: random, or the one copied from the end of someone's run
+        RowLook seed;
+        seed.id = "seed";
+        seed.height = 36.0f;
+        seed.value = m_chosenSeed ? std::to_string(*m_chosenSeed) : "Random";
+        const Hit onSeed = row("Seed", seed);
+        if (onSeed.pressed) m_chosenSeed = m_chosenSeed ? std::nullopt : copiedSeed();
         m_look.race = Race(race);
         m_look.female = body == 1;
-        if (aboutDescent) {
+        if (onSeed.chosen) {
+            title = "Seed";
+            text = m_chosenSeed ? "The same abyss as whoever gave you this number"
+                                : "Copy a run's seed, then choose this to play the same abyss";
+        } else if (aboutDescent) {
             title = hd::descentInfo(m_descent).name;
             text = hd::descentInfo(m_descent).description;
             more = m_descent > 1    ? "And every rule of the levels before it"
@@ -300,8 +314,8 @@ namespace hd::app {
         textIn(m_ui.allocate({0.0f, 30.0f * s}), page.speaker, ink::kGold, 22.0f, Align::Left, true);
         // As tall as the whole page from the start, so the slab doesn't grow while it is typed
         const auto lines = mge::ui::wrapText(m_skin.body.font, page.text, m_menuWidth,
-                                             kBodySize * s / m_skin.body.font.size());
-        const Rect r = m_ui.allocate({0.0f, (float(lines.size()) * kBodySize * 1.22f + 10.0f) * s});
+                                             readable(kBodySize) * s / m_skin.body.font.size());
+        const Rect r = m_ui.allocate({0.0f, (float(lines.size()) * readable(kBodySize) * 1.22f + 10.0f) * s});
         paragraph(r, m_speech.visible(), ink::kText, kBodySize);
         const std::string next = m_speech.finished() ? (last ? "Close" : "Continue") : "Reveal";
         const int picked =
@@ -396,28 +410,94 @@ namespace hd::app {
 
     // The end of a run, either way: its summary, another one or the title
     void HollowDescentApp::endMenuFor(const char* id, const std::string& summary, const char* again) {
-        beginMenu(id, Anchor::Center, {420, 0}, Axis::Column, {0, 170});
+        const hd::Game& g = *m_game;
+        const hd::Player& p = g.player();
+        beginMenu(id, Anchor::Center, {620, 0}, Axis::Column, {0, 95});
+        const float s = m_ui.scale();
         wrapped(summary);
         divider();
-        const bool more = option(again), title = option("Title");
+        const int seconds = int(g.time());
+        const std::string clock = std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") +
+                                  std::to_string(seconds % 60);
+        auto line = [&](const char* name, const std::string& value) {
+            const Rect r = m_ui.allocate({0.0f, readable(25.0f) * s});
+            textIn({r.pos, {r.size.x * 0.3f, r.size.y}}, name, ink::kMuted, 18.0f);
+            textIn({r.pos + glm::vec2(r.size.x * 0.3f, 0.0f), {r.size.x * 0.7f, r.size.y}}, value, ink::kText,
+                   18.0f, Align::Right);
+        };
+        line("Who", std::string(hd::raceDef(p.race()).name) + " " + std::string(p.classDef().name) +
+                        (g.descent() > 0 ? "  ·  descent " + std::to_string(g.descent()) : ""));
+        line("Weapon", std::string(p.weaponDef().name) +
+                           (p.weaponLevel() > 0 ? " +" + std::to_string(p.weaponLevel()) : ""));
+        line("Kills", std::to_string(g.kills()));
+        line("Time", clock);
+        std::string fusions, pacts;
+        int made = 0;
+        for (const hd::Relic r : p.relics())
+            if (hd::relicInfo(r).rarity == hd::Rarity::Fusion && ++made)
+                fusions += (fusions.empty() ? "" : ", ") + std::string(hd::relicInfo(r).name);
+        for (int i = 0; i < hd::kPactCount; ++i)
+            if (p.sworn(hd::Pact(i)))
+                pacts += (pacts.empty() ? "" : ", ") + std::string(hd::pactInfo(hd::Pact(i)).name);
+        if (made > 0) line("Fusions", made > 3 ? std::to_string(made) + " made" : fusions);
+        if (!pacts.empty()) line("Pacts", pacts);
+        // The relics, two rows of them at most
+        const std::vector<hd::Relic> relics = p.relics();
+        const float side = 34.0f * s;
+        const int perRow = std::max(1, int(m_menuWidth / side));
+        const int shown = std::min(int(relics.size()), perRow * 2);
+        if (shown > 0) {
+            const int rows = (shown + perRow - 1) / perRow;
+            const Rect r = m_ui.allocate({0.0f, float(rows) * side + 6.0f * s});
+            for (int k = 0; k < shown; ++k) {
+                const int inRow = std::min(perRow, shown - k / perRow * perRow);
+                const float left = r.pos.x + (r.size.x - float(inRow) * side) * 0.5f;
+                drawIcon({{left + float(k % perRow) * side, r.pos.y + 3.0f * s + float(k / perRow) * side},
+                          glm::vec2(side - 3.0f * s)},
+                         relicModel(relics[std::size_t(k)]));
+            }
+        }
+        divider();
+        RowLook seed;
+        seed.id = "copy";
+        seed.value = m_seedCopied ? "Copied" : std::to_string(g.seed());
+        if (row("Copy the seed", seed).pressed) {
+            SDL_SetClipboardText(std::to_string(g.seed()).c_str());
+            m_seedCopied = true;
+        }
+        const int picked = optionsRow({again, "Title"});
         endMenu();
-        if (more) {
+        if (picked == 0) {
             m_pickAct = false;
             m_screen = Screen::ClassSelect;
         }
-        if (title) openTitle();
+        if (picked == 1) openTitle();
+    }
+
+    // A number in the clipboard, if that is all there is in it
+    auto HollowDescentApp::copiedSeed() const -> std::optional<std::uint32_t> {
+        char* text = SDL_GetClipboardText();
+        std::string digits(text ? text : "");
+        SDL_free(text);
+        while (!digits.empty() && std::isspace(static_cast<unsigned char>(digits.back()))) digits.pop_back();
+        if (digits.empty() || digits.size() > 10 ||
+            !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
+            return std::nullopt;
+        const unsigned long long value = std::strtoull(digits.c_str(), nullptr, 10);
+        if (value > 0xffffffffull) return std::nullopt;
+        return std::uint32_t(value);
     }
 
     void HollowDescentApp::deathMenu() {
+        const std::string& cause = m_game->deathCause();
         endMenuFor("dead",
-                   "Fell at depth " + std::to_string(m_game->depth()) + "  ·  " +
-                       std::to_string(m_game->kills()) + " kills",
+                   (cause.empty() ? "Fell" : "Slain by " + cause) + "  ·  depth " +
+                       std::to_string(m_game->depth()),
                    "Descend again");
     }
 
     void HollowDescentApp::victoryMenu() {
-        endMenuFor("victory", "The Hollow Heart is still  ·  " + std::to_string(m_game->kills()) + " kills",
-                   "A new descent");
+        endMenuFor("victory", "The Hollow Heart is still", "A new descent");
     }
 
 } // namespace hd::app

@@ -103,7 +103,12 @@ namespace hd {
         case Interaction::Tablet:
             if (const int idx = nearTablet(); idx >= 0) {
                 const TabletSpawn& t = m_dungeon.tablets()[std::size_t(idx)];
-                m_events.push_back({EventKind::TabletRead, t.position, t.codexId});
+                if (t.lesson >= 0) {
+                    if (!learnt(Lesson(t.lesson))) m_lesson = Lesson(t.lesson);
+                    m_events.push_back({EventKind::LessonRead, t.position, t.lesson});
+                } else {
+                    m_events.push_back({EventKind::TabletRead, t.position, t.codexId});
+                }
             }
             break;
         case Interaction::Bonfire:

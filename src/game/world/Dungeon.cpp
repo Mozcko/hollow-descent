@@ -1,6 +1,7 @@
 #include "game/world/Dungeon.h"
 
 #include "game/world/Encounters.h"
+#include "game/core/Lessons.h"
 
 #include "game/core/Rules.h"
 
@@ -686,6 +687,32 @@ namespace hd {
                 if (!spotIn(m_rooms[ri], 1.1f, p)) continue;
                 const int codexId = (m_depth - 1 + t * 4) % 10;
                 m_tablets.push_back({p, float(rng.nextBounded(4)) * kPi * 0.5f, codexId});
+                m_obstacles.push_back({p + glm::vec3(0.0f, 0.7f, 0.0f), {1.0f, 1.4f, 0.8f}});
+            }
+        }
+        // The lessons: two by the bonfire, then one in each of the nearest rooms with someone to try them on
+        if (m_settings.lessons && m_depth == 1) {
+            std::vector<std::size_t> near;
+            for (std::size_t i = 1; i < m_rooms.size(); ++i)
+                if (m_rooms[i].type == RoomType::Normal) near.push_back(i);
+            const glm::vec3 start = m_rooms[0].center();
+            std::sort(near.begin(), near.end(), [&](std::size_t a, std::size_t b) {
+                return glm::length(m_rooms[a].center() - start) < glm::length(m_rooms[b].center() - start);
+            });
+            for (int k = 0; k < kLessonCount; ++k) {
+                const std::size_t in =
+                    k < 2 || near.empty() ? 0 : near[std::min(std::size_t(k - 2), near.size() - 1)];
+                glm::vec3 p;
+                bool placed = false;
+                glm::vec3 other;
+                for (int tries = 0; tries < 8; ++tries) { // The one furthest from the middle
+                    if (!spotIn(m_rooms[in], 1.0f, other)) continue;
+                    const glm::vec3 c = m_rooms[in].center();
+                    if (!placed || glm::length(other - c) > glm::length(p - c)) p = other;
+                    placed = true;
+                }
+                if (!placed) continue;
+                m_tablets.push_back({p, 0.0f, 0, k});
                 m_obstacles.push_back({p + glm::vec3(0.0f, 0.7f, 0.0f), {1.0f, 1.4f, 0.8f}});
             }
         }

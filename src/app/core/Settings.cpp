@@ -21,6 +21,9 @@ namespace hd {
             f("sensitivity", s.sensitivity);
             f("invert_y", s.invertY);
             f("camera_shake", s.cameraShake);
+            f("flashes", s.flashes);
+            f("text_size", s.textSize);
+            f("lessons", s.lessons);
             f("damage_numbers", s.damageNumbers);
             f("volume", s.volume);
             f("music", s.music);
@@ -101,6 +104,8 @@ namespace hd {
         performance = std::clamp(performance, 0, 2);
         sensitivity = std::clamp(sensitivity, 0.03f, 0.5f);
         cameraShake = std::clamp(cameraShake, 0.0f, 1.0f);
+        flashes = std::clamp(flashes, 0.0f, 1.0f);
+        textSize = std::clamp(textSize, 0, 2);
         for (float* v : {&volume, &music, &effects, &voices}) *v = std::clamp(*v, 0.0f, 1.0f);
         renderScale = std::clamp(renderScale, 0.5f, 1.0f);
         brightness = std::clamp(brightness, 0.5f, 1.8f);

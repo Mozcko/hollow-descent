@@ -255,7 +255,7 @@ namespace hd::app {
         if (m_game->player().health() < m_playerLastHealth) m_playerFlash = 1.0f;
         m_playerLastHealth = m_game->player().health();
         m_playerFlash = std::max(0.0f, m_playerFlash - dt * kFlashFade);
-        p.setFlash(m_registry, glm::vec4(kPlayerFlash, kFlashStrength * m_playerFlash));
+        p.setFlash(m_registry, glm::vec4(kPlayerFlash, kFlashStrength * m_settings.flashes * m_playerFlash));
         p.update(m_registry, dt, pose.position, pose.yaw, raceBuild(m_game->player().race()));
 
         while (m_enemyViews.size() < m_game->enemies().size()) addEnemyView(); // Summoned minions
@@ -276,7 +276,8 @@ namespace hd::app {
             else
                 a.playUpper(-1, 0.0f, false, 0.0f, 0.15f);
             v.flash = std::max(0.0f, v.flash - dt * kFlashFade);
-            a.setFlash(m_registry, glm::vec4(1.0f, 1.0f, 1.0f, kFlashStrength * v.flash));
+            a.setFlash(m_registry,
+                       glm::vec4(1.0f, 1.0f, 1.0f, kFlashStrength * m_settings.flashes * v.flash));
             const int attack = attackClip(a, e, v.zombie);
             const float d = a.duration(attack);
             const bool dash = e.ability == Ability::Dash;

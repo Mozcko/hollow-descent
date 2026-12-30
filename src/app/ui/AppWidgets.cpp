@@ -8,6 +8,12 @@ namespace hd::app {
     using mge::ui::Rect;
     using mge::ui::Size;
 
+    // A text's size under the player's "Text size"
+    auto HollowDescentApp::readable(float size) const -> float {
+        static constexpr float kSizes[] = {1.0f, 1.15f, 1.3f};
+        return size * kSizes[std::clamp(m_settings.textSize, 0, 2)];
+    }
+
     // Pixels scaled by the UI size setting (every UI measure goes through this)
     auto HollowDescentApp::px(float v) const -> float {
         return v * m_uiScale;
@@ -69,7 +75,7 @@ namespace hd::app {
                                   Align align, bool title) {
         if (text.empty() || r.size.x <= 0.0f) return;
         const mge::Font& font = title ? m_skin.title.font : m_skin.body.font;
-        float scale = size * m_ui.scale() / font.size();
+        float scale = readable(size) * m_ui.scale() / font.size();
         float width = mge::ui::lineWidth(font, text, scale);
         if (width > r.size.x) {
             scale *= r.size.x / width;
@@ -86,8 +92,8 @@ namespace hd::app {
     // Wrapped text from the top of a rect; returns its height
     auto HollowDescentApp::paragraph(const Rect& r, std::string_view text, const glm::vec4& colour,
                                      float size, Align align) -> float {
-        const float line = size * 1.22f * m_ui.scale();
-        const float scale = size * m_ui.scale() / m_skin.body.font.size();
+        const float line = readable(size) * 1.22f * m_ui.scale();
+        const float scale = readable(size) * m_ui.scale() / m_skin.body.font.size();
         float y = 0.0f;
         for (const std::string& l : mge::ui::wrapText(m_skin.body.font, text, r.size.x, scale)) {
             textIn({r.pos + glm::vec2(0.0f, y), {r.size.x, line}}, l, colour, size, align);
@@ -102,7 +108,7 @@ namespace hd::app {
         o.wrap = true;
         o.muted = true;
         if (centered) o.align = Align::Center;
-        m_ui.setFont(&m_skin.body.font, kNoteSize);
+        m_ui.setFont(&m_skin.body.font, readable(kNoteSize));
         m_ui.label(text, o);
         m_ui.setFont(&m_skin.body.font, kBodySize);
     }
@@ -113,7 +119,9 @@ namespace hd::app {
         o.wrap = true;
         o.align = Align::Center;
         o.color = colour;
+        m_ui.setFont(&m_skin.body.font, readable(kBodySize));
         m_ui.label(text, o);
+        m_ui.setFont(&m_skin.body.font, kBodySize);
     }
 
     // A menu's name, over a thin gold line with the lozenge in its middle
@@ -159,7 +167,8 @@ namespace hd::app {
         mge::InputGlyph glyph = mge::inputGlyph(m_platform->actions(), m_platform->input(), action);
         // The triggers are axes, which no binding names
         if (const std::string_view name(action);
-            (name == "Skill") && m_platform->input().lastUsedDevice() == mge::InputDevice::Gamepad)
+            name == "Skill" && glyph.shape == mge::InputGlyph::Shape::None &&
+            m_platform->input().lastUsedDevice() == mge::InputDevice::Gamepad)
             glyph = {mge::InputGlyph::Shape::Shoulder, mge::InputGlyph::Symbol::None, "LT"};
         m_ui.drawGlyph(centre, height, glyph, alpha);
         m_ui.style().panel = panel;
@@ -233,7 +242,8 @@ namespace hd::app {
 
     // An option of a menu: its icon, its name over a note, and a value at the right
     auto HollowDescentApp::row(const std::string& label, const RowLook& look) -> Hit {
-        const float height = look.height > 0.0f ? look.height : look.note.empty() ? 36.0f : 48.0f;
+        float height = look.height > 0.0f ? look.height : look.note.empty() ? 36.0f : 48.0f;
+        if (!look.note.empty()) height = readable(height); // Two lines need the room
         const Hit h = hit(look.id.empty() ? label : look.id, height, look.width);
         const float s = m_ui.scale();
         Rect r = rowBack(h, look.marked);
@@ -247,8 +257,8 @@ namespace hd::app {
         }
         if (!look.value.empty()) {
             const float w = r.size.x * 0.4f;
-            const float needs =
-                mge::ui::lineWidth(m_skin.body.font, look.value, kBodySize * s / m_skin.body.font.size());
+            const float needs = mge::ui::lineWidth(m_skin.body.font, look.value,
+                                                   readable(kBodySize) * s / m_skin.body.font.size());
             const float took = std::min(w, needs + 2.0f * s);
             textIn({{r.max().x - took, r.pos.y}, {took, r.size.y}}, look.value, look.valueColour, kBodySize,
                    Align::Right);
@@ -314,7 +324,7 @@ namespace hd::app {
         if (count == 0) return false;
         index = std::clamp(index, 0, count - 1);
         const float s = m_ui.scale();
-        const float scale = kBodySize * s / m_skin.body.font.size();
+        const float scale = readable(kBodySize) * s / m_skin.body.font.size();
         const float width =
             std::min(mge::ui::lineWidth(m_skin.body.font, names[std::size_t(index)], scale), r.size.x * 0.8f);
         const float arrow = 7.0f * s, gap = 12.0f * s;

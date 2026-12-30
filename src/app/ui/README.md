@@ -6,6 +6,7 @@
 | `AppWidgets.cpp` | The widgets every menu uses: slabs that shrink to fit, `row`, `stepper`, `toggle`, `valueSlider`, `tabs`, text and icons. |
 | `AppHud.cpp` | `drawUi` (all the 2D for the current screen), the play HUD (bars with a ghost of recent damage, creatures' bars in sight, lock-on mark, held items, relics, souls, boss bar, prompts), the minimap and big map, banners, the performance overlay. |
 | `AppMenus.cpp` | Title (over a floor of its own, `openTitle` in `core/App.cpp`), prologue, class select, the choice of three as cards, pause, dialogue, codex, death, victory. |
+| `AppControls.cpp` | The keys the player chooses: their rows, waiting for a new one (whoever had it takes the old), `controls.cfg`, and `withKeys` (`{Roll}` in a text becomes its key). |
 | `AppSettingsMenu.cpp` | The settings' tabs, and how they reach the window, the renderers and the mixer. |
 | `AppRunMenus.cpp` | Menus inside a run: bonfire (levels), inventory (with the hero turning beside it), forge, shops (soul altar and Peddler). |
 

@@ -379,6 +379,21 @@ namespace hd::app {
             startDialogue(std::move(d), VoiceProfile::Tablet, Screen::Game);
             break;
         }
+        case EventKind::LessonRead: {
+            const hd::LessonInfo info = hd::lessonInfo(hd::Lesson(e.value));
+            m_lessonText = withKeys(info.text); // The page only points to it
+            hd::lore::Dialogue d;
+            d.codexUnlock = -1;
+            d.pages.push_back({info.title, m_lessonText});
+            startDialogue(std::move(d), VoiceProfile::Tablet, Screen::Game);
+            break;
+        }
+        case EventKind::LessonLearned:
+            showMessage("Learnt: " + std::string(hd::lessonInfo(hd::Lesson(e.value)).title) + ". " +
+                            std::to_string(hd::kLessonSouls) + " souls",
+                        3.5f);
+            play(m_sndRelic, 0.5f);
+            break;
         case EventKind::PlayerDied:
             slowMotion(0.25f, 1.2f);
             m_camera.clearLockOn();

@@ -23,6 +23,7 @@ namespace hd {
     void Game::hitPlayer(float damage, const glm::vec3& from, bool unblockable, int attacker) {
         if (m_player.m_action == PlayerAction::Roll && m_player.invulnerable() && !m_player.m_dodged) {
             m_player.m_dodged = true; // Once a roll
+            learn(Lesson::Dodge);
             if (m_player.hasRelic(Relic::StillWinter))
                 afflictNear(m_player.m_position, rules.status.relicRadius, Status::Frost);
         }
@@ -64,6 +65,7 @@ namespace hd {
             // Where the weapon met the guard: at arm's length in front of the hero
             m_events.push_back(
                 {EventKind::Parried, m_player.m_position + away * 0.7f + glm::vec3(0.0f, 1.35f, 0.0f)});
+            learn(Lesson::Parry);
             thorns(damage);
             if (m_player.hasRelic(Relic::CrimsonRiposte))
                 for (int k = 0; k < 3; ++k) applyWeaponStatus(std::size_t(attacker), Status::Bleed);
@@ -82,6 +84,7 @@ namespace hd {
                 m_player.m_health =
                     std::max(1.0f, m_player.m_health - damage * shield.chip); // Chip damage never kills
                 m_events.push_back({EventKind::Blocked, m_player.m_position, int(damage)});
+                learn(Lesson::Block);
                 thorns(damage);
                 return;
             }
@@ -140,6 +143,14 @@ namespace hd {
     // fan), or a melee swing that checks every enemy and breakable prop in reach during the active frames
     // (hitStart..hitEnd of the AttackDef, Rules.h). At the end of the attack, a buffered light continues the
     // combo, otherwise back to Move.
+    void Game::learn(Lesson l) {
+        if (m_lesson != l) return;
+        m_lesson = Lesson::Count;
+        m_learnt[std::size_t(l)] = true;
+        m_player.m_souls += kLessonSouls;
+        m_events.push_back({EventKind::LessonLearned, m_player.m_position, int(l)});
+    }
+
     int Game::backstabTarget(float yaw) const {
         const PlayerRules& pr = rules.player;
         int best = -1;
@@ -171,6 +182,7 @@ namespace hd {
         // Held from now on: whether it had noticed the hero is kept for the damage
         e.caughtUnaware = !e.aggressive();
         e.state = EnemyState::Backstabbed;
+        learn(Lesson::Backstab);
         e.timer = 0.0f;
         e.knockback = glm::vec3(0.0f);
         e.path.clear();

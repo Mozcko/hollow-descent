@@ -86,6 +86,7 @@ mge_add_game(hollow_descent
         src/app/core/AppInput.cpp
         src/app/world/AppWorld.cpp
         src/app/core/AppEvents.cpp
+        src/app/core/AppReports.cpp
         src/app/animation/AppAnimation.cpp
         src/app/animation/AppSwings.cpp
         src/app/render/AppAtmosphere.cpp
@@ -94,6 +95,7 @@ mge_add_game(hollow_descent
         src/app/render/AppTrails.cpp
         src/app/ui/AppHud.cpp
         src/app/ui/AppMenus.cpp
+        src/app/ui/AppControls.cpp
         src/app/ui/AppSettingsMenu.cpp
         src/app/ui/AppWidgets.cpp
         src/app/ui/UiSkin.h
@@ -120,7 +122,8 @@ hd_warnings(hollow_descent)
 # Our own post-processing pass (src/app/render/shaders): GLSL compiled into an embedded header
 mge_add_shaders(hollow_descent SHADERS src/app/render/shaders/dungeon_sight.frag
     src/app/render/shaders/character_rim.frag)
-target_compile_definitions(hollow_descent PRIVATE HD_SOURCE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+target_compile_definitions(hollow_descent PRIVATE HD_SOURCE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    HD_VERSION="${PROJECT_VERSION}")
 
 # Unit tests (doctest, headless)
 option(HD_BUILD_TESTS "Build the unit tests" ON)

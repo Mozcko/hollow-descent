@@ -46,7 +46,12 @@ namespace hd::app {
         m_saveFile = mge::userDataPath("hollow-descent", "hollow-descent") / "progress.sav";
         if (!m_headless) hd::Progress::load(m_saveFile, m_progress);
         m_settingsFile = m_saveFile.parent_path() / "settings.cfg";
-        if (!m_headless) m_settings.load(m_settingsFile);
+        if (!m_headless) {
+            startReports(m_saveFile.parent_path());
+            m_settings.load(m_settingsFile);
+            m_controlsFile = m_saveFile.parent_path() / "controls.cfg";
+            loadControls(m_controlsFile);
+        }
         if (const char* file = std::getenv("HD_SETTINGS"))
             m_settings.load(file);                                    // Debug: a copy, never saved
         if (std::getenv("HD_WINDOW")) m_settings.resolution = {0, 0}; // The debug size wins
@@ -127,6 +132,10 @@ namespace hd::app {
                         m_game->setPlayer(c.position + glm::vec3(0.0f, 0.0f, 1.5f), glm::pi<float>());
                         break;
                     }
+            if (const char* lesson = std::getenv("HD_LESSON")) // Before the tablet of that lesson
+                for (const hd::TabletSpawn& tab : m_game->dungeon().tablets())
+                    if (tab.lesson == std::atoi(lesson))
+                        m_game->setPlayer(tab.position + glm::vec3(0.0f, 0.0f, 1.2f), glm::pi<float>());
             if (const char* screen = std::getenv("HD_SCREEN")) openScreen(std::atoi(screen));
         } else {
             openTitle();
@@ -230,7 +239,7 @@ namespace hd::app {
         m_bossSpeech.update(dt, m_audio);
         if (m_bossLineTimer > 0.0f) m_bossLineTimer = std::max(0.0f, m_bossLineTimer - dt);
         // Escape / Start: back out of the current screen
-        if (m_platform->wasActionPressed("Pause")) {
+        if (m_rebinding < 0 && m_platform->wasActionPressed("Pause")) {
             if (m_screen == Screen::Game)
                 m_screen = Screen::Pause;
             else if (m_screen == Screen::Pause || m_screen == Screen::Bonfire || m_screen == Screen::Forge ||
@@ -615,13 +624,14 @@ namespace hd::app {
         m_class = playerClass;
         if (const char* level = std::getenv("HD_DESCENT"))
             m_descent = std::clamp(std::atoi(level), 0, hd::kDescentLevels);
-        std::uint32_t seed = m_progress.nextRunSeed();
+        std::uint32_t seed = m_chosenSeed.value_or(m_progress.nextRunSeed());
+        m_seedCopied = false;
         if (const char* forced = std::getenv("HD_SEED"))
             seed = std::uint32_t(std::strtoul(forced, nullptr, 10));
         ++m_progress.runs;
         saveProgress();
-        m_game =
-            std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race, m_descent});
+        m_game = std::make_unique<hd::Game>(seed, hd::RunConfig{playerClass, startAct, m_look.race, m_descent,
+                                                                m_settings.lessons && !m_demo});
         if (const char* weapon = std::getenv("HD_WEAPON"))
             m_game->giveWeapon(hd::WeaponId(std::clamp(std::atoi(weapon), 0, hd::kWeaponCount - 1)));
         if (const char* set =
@@ -763,7 +773,7 @@ namespace hd::app {
     // The rules queued a relic choice: show it
     void HollowDescentApp::openRelicChoice() {
         if (m_demo) {
-            m_game->chooseRelic(0);
+            m_bot.manage(*m_game);
             return;
         }
         m_screen = Screen::Relic;

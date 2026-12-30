@@ -161,3 +161,55 @@ TEST_CASE("The bot plays: it clears its way and its runs end somewhere") {
     CHECK(kills > 10);
     CHECK(deepest >= 1);
 }
+
+TEST_CASE("The first floor teaches only when asked, and a lesson is learnt by doing it") {
+    const Game silent(4);
+    for (const TabletSpawn& t : silent.dungeon().tablets()) CHECK(t.lesson < 0);
+    RunConfig config;
+    config.lessons = true;
+    Game g(4, config);
+    std::vector<bool> found(std::size_t(kLessonCount), false);
+    int dodge = -1;
+    for (std::size_t i = 0; i < g.dungeon().tablets().size(); ++i) {
+        const TabletSpawn& t = g.dungeon().tablets()[i];
+        if (t.lesson < 0) continue;
+        found[std::size_t(t.lesson)] = true;
+        if (t.lesson == int(Lesson::Dodge)) dodge = int(i);
+    }
+    for (const bool f : found) CHECK(f);
+    // The rest of the floor is the same
+    CHECK(g.enemies().size() == silent.enemies().size());
+    CHECK(g.dungeon().rooms().size() == silent.dungeon().rooms().size());
+    REQUIRE(dodge >= 0);
+    g.clearEnemies();
+    const glm::vec3 tablet = g.dungeon().tablets()[std::size_t(dodge)].position;
+    g.setPlayer(tablet + glm::vec3(0.0f, 0.0f, 1.2f), 3.14f);
+    if (g.interaction() == Game::Interaction::Tablet) {
+        g.step(interact());
+        CHECK(g.lesson() == Lesson::Dodge);
+        CHECK_FALSE(g.learnt(Lesson::Dodge));
+    }
+    // The backstab one, done
+    for (const TabletSpawn& t : g.dungeon().tablets()) {
+        if (t.lesson != int(Lesson::Backstab)) continue;
+        for (const glm::vec3 side : {glm::vec3(0, 0, 1.3f), glm::vec3(0, 0, -1.3f), glm::vec3(1.3f, 0, 0)}) {
+            g.setPlayer(t.position + side, 0.0f);
+            if (g.lesson() != Lesson::Backstab && g.interaction() == Game::Interaction::Tablet)
+                g.step(interact());
+        }
+        REQUIRE(g.lesson() == Lesson::Backstab);
+        g.setPlayer(g.dungeon().trapdoor(), 0.0f); // Room to do it
+        g.addEnemy(EnemyKind::Warrior, g.player().position() + glm::vec3(0.0f, 0.0f, 1.6f), 0.0f);
+        const int souls = g.player().souls();
+        Input strike;
+        strike.light = true;
+        g.step(strike);
+        CHECK(g.learnt(Lesson::Backstab));
+        CHECK(g.lesson() == Lesson::Count);
+        CHECK(g.player().souls() == souls + kLessonSouls);
+        break;
+    }
+    g.startFloor(2);
+    CHECK(g.lesson() == Lesson::Count);
+    for (const TabletSpawn& t : g.dungeon().tablets()) CHECK(t.lesson < 0);
+}

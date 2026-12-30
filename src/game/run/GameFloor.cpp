@@ -24,6 +24,8 @@ namespace hd {
             settings.eliteChance *= 2.0f;
         }
         if (descends(Descent::CrowdedHalls)) settings.extraThreat = 2;
+        settings.lessons = m_config.lessons;
+        m_lesson = Lesson::Count;
         settings.doubleElites = descends(Descent::TwiceMarked);
         m_dungeon = Dungeon::generate(m_runSeed, depth, settings);
         m_challengeRoom = -1;

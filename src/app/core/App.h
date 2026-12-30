@@ -584,6 +584,20 @@ namespace hd::app {
         void lozenge(const glm::vec2& centre, float size, const glm::vec4& tint = glm::vec4(1.0f));
         void drawIcon(const mge::ui::Rect& r, const std::string& model,
                       const glm::vec4& tint = glm::vec4(1.0f));
+        auto readable(float size) const -> float;
+        // Keys (AppControls.cpp)
+        auto boundTo(const std::string& action, bool pad) const -> std::string;
+        auto withKeys(std::string_view text) const -> std::string;
+        void keySettings();
+        auto captureControl() -> bool;
+        void rebind(const std::string& action, int direction, const mge::InputBinding& to);
+        void saveControls() const;
+        void loadControls(const std::filesystem::path& file);
+        void accessSettings();
+        auto copiedSeed() const -> std::optional<std::uint32_t>;
+        // Log and crash reports (AppReports.cpp)
+        void startReports(const std::filesystem::path& folder);
+        void noteRun();
         void keyGlyph(const glm::vec2& centre, float height, const char* action, float alpha = 1.0f);
         static std::string consumableModel(hd::Consumable c);
         std::string offerModel(const hd::Offer& offer) const;
@@ -966,6 +980,13 @@ namespace hd::app {
         bool m_appliedFullscreen = false;     // The window opens in a window
         std::filesystem::path m_settingsFile;
         bool m_settingsFromTitle = false;
+        std::optional<std::uint32_t> m_chosenSeed;
+        bool m_seedCopied = false;
+        int m_rebinding = -1; // The control waiting for its new key (AppControls.cpp)
+        bool m_rebindWait = false;
+        std::filesystem::path m_controlsFile, m_crashFolder;
+        std::string m_crashNotice; // On the title, after a crash
+        std::string m_lessonText;
         int m_descent = 0; // The descent level chosen
         bool m_pickAct = false;
         bool m_bigMap = false;

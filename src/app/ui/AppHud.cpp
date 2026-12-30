@@ -24,8 +24,9 @@ namespace hd::app {
     // A line of text over a dark band that fades out at both ends (prompts, messages): no panel while playing
     void HollowDescentApp::hudLine(float y, const std::string& text, const char* action) {
         const float s = m_uiScale;
-        const float width = mge::ui::lineWidth(m_skin.body.font, text, 20.0f * s / m_skin.body.font.size());
-        const float height = 34.0f * s;
+        const float width =
+            mge::ui::lineWidth(m_skin.body.font, text, readable(20.0f) * s / m_skin.body.font.size());
+        const float height = readable(34.0f) * s;
         const mge::InputGlyph glyph =
             action ? mge::inputGlyph(m_platform->actions(), m_platform->input(), action) : mge::InputGlyph{};
         const float key = action ? m_ui.glyphSize(glyph, 28.0f * s).x + 12.0f * s : 0.0f;
@@ -52,7 +53,9 @@ namespace hd::app {
         applySkin();
         m_help.clear();
         const bool menu = m_screen != Screen::Game;
-        mge::ui::UiInput input = menu ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{};
+        const bool choosingKey = captureControl();
+        mge::ui::UiInput input =
+            menu && !choosingKey ? mge::ui::uiInputFrom(m_platform->input()) : mge::ui::UiInput{};
         // A menu that opens in the middle of a fight ignores the buttons being mashed for a moment
         if (m_screen != m_shownScreen) {
             if (m_shownScreen == Screen::Game) m_menuGuard = 0.3f;
@@ -418,6 +421,8 @@ namespace hd::app {
             if (!prompt.empty()) hudLine(screen.y - px(150.0f), prompt, "Interact");
         }
         if (m_messageTimer > 0.0f) hudLine(px(130.0f), m_message, nullptr);
+        if (g.lesson() != hd::Lesson::Count && m_screen == Screen::Game && !g.player().dead())
+            hudLine(px(88.0f), withKeys(hd::lessonInfo(g.lesson()).goal), nullptr);
     }
 
     // Top left: health, stamina, what is running, and the relics with their copies

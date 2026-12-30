@@ -7,8 +7,8 @@ namespace hd::app {
     void HollowDescentApp::settingsMenu() {
         beginMenu("settings", mge::ui::Anchor::Center, {800, 0});
         menuTitle("Settings");
-        static const std::vector<std::string> kTabs{"General",  "Graphics",  "Sound",
-                                                    "Controls", "Interface", "Advanced"};
+        static const std::vector<std::string> kTabs{"General",   "Graphics", "Sound",   "Controls",
+                                                    "Interface", "Access",   "Advanced"};
         tabs(m_settingsTab, kTabs);
         m_ui.beginScroll("settings", 283.0f); // Seven rows, whatever the tab, so the slab keeps its size
         bool graphics = false;
@@ -18,6 +18,7 @@ namespace hd::app {
         case 2: soundSettings(); break;
         case 3: controlSettings(); break;
         case 4: interfaceSettings(); break;
+        case 5: accessSettings(); break;
         default: graphics = advancedSettings(); break;
         }
         m_ui.endScroll();
@@ -103,15 +104,27 @@ namespace hd::app {
         valueSlider("Camera sensitivity", st.sensitivity, 0.03f, 0.5f, 0.01f, percent(st.sensitivity / 0.15f),
                     "How fast the camera turns");
         toggle("Invert Y", st.invertY, "Up looks down");
+        keySettings();
+    }
+
+    // What makes the game easier to see, read and bear
+    void HollowDescentApp::accessSettings() {
+        hd::Settings& st = m_settings;
         valueSlider("Camera shake", st.cameraShake, 0.0f, 1.0f, 0.1f, percent(st.cameraShake),
                     "How much heavy blows shake the picture");
+        valueSlider("Flashes", st.flashes, 0.0f, 1.0f, 0.1f, percent(st.flashes),
+                    "The white flash of a body that is struck");
+        stepper("Text size", st.textSize, {"Normal", "Large", "Larger"},
+                "The text alone. Interface size makes everything bigger");
+        toggle("First floor lessons", st.lessons,
+               "Tablets on the first floor teach to dodge, block, parry and backstab");
+        toggle("Damage numbers", st.damageNumbers, "How much each of your blows takes");
     }
 
     void HollowDescentApp::interfaceSettings() {
         std::vector<std::string> sizes;
         for (const UiSize& size : kUiSizes) sizes.emplace_back(size.name);
         stepper("Interface size", m_settings.uiSize, sizes, "Bars, menus and text");
-        toggle("Damage numbers", m_settings.damageNumbers, "How much each of your blows takes");
         static const std::vector<std::string> kPerf{"Off", "FPS", "Detailed"};
         stepper("Performance", m_settings.performance, kPerf, "Shows the frame rate at the top");
     }

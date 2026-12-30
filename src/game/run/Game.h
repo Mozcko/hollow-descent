@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/core/Lessons.h"
 #include "game/world/Dungeon.h"
 #include "game/enemies/Enemy.h"
 #include "game/player/Player.h"
@@ -33,7 +34,8 @@ namespace hd {
         PlayerClass playerClass = PlayerClass::Knight;
         int startAct = 0; // Later acts start with relic picks and souls to catch up
         Race race = Race::Human;
-        int descent = 0; // The descent level (core/Risk.h): 0..kDescentLevels
+        int descent = 0;      // The descent level (core/Risk.h): 0..kDescentLevels
+        bool lessons = false; // The first floor's tablets teach (core/Lessons.h)
     };
 
     struct Input {
@@ -185,7 +187,9 @@ namespace hd {
         ConsumableUsed,  // value = Consumable (thrown ones: when they leave the hand)
         NoConsumable,    // The button with nothing selected
         NpcTalked,       // value = lore::NpcKind
-        TabletRead       // value = codexId (0..9)
+        TabletRead,      // value = codexId (0..9)
+        LessonRead,      // value = Lesson
+        LessonLearned    // value = Lesson
     };
     // Something for sale at a soul altar or the Peddler
     struct ShopItem {
@@ -231,6 +235,9 @@ namespace hd {
         // What the last blow the hero took came from ("Bone Lancer", "spikes"): what ended a lost run
         const std::string& deathCause() const { return m_lastHurt; }
         int descent() const { return m_config.descent; }
+        std::uint32_t seed() const { return m_runSeed; }
+        Lesson lesson() const { return m_lesson; } // The one being learnt (Count: none)
+        bool learnt(Lesson l) const { return m_learnt[std::size_t(l)]; }
         bool descends(Descent rule) const { return m_config.descent >= int(rule); }
         int lessons() const { return m_depth + (descends(Descent::LongMemory) ? 1 : 0); } // What they know
         int challengeRoom() const { return m_challengeRoom; } // -1: none is being fought
@@ -380,6 +387,7 @@ namespace hd {
         void breakProp(int prop);
         // GameRisk.cpp: challenge rooms, curses, pacts
         void startChallenge(int room);
+        void learn(Lesson l); // Done against a creature, while it was the goal
         void updateChallenge();
         void sendWave();
         void curse(std::uint32_t salt);
@@ -443,6 +451,8 @@ namespace hd {
         int m_boss = -1;
         bool m_bossFight = false;
         std::string m_lastHurt;
+        Lesson m_lesson = Lesson::Count;
+        std::array<bool, kLessonCount> m_learnt{};
         int m_challengeRoom = -1, m_challengeWave = 0;
         float m_challengeTimer = 0.0f;
         int m_secondWindsUsed = 0;                    // This floor

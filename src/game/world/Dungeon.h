@@ -124,6 +124,7 @@ namespace hd {
         glm::vec3 position{0.0f};
         float yaw = 0.0f;
         int codexId = 0;
+        int lesson = -1; // One of the first floor's lessons (core/Lessons.h) instead of the codex
     };
 
     // A 4 × 4 m tile of spikes that rises and sinks in a cycle
@@ -167,6 +168,7 @@ namespace hd {
         int elitesFromAct = 1;     // The first stratum with elites
         float eliteChance = 0.08f; // Per room and stratum
         bool doubleElites = false; // All of them carry two modifiers
+        bool lessons = false;      // The first floor teaches
         int extraThreat = 0;       // In every room's budget
         float extraLoops = 0.3f;   // Chance per room of a second corridor (loops instead of a tree)
 
