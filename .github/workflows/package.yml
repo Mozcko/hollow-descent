@@ -15,7 +15,7 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libglm-dev libstb-dev glslang-tools mesa-vulkan-drivers \
+          sudo apt-get install -y ninja-build libglm-dev libstb-dev glslang-tools mesa-vulkan-drivers xvfb \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
             libwayland-dev libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
             libudev-dev libdbus-1-dev
@@ -27,13 +27,13 @@ jobs:
         run: |
           cmake --install build-package --component game --strip --prefix "$PWD/out/hollow-descent"
           tar -C out -czf hollow-descent-linux-x86_64.tar.gz hollow-descent
-      - name: Unpack and start it
-        env: { SDL_VIDEODRIVER: offscreen, SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
+      - name: Unpack and start it (on a virtual screen, with software Vulkan)
+        env: { SDL_VIDEODRIVER: x11, SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
         run: |
           set -o pipefail
           mkdir "$RUNNER_TEMP/try" && tar -C "$RUNNER_TEMP/try" -xzf hollow-descent-linux-x86_64.tar.gz
           mv assets assets-hidden # Only what is in the package
-          cd / && "$RUNNER_TEMP/try/hollow-descent/hollow_descent" | tee "$RUNNER_TEMP/log.txt"
+          cd / && xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/try/hollow-descent/hollow_descent" | tee "$RUNNER_TEMP/log.txt"
           ! grep -E "\[(ERROR|FATAL)" "$RUNNER_TEMP/log.txt"
       - uses: actions/upload-artifact@v4
         with: { name: hollow-descent-linux, path: hollow-descent-linux-x86_64.tar.gz, compression-level: 0 }
@@ -61,13 +61,16 @@ jobs:
         run: |
           cmake --install build-package --component game --strip --prefix "$PWD/out/hollow-descent"
           (cd out && zip -qr ../hollow-descent-windows-x86_64.zip hollow-descent)
-          objdump -p out/hollow-descent/hollow_descent.exe | grep "DLL Name"
+          objdump -p out/hollow-descent/hollow_descent.exe | awk '/DLL Name/ {print $3}' | tee dlls.txt
+          ! grep -E "^lib" dlls.txt # Nothing a player would have to install
       - name: Unpack and start it (software Vulkan)
-        env: { SDL_VIDEODRIVER: offscreen, SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
+        env: { SDL_AUDIODRIVER: dummy, MGE_MAX_FRAMES: "120" }
         run: |
           set -o pipefail
           mkdir -p /tmp/try && unzip -q hollow-descent-windows-x86_64.zip -d /tmp/try
           mv assets assets-hidden
+          # A player's graphics driver brings vulkan-1.dll; here MSYS2's, only for this try
+          [ -f /ucrt64/bin/vulkan-1.dll ] || cp /ucrt64/bin/libvulkan-1.dll /ucrt64/bin/vulkan-1.dll
           export VK_DRIVER_FILES=$(cygpath -w "$(ls /ucrt64/share/vulkan/icd.d/lvp_icd*.json)")
           cd /tmp && try/hollow-descent/hollow_descent.exe | tee log.txt
           ! grep -E "\[(ERROR|FATAL)" log.txt

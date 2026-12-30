@@ -9,6 +9,8 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   (`-Wall -Wextra -Wshadow`; `ci` preset adds `-Werror`). Format with `.clang-format`.
 - `dev` is Debug with asserts, at `-O2` (nearly as fast as release; the window title says so), and the owner plays it: measure performance on `release` (`./build-release/hollow_descent`) with
   `HD_BENCH=1` (demo run, no vsync unless capped with `MGE_MAX_FPS=n`, logs game time against real time, fps / frame / update / render / culling every 2 s).
+- Packages (Windows and Linux): the `package` preset (`HD_PACKAGE`: only the `assets/` beside the executable) and
+  `.github/workflows/package.yml`; `packaging/PLAY.txt` is what a tester reads.
 - The engine comes from FetchContent `v2.1.1`, or a local checkout:
   `-DFETCHCONTENT_SOURCE_DIR_MGE=$HOME/Documents/GitHub/miniGameEngine` (keep it on the `v2.1.1` tag or newer).
   Engine changes belong in that repo (its own CLAUDE.md, PRs, CI), not here.

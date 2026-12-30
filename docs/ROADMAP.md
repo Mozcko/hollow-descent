@@ -86,6 +86,8 @@
 - Engine gaps (fix in miniGameEngine, not here): glTF upload decodes every image even if unused. Closed by v2.1.0 and
   not used here yet: textures shared between models (`TextureCache`), morph targets and faces (`Face`).
 
+- Alpha for testers (2026-12-30): lessons on the first floor's tablets, the end of a run told with its seed, keys to choose,
+  an Access tab, `log.txt` and crash reports in the player's folder, packages for Windows and Linux.
 - Room events and champions (2026-12-30): one or two of eight things to try on most floors (spring, blood basin, urns, fallen
   delver, cracked anvil, scales, nest, caged echo), and a champion on floors 2, 4, 6 and 7: a creature of the floor, 1.3 times
   the size, marked (twice from stratum III), whose death opens the golden chest and offers a rare relic. To judge in play.

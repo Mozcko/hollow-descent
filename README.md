@@ -111,6 +111,10 @@ To build against a local engine checkout: `cmake --preset dev -DFETCHCONTENT_SOU
 Debug variables: `HD_DEMO=1` (plays by itself), `HD_DEPTH=n` (start on floor n), `HD_CLASS=0..3`, `HD_RACE=0..2`, `HD_FEMALE=1`, `HD_SEED=n`, `HD_WEAPON=0..10`, `HD_SHOWCASE=1`, `HD_CAPTURE=shot.png`
 with `HD_CAPTURE_FRAME=n` (save a frame and quit). Headless: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy`.
 
+**Packages to download.** `.github/workflows/package.yml` builds one for Windows and one for Linux (Actions → Package → Run
+workflow, or a tag `v*`), tests the rules in both, and starts each package before keeping it as an artifact. By hand:
+`cmake --preset package && cmake --build --preset package && cmake --install build-package --component game --prefix <folder>`.
+
 ## Layout
 
 The code is organised by system, and every folder under `src/` has a README with diagrams: start at
