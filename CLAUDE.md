@@ -22,7 +22,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Every folder under `src/` has a `README.md` (what it holds, how its parts talk, Mermaid diagrams): read the
   folder's README before changing it, and keep it true when the code changes.
 - `src/game/` – the rules, headless and deterministic at 60 Hz (no GPU, fully tested), by system:
-  `core/` (`Types.h` enums, `Rules.h` all the numbers, `Weapons.h` the weapons and their 16 families (movesets), `Lore.h` in-game text, `GameMath.h`), `run/` (`Game`: the
+  `core/` (`Types.h` enums, `Rules.h` all the numbers, `Weapons.h` the weapons and their 16 families (movesets), `Skills.h` the weapon skills, `Lore.h` in-game text, `GameMath.h`), `run/` (`Game`: the
   run, coordinates the hero and the world; split by area in `Game*.cpp`: floors, relics, items and shops,
   interaction, combat, enemies), `player/` (`Player`: stats, gear, inventory, its state machine), `enemies/`
   (`Enemy`, the shared AI, and one subclass per creature: its attack choice, follow-ups, summons), `world/`

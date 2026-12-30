@@ -25,6 +25,7 @@ namespace hd {
         Backstab, // From behind a creature: one long thrust, invulnerable (the target is the riposte's)
         Hit,
         GuardBreak,
+        Skill,        // The weapon's own blow (core/Skills.h)
         Parry,        // Block + light: deflects a blow in its window, else open until it ends
         ParrySuccess, // The blow met: a moment open to the riposte (or a roll)
         Flask,
@@ -121,6 +122,7 @@ namespace hd {
         bool meetsRequirements(WeaponId w) const;
         DamageType weaponDamageType() const; // Magic for staffs and wands
         float damageMultiplier(DamageType type = DamageType::Physical) const;
+        const SkillDef& skill() const { return skillDef(weapon(), weaponDef().family); }
         const AttackDef& currentAttack() const;
         float attackDamage(const AttackDef& a) const;
         float attackCost(const AttackDef& a) const;
@@ -198,6 +200,7 @@ namespace hd {
         float m_sinceRoll = 10.0f; // Seconds since the last roll ended
         bool m_charging = false;   // The heavy held back
         float m_charge = 0.0f;
+        int m_skillBlow = 0; // Which of the skill's blows is landing
         // A spell's bolt leaves once per cast
         bool m_projectileFired = false;
         // The enemy being riposted or backstabbed (index into Game's enemies)

@@ -246,6 +246,9 @@ namespace hd::app {
             const bool trigger = m_platform->axis("HeavyTrigger") > 0.5f; // RT has no button binding
             m_pending.heavy |= m_platform->wasActionPressed("Heavy") || (trigger && !m_triggerHeld);
             m_triggerHeld = trigger;
+            const bool left = m_platform->axis("SkillTrigger") > 0.5f; // Nor has LT
+            m_pending.skill |= m_platform->wasActionPressed("Skill") || (left && !m_skillTriggerHeld);
+            m_skillTriggerHeld = left;
             m_pending.roll |= m_platform->wasActionPressed("Roll");
             m_pending.interact |= m_platform->wasActionPressed("Interact");
             m_pending.flask |= m_platform->wasActionPressed("Flask");
@@ -314,6 +317,7 @@ namespace hd::app {
                 m_embers.burst(1, h.position + glm::vec3(0.0f, 0.1f, 0.0f));
         }
         m_embers.update(simDt);
+        m_warn.update(simDt);
         const bool beacon = !m_game->bossAlive();
         if (beacon != m_beacon.emitting()) {
             if (beacon)
@@ -488,6 +492,21 @@ namespace hd::app {
         embers.sizeMax = 0.35f;
         embers.capacity = 512;
         m_embers = mge::ParticleEmitter(embers);
+        // The ring on the ground that warns of an area attack: embers that lie still
+        mge::ParticleEmitterDesc warn = mge::particles::fire();
+        warn.rate = 0.0f;
+        warn.radius = 0.02f;
+        warn.speedMin = 0.0f;
+        warn.speedMax = 0.15f;
+        warn.gravity = {0.0f, 0.0f, 0.0f};
+        warn.lifeMin = 0.25f;
+        warn.lifeMax = 0.4f;
+        warn.sizeMin = 0.14f;
+        warn.sizeMax = 0.22f;
+        warn.capacity = 1024;
+        warn.colorOverLife =
+            mge::ParticleGradient::fade({1.0f, 0.36f, 0.1f, 0.95f}, {0.8f, 0.08f, 0.04f, 0.0f});
+        m_warn = mge::ParticleEmitter(warn);
         mge::ParticleEmitterDesc ring = mge::particles::explosion();
         ring.gravity = {0.0f, 0.0f, 0.0f};
         ring.capacity = 512;

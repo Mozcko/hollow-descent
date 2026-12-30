@@ -33,6 +33,7 @@ add_library(hd_logic STATIC
     src/game/core/Types.h
     src/game/world/Dungeon.h
     src/game/world/Dungeon.cpp
+    src/game/world/Encounters.cpp
     src/game/core/Rules.h
     src/game/run/Game.h
     src/game/run/Game.cpp
@@ -41,6 +42,7 @@ add_library(hd_logic STATIC
     src/game/run/GameRelics.cpp
     src/game/run/GameStatus.cpp
     src/game/run/GameFusions.cpp
+    src/game/run/GameSkills.cpp
     src/game/run/GameItems.cpp
     src/game/run/GameInteraction.cpp
     src/game/run/GameCombat.cpp

@@ -1767,3 +1767,132 @@ TEST_CASE("A creature is met at its own numbers on its first floor and grows onl
     CHECK(debutDepth(EnemyKind::Warden) == 2);
     CHECK(r.scaledHealth(EnemyKind::Warden, 7) == doctest::Approx(r.stats(EnemyKind::Warden).health * 1.2f));
 }
+
+TEST_CASE("Every weapon has a skill: it costs stamina, lands its blows and lets go") {
+    for (int w = 0; w < kWeaponCount; ++w) {
+        const WeaponId id = WeaponId(w);
+        const WeaponDef& def = weaponDef(id);
+        const SkillDef& skill = skillDef(id, def.family);
+        CAPTURE(skill.name);
+        CHECK_FALSE(skill.name.empty());
+        CHECK_FALSE(skill.description.empty());
+        CHECK(def.skill.hitStart < def.skill.hitEnd);
+        CHECK(def.skill.hitEnd <= def.skill.time);
+        Game g = quiet();
+        g.giveWeapon(id);
+        const glm::vec3 dir = clearAhead(g, 4.0f);
+        g.addEnemy(EnemyKind::Brute, g.player().position() + dir * 2.4f, 0.0f);
+        g.enemy(0).health = g.enemy(0).maxHealth = 5000.0f;
+        const float stamina = g.player().stamina();
+        g.step(press(&Input::skill));
+        CHECK(g.player().action() == PlayerAction::Skill);
+        CHECK(g.player().stamina() < stamina);
+        bool struck = false;
+        for (int i = 0; i < 120 && g.player().action() == PlayerAction::Skill; ++i) {
+            g.step({});
+            struck |= hasEvent(g, EventKind::SkillStruck);
+        }
+        CHECK(struck);
+        CHECK(g.player().action() == PlayerAction::Move);
+        run(g, 0.4f);
+        CHECK(g.enemy(0).health < 5000.0f);
+    }
+    // The rare ones are their own, not their family's
+    for (const WeaponId id : {WeaponId::TwinClaws, WeaponId::Flail, WeaponId::Glaive,
+                              WeaponId::AureliaScepter, WeaponId::HollowTome})
+        CHECK(skillDef(id, weaponDef(id).family).name !=
+              skillDef(WeaponId::Count, weaponDef(id).family).name);
+}
+
+TEST_CASE("Skills set statuses up and set them off") {
+    // The scythe drags them in and opens wounds
+    Game g = quiet();
+    g.giveWeapon(WeaponId::Scythe);
+    glm::vec3 dir = clearAhead(g, 6.0f);
+    g.addEnemy(EnemyKind::Golem, g.player().position() + dir * 5.5f, 0.0f);
+    g.enemy(0).health = g.enemy(0).maxHealth = 5000.0f;
+    g.step(press(&Input::skill));
+    run(g, 0.8f);
+    CHECK(glm::length(g.enemy(0).position - g.player().position()) < 4.5f);
+    CHECK(g.enemy(0).suffers(Status::Bleed));
+    // The hammer breaks the frozen
+    Game h = quiet();
+    h.giveWeapon(WeaponId::Warhammer);
+    dir = clearAhead(h, 4.0f);
+    h.addEnemy(EnemyKind::Golem, h.player().position() + dir * 2.5f, 0.0f);
+    h.enemy(0).health = h.enemy(0).maxHealth = 5000.0f;
+    h.enemy(0).afflictions[std::size_t(Status::Frost)] = {6.0f, 1.0f};
+    h.step(press(&Input::skill));
+    bool shattered = false;
+    for (int i = 0; i < 90; ++i) {
+        h.step({});
+        for (const Event& e : h.events())
+            shattered |= e.kind == EventKind::Reacted && e.value == int(Reaction::Shatter);
+    }
+    CHECK(shattered);
+    // The tome's own ice stays for the next heavy
+    Game t = quiet();
+    t.giveWeapon(WeaponId::HollowTome);
+    dir = clearAhead(t, 4.0f);
+    t.addEnemy(EnemyKind::Golem, t.player().position() + dir * 3.0f, 0.0f);
+    t.enemy(0).health = t.enemy(0).maxHealth = 5000.0f;
+    t.step(press(&Input::skill));
+    run(t, 0.8f);
+    CHECK(t.enemy(0).suffers(Status::Frost));
+}
+
+TEST_CASE("Slip Through goes through a blow untouched") {
+    Game g = quiet();
+    g.giveWeapon(WeaponId::Shortsword);
+    g.step(press(&Input::skill));
+    run(g, 0.15f);
+    CHECK(g.player().invulnerable());
+    run(g, 0.4f);
+    CHECK_FALSE(g.player().invulnerable());
+}
+
+TEST_CASE("Creatures learn new attacks on deeper floors") {
+    // What a kind uses against a hero who stands still, at a distance, on a floor
+    auto seen = [](EnemyKind kind, int depth, float distance, float seconds, float hurt = 1.0f) {
+        std::set<Ability> out;
+        Game g(5);
+        g.startFloor(depth);
+        g.clearEnemies();
+        const glm::vec3 dir = clearAhead(g, distance);
+        g.addEnemy(kind, g.player().position() + dir * distance, std::atan2(-dir.x, -dir.z));
+        g.enemy(0).health *= hurt;
+        for (int i = 0; i < int(seconds / Game::kStep) && !g.player().dead(); ++i) {
+            g.step({});
+            if (g.enemy(0).attacking()) out.insert(g.enemy(0).ability);
+        }
+        return out;
+    };
+    CHECK(seen(EnemyKind::Minion, 1, 5.0f, 5.0f).count(Ability::Leap) == 0);
+    CHECK(seen(EnemyKind::Minion, 2, 5.0f, 5.0f).count(Ability::Leap) == 1);
+    CHECK(seen(EnemyKind::Skitterer, 3, 5.0f, 5.0f).count(Ability::Leap) == 1);
+    CHECK(seen(EnemyKind::Rogue, 2, 5.5f, 6.0f).count(Ability::Dash) == 0);
+    CHECK(seen(EnemyKind::Rogue, 3, 5.5f, 6.0f).count(Ability::Dash) == 1);
+    CHECK(seen(EnemyKind::Mage, 5, 3.0f, 6.0f).count(Ability::Burst) == 1);
+    CHECK(seen(EnemyKind::Shade, 7, 5.0f, 6.0f, 0.4f).count(Ability::Blink) == 1);
+}
+
+TEST_CASE("A leap lands where the hero stood: walking on dodges it, standing still doesn't") {
+    for (const bool moves : {false, true}) {
+        Game g(5);
+        g.startFloor(2);
+        g.clearEnemies();
+        const glm::vec3 dir = clearAhead(g, 5.0f);
+        g.addEnemy(EnemyKind::Minion, g.player().position() + dir * 5.0f, std::atan2(-dir.x, -dir.z));
+        bool hit = false, landed = false;
+        for (int i = 0; i < 300 && !landed; ++i) {
+            Input in;
+            const Enemy& e = g.enemy(0);
+            if (moves && e.state == EnemyState::Strike) in.move = {-dir.x, -dir.z};
+            g.step(in);
+            hit |= hasEvent(g, EventKind::PlayerHit);
+            landed = hasEvent(g, EventKind::EnemySlam);
+        }
+        CHECK(landed);
+        CHECK(hit == !moves);
+    }
+}

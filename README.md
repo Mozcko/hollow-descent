@@ -61,6 +61,7 @@ in the boss room.
 | Light attack (combo) / heavy | LMB / RMB (J / K) | RB / RT |
 | Block (hold) | Left Shift (L) | LB |
 | Parry (just before a hit; a miss leaves you open) | Left Shift + LMB | LB + RB |
+| Weapon skill (costs stamina) | V | LT |
 | Roll | Space | B / East |
 | Drink a flask | R | X / West |
 | Use the marked consumable (drink, or throw where you face / at the target) | C | D-pad down |

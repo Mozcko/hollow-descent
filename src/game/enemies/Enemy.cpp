@@ -46,6 +46,15 @@ namespace hd {
         return std::nullopt;
     }
 
+    float areaOf(Ability ability, const EnemyStats& stats) {
+        switch (ability) {
+        case Ability::Slam: return 4.0f;
+        case Ability::Spin: return stats.attackRange + 0.9f;
+        case Ability::Leap: return 1.5f + stats.radius;
+        default: return 0.0f;
+        }
+    }
+
     // One 60 Hz step of a creature's AI. A state machine (EnemyState):
     //   Idle -> Wander (short strolls near home) -> Notice (sees the hero, alerts its neighbours)
     //   -> Chase (follows the navmesh; ranged kinds Retreat when too close) -> Windup (the tell)
@@ -85,7 +94,7 @@ namespace hd {
         }
         const bool boss = isBoss(e.kind);
         // Swift elites and bosses in their second phase move faster; frost halves speed
-        const float speedMul = (e.elite == Elite::Swift ? 1.4f : 1.0f) * (e.phase2 ? 1.2f : 1.0f) *
+        const float speedMul = (e.is(Elite::Swift) ? 1.4f : 1.0f) * (e.phase2 ? 1.2f : 1.0f) *
                                (e.suffers(Status::Frost) ? rules.status.frostSpeed : 1.0f);
         // Bosses sleep until the gates close behind the player
         if (boss && !game.m_bossFight) {
@@ -118,6 +127,15 @@ namespace hd {
                 sees = false;
         }
         if (boss && !game.m_player.dead()) sees = true; // The arena is small and lit
+        // An ambush springs all at once, when the hero is well inside or something wakes it
+        if (e.lurking) {
+            const bool inside = e.room >= 0 && game.m_dungeon.rooms()[std::size_t(e.room)].containsPoint(
+                                                   game.m_player.m_position, rules.ambushMargin);
+            if (e.state == EnemyState::Idle && !inside)
+                sees = false;
+            else
+                game.springAmbush(e.room);
+        }
         if (sees) {
             e.lastSeen = game.m_player.m_position;
             e.memory = 5.0f;
@@ -126,7 +144,7 @@ namespace hd {
         }
         const float distance = flatDistance(e.position, game.m_player.m_position);
         // Burning elites leave fire behind them while they fight
-        if (e.elite == Elite::Burning && e.aggressive()) {
+        if (e.is(Elite::Burning) && e.aggressive()) {
             e.hazardTimer -= dt;
             if (e.hazardTimer <= 0.0f) {
                 e.hazardTimer = 0.8f;
@@ -172,6 +190,17 @@ namespace hd {
             game.alertNear(e.position, 7.0f);
         };
         // A magic bolt from the chest toward the hero; `spread` turns it sideways (radians) for volleys
+        // Acid in an arc, to land on `target`
+        auto lobAcid = [&](const glm::vec3& target) {
+            const glm::vec3 from =
+                e.position + glm::vec3(0.0f, 1.3f * stats.scale, 0.0f) + e.forward() * 0.5f * stats.scale;
+            const glm::vec3 to = target - from;
+            const float horiz = std::max(0.5f, flatDistance(e.position, target));
+            const float flight = std::clamp(horiz / 8.5f, 0.45f, 1.6f);
+            const glm::vec3 vel(to.x / flight, (to.y + 0.5f * rules.items.gravity * flight * flight) / flight,
+                                to.z / flight);
+            game.m_bolts.push_back({from, vel, e.damage, 3.0f, false, BoltKind::AcidBomb});
+        };
         auto fireBolt = [&](float spread) {
             const glm::vec3 from =
                 e.position + glm::vec3(0.0f, 1.4f * stats.scale, 0.0f) + e.forward() * 0.6f * stats.scale;
@@ -183,9 +212,11 @@ namespace hd {
         };
         // What to do when the player is in range (bosses pick abilities)
         auto tryAttack = [&]() -> bool {
+            const float behind = std::abs(wrapAngle(yawOf(game.m_player.m_position - e.position) - e.yaw));
             const auto summons = std::count_if(game.m_enemies.begin(), game.m_enemies.end(),
                                                [](const Enemy& o) { return o.summoned && o.alive(); });
-            if (const std::optional<Ability> chosen = chooseAttack({distance, stats, int(summons)})) {
+            if (const std::optional<Ability> chosen =
+                    chooseAttack({distance, stats, int(summons), game.m_depth, behind})) {
                 startAttack(*chosen);
                 return true;
             }
@@ -199,7 +230,7 @@ namespace hd {
                 notice();
                 break;
             }
-            if (e.timer > 2.5f + float(index % 5) * 0.7f && !e.summoned) {
+            if (e.timer > 2.5f + float(index % 5) * 0.7f && !e.summoned && !e.lurking) {
                 const float a = float(mge::hash2i(int(index), int(e.timer * 10.0f), 3u) % 628u) * 0.01f;
                 e.wanderTarget = e.home + glm::vec3(std::sin(a), 0.0f, std::cos(a)) * 2.0f;
                 e.state = EnemyState::Wander;
@@ -233,7 +264,8 @@ namespace hd {
                 e.path.clear();
                 break;
             }
-            if (stats.ranged && sees && distance < (boss ? 5.0f : 4.0f)) {
+            if (stats.ranged && sees && distance < (boss ? 5.0f : 4.0f) &&
+                !(standsGround(game.m_depth) && distance < 3.5f)) {
                 e.state = EnemyState::Retreat;
                 e.timer = 0.0f;
                 break;
@@ -261,7 +293,8 @@ namespace hd {
         // The tell: it keeps turning toward the hero (slowly, so rolling past it works), then the ability
         // fires. A dash locks its direction just before it goes
         case EnemyState::Windup:
-            if (e.ability != Ability::Dash || e.timer < game.windupTime(e) - 0.15f)
+            if ((e.ability != Ability::Dash && e.ability != Ability::Spin) ||
+                e.timer < game.windupTime(e) - 0.15f)
                 e.yaw = approachAngle(e.yaw, yawOf(game.m_player.m_position - e.position),
                                       (stats.ranged ? 6.0f : 3.5f) * dt);
             if (e.timer >= game.windupTime(e)) {
@@ -270,16 +303,7 @@ namespace hd {
                 switch (e.ability) {
                 case Ability::Bolt:
                     if (e.kind == EnemyKind::Spitter) {
-                        const glm::vec3 from = e.position + glm::vec3(0.0f, 1.3f * stats.scale, 0.0f) +
-                                               e.forward() * 0.5f * stats.scale;
-                        const glm::vec3 to = game.m_player.m_position - from;
-                        const float horiz =
-                            std::max(0.5f, flatDistance(e.position, game.m_player.m_position));
-                        const float flight = std::clamp(horiz / 8.5f, 0.45f, 1.6f);
-                        const glm::vec3 vel(to.x / flight,
-                                            (to.y + 0.5f * rules.items.gravity * flight * flight) / flight,
-                                            to.z / flight);
-                        game.m_bolts.push_back({from, vel, e.damage, 3.0f, false, BoltKind::AcidBomb});
+                        lobAcid(game.m_player.m_position);
                     } else {
                         fireBolt(0.0f);
                     }
@@ -288,6 +312,15 @@ namespace hd {
                         {EventKind::EnemyCast, e.position + glm::vec3(0, 1.4f * stats.scale, 0)});
                     break;
                 case Ability::Volley:
+                    if (e.kind == EnemyKind::Spitter) { // One on the hero, one to each side
+                        const glm::vec3 to = flatDir(e.position, game.m_player.m_position);
+                        for (const float side : {-2.4f, 0.0f, 2.4f})
+                            lobAcid(game.m_player.m_position + glm::vec3(to.z, 0.0f, -to.x) * side);
+                        e.struck = true;
+                        game.m_events.push_back(
+                            {EventKind::EnemyCast, e.position + glm::vec3(0, 1.4f * stats.scale, 0)});
+                        break;
+                    }
                     for (const float s : {-0.25f, 0.0f, 0.25f}) fireBolt(s);
                     if (e.phase2)
                         for (const float s : {-0.5f, 0.5f}) fireBolt(s);
@@ -310,6 +343,45 @@ namespace hd {
                     break;
                 }
                 case Ability::Dash: game.m_events.push_back({EventKind::EnemyDash, e.position}); break;
+                // Aims at where the hero stands now: moving on is the answer
+                case Ability::Leap: {
+                    const mge::NavPoint at =
+                        game.m_dungeon.navmesh().findNearest(game.m_player.m_position, 2.0f);
+                    e.leapFrom = e.position;
+                    e.leapTo = at.valid() ? at.position : e.position;
+                    if (!game.m_dungeon.lineOfSight(e.leapFrom, e.leapTo)) e.leapTo = e.position;
+                    game.m_events.push_back({EventKind::EnemyLeapt, e.position});
+                    break;
+                }
+                case Ability::Blink: {
+                    const glm::vec3 back =
+                        game.m_player.m_position -
+                        glm::vec3(std::sin(game.m_player.m_yaw), 0.0f, std::cos(game.m_player.m_yaw)) *
+                            (stats.attackRange * 0.8f);
+                    const mge::NavPoint at = game.m_dungeon.navmesh().findNearest(back, 1.5f);
+                    if (at.valid() && game.m_dungeon.lineOfSight(game.m_player.m_position, at.position)) {
+                        game.m_events.push_back({EventKind::EnemyBlinked, e.position});
+                        e.position = at.position;
+                        e.yaw = yawOf(game.m_player.m_position - e.position);
+                        e.path.clear();
+                        game.m_events.push_back({EventKind::EnemyBlinked, e.position});
+                    }
+                    startAttack(stats.ranged ? Ability::Burst : Ability::Melee); // With its whole tell
+                    break;
+                }
+                case Ability::Burst:
+                    for (int k = 0; k < 8; ++k) {
+                        const float around = e.yaw + float(k) * kPi * 0.25f;
+                        const glm::vec3 d(std::sin(around), 0.0f, std::cos(around));
+                        game.m_bolts.push_back({e.position + glm::vec3(0.0f, 1.1f, 0.0f) + d * 0.6f,
+                                                d * rules.boltSpeed * 0.7f, e.damage, 1.2f, false});
+                    }
+                    e.struck = true;
+                    game.m_events.push_back(
+                        {EventKind::EnemyCast, e.position + glm::vec3(0, 1.4f * stats.scale, 0)});
+                    break;
+                case Ability::Held:
+                case Ability::Spin:
                 case Ability::Melee: break;
                 }
             }
@@ -327,13 +399,33 @@ namespace hd {
                     e.struck = true;
                     game.hitPlayer(e.damage, e.position, false, int(index));
                 }
-            } else if (e.ability == Ability::Melee) {
+            } else if (e.ability == Ability::Leap) {
+                active = rules.leapTime;
+                const float along = std::min(1.0f, e.timer / active);
+                glm::vec3 step = glm::mix(e.leapFrom, e.leapTo, along) - e.position;
+                step.y = -0.02f;
+                bool grounded = true;
+                game.moveCapsule(e.position, step, stats.radius, grounded);
+                if (e.timer >= active && !e.struck) {
+                    e.struck = true;
+                    game.m_events.push_back({EventKind::EnemySlam, e.position, 15});
+                    if (flatDistance(e.position, game.m_player.m_position) <
+                        areaOf(Ability::Leap, stats) + rules.player.radius)
+                        game.hitPlayer(e.damage * 1.15f, e.position, false, int(index));
+                }
+            } else if (e.ability == Ability::Spin) {
+                if (!e.struck && distance < areaOf(Ability::Spin, stats) + rules.player.radius) {
+                    e.struck = true;
+                    game.hitPlayer(e.damage, e.position, false, int(index));
+                }
+            } else if (e.ability == Ability::Melee || e.ability == Ability::Held) {
                 // Melee steps forward a little while swinging
                 const float reach = stats.attackRange + 0.4f + rules.player.radius;
                 if (!e.struck &&
                     inReach(e.position, e.yaw, game.m_player.m_position, reach, boss ? 150.0f : 100.0f)) {
                     e.struck = true;
-                    game.hitPlayer(e.damage, e.position, false, int(index));
+                    game.hitPlayer(e.damage * (e.ability == Ability::Held ? 1.3f : 1.0f), e.position, false,
+                                   int(index));
                 }
                 bool grounded = true;
                 game.moveCapsule(e.position, e.forward() * 2.0f * stats.scale * dt + glm::vec3(0, -0.02f, 0),

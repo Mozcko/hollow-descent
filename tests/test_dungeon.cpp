@@ -1,4 +1,5 @@
 #include "game/world/Dungeon.h"
+#include "game/world/Encounters.h"
 #include "game/core/Rules.h"
 
 #include <doctest/doctest.h>
@@ -218,4 +219,40 @@ TEST_CASE("Each floor fields its own roster: fewer, harder creatures deeper, at 
         return t / n;
     };
     for (int act = 1; act < kActs; ++act) CHECK(meanThreat(act) > meanThreat(act - 1));
+}
+
+TEST_CASE("Rooms are held by groups with a plan: packs, lines and ambushes, within the budget") {
+    int seen[4] = {}, doubles = 0, lurkers = 0;
+    mge::Pcg32 rng(9);
+    for (int k = 0; k < 4000; ++k) {
+        const int depth = 1 + k % kFinalDepth, budget = 2 + 2 * (k % 5);
+        const EncounterPlan plan = planEncounter(rng, depth, budget);
+        ++seen[int(plan.type)];
+        REQUIRE_FALSE(plan.kinds.empty());
+        CHECK(plan.kinds.size() <= 5);
+        int spent = 0;
+        for (const EnemyKind kind : plan.kinds) spent += threatOf(kind);
+        if (plan.kinds.size() > 1) CHECK(spent <= budget);
+        if (plan.type == Encounter::Pack) CHECK(plan.kinds.size() >= 3);
+        if (plan.type == Encounter::Line) {
+            CHECK_FALSE(kRules.stats(plan.kinds[0]).ranged);
+            CHECK(kRules.stats(plan.kinds[1]).ranged);
+        }
+        if (depth == 1) CHECK(plan.type != Encounter::Ambush);
+    }
+    for (const int n : seen) CHECK(n > 100);
+    for (std::uint32_t seed = 1; seed <= 20; ++seed)
+        for (int depth = 1; depth <= kFinalDepth; ++depth) {
+            const Dungeon d = Dungeon::generate(seed, depth);
+            for (const EnemySpawn& e : d.enemies()) {
+                lurkers += e.lurking;
+                if (e.elite2 == Elite::None) continue;
+                ++doubles;
+                CHECK(actOf(depth) >= 2);
+                CHECK(e.elite != Elite::None);
+                CHECK(e.elite != e.elite2);
+            }
+        }
+    CHECK(doubles > 0);
+    CHECK(lurkers > 0);
 }

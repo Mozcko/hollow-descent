@@ -1,5 +1,7 @@
 #include "game/world/Dungeon.h"
 
+#include "game/world/Encounters.h"
+
 #include "game/core/Rules.h"
 
 #include <mge/core/Random.h>
@@ -25,23 +27,6 @@ namespace hd {
         }
         float randFloat(mge::Pcg32& rng, float lo, float hi) {
             return lo + (hi - lo) * rng.nextFloat01();
-        }
-
-        // A common creature of the floor's roster (Rules.h rosterOfDepth), by weight; when `budget` is given,
-        // only among those that still fit in it (none fit: Count)
-        EnemyKind pickKind(mge::Pcg32& rng, int depth, int budget = 1 << 20) {
-            const Roster& roster = rosterOfDepth(depth);
-            int total = 0;
-            for (const RosterEntry& e : roster)
-                if (threatOf(e.kind) <= budget) total += e.weight;
-            if (total <= 0) return EnemyKind::Count;
-            int r = int(rng.nextBounded(std::uint32_t(total)));
-            for (const RosterEntry& e : roster) {
-                if (threatOf(e.kind) > budget) continue;
-                if (r < e.weight) return e.kind;
-                r -= e.weight;
-            }
-            return EnemyKind::Count;
         }
     } // namespace
 
@@ -551,24 +536,51 @@ namespace hd {
                 }
             }
             // Enemies: a threat budget by the room's size alone (a crawler costs 2, a golem 5; Rules.h
-            // threatOf), so deeper rooms hold fewer, harder creatures instead of more of them. The first
-            // always comes; then whatever still fits, up to five
+            // threatOf), so deeper rooms hold fewer, harder creatures instead of more of them. Who comes and
+            // how they stand: Encounters.h
             int budget = 2 * std::clamp(r.area() / 3, 1, 5);
             const int firstEnemy = int(m_enemies.size());
-            for (int n = 0; n < 5; ++n) {
-                const EnemyKind kind = pickKind(rng, m_depth, n == 0 ? 1 << 20 : budget);
-                glm::vec3 p;
-                if (kind == EnemyKind::Count || !spotIn(r, 0.8f, p)) break;
-                budget -= threatOf(kind);
-                m_enemies.push_back({kind, p, randFloat(rng, -kPi, kPi), int(i)});
+            const EncounterPlan plan = planEncounter(rng, m_depth, budget);
+            for (std::size_t n = 0; n < plan.kinds.size(); ++n) {
+                const EnemyKind kind = plan.kinds[n];
+                const bool first = int(m_enemies.size()) == firstEnemy;
+                // The best of a few places for its part in the plan (lower is better)
+                const auto cost = [&](const glm::vec3& p) {
+                    float door = 1e9f;
+                    for (const glm::vec3& d : doors) door = std::min(door, glm::length(d - p));
+                    switch (plan.type) {
+                    case Encounter::Pack:
+                        return first ? 0.0f : glm::length(p - m_enemies[std::size_t(firstEnemy)].position);
+                    case Encounter::Line: return kRules.stats(kind).ranged ? -door : door;
+                    case Encounter::Ambush: return glm::length(p - r.center()) * (n == 0 ? 1.0f : -1.0f);
+                    case Encounter::Loose: break;
+                    }
+                    return 0.0f;
+                };
+                glm::vec3 p, other;
+                if (!spotIn(r, 0.8f, p)) break;
+                if (plan.type != Encounter::Loose)
+                    for (int k = 0; k < 9; ++k)
+                        if (spotIn(r, 0.8f, other) && cost(other) < cost(p)) p = other;
+                EnemySpawn spawn{kind, p, randFloat(rng, -kPi, kPi), int(i)};
+                if (plan.type == Encounter::Ambush && n > 0) {
+                    spawn.lurking = true;
+                    spawn.yaw = std::atan2(r.center().x - p.x, r.center().z - p.z);
+                }
+                m_enemies.push_back(spawn);
             }
             // At most one elite per room, from the second stratum on
             if (actOf(m_depth) >= 1 && int(m_enemies.size()) > firstEnemy &&
                 rng.nextFloat01() < 0.08f * float(actOf(m_depth) + 1)) {
                 const int pick =
                     firstEnemy + int(rng.nextBounded(std::uint32_t(int(m_enemies.size()) - firstEnemy)));
-                m_enemies[std::size_t(pick)].elite =
-                    Elite(1 + rng.nextBounded(std::uint32_t(Elite::Count) - 1));
+                const std::uint32_t kinds = std::uint32_t(Elite::Count) - 1;
+                const std::uint32_t one = rng.nextBounded(kinds);
+                m_enemies[std::size_t(pick)].elite = Elite(1 + one);
+                // From the third stratum on, half of them carry a second one
+                if (actOf(m_depth) >= 2 && rng.nextFloat01() < 0.5f)
+                    m_enemies[std::size_t(pick)].elite2 =
+                        Elite(1 + (one + 1 + rng.nextBounded(kinds - 1)) % kinds);
             }
             // A wooden chest in some rooms (more often at the end of a side branch: exploring pays), a weapon
             // on the floor in fewer

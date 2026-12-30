@@ -7,7 +7,8 @@
   room whose gates seal during the fight; the trapdoor opens when the boss dies. Minimap; map/compass/lantern items.
 - **Combat:** buffered light combos of 2 to 4 blows by weapon family (16), lights out of a roll and out of a run, heavies that
   charge while held, statuses (burning, poison, frost, bleeding), hitstop and knockback by weight, shield block / parry → riposte, backstabs,
-  roll with i-frames and roll-cancel, guard breaks, flasks, lock-on.
+  roll with i-frames and roll-cancel, guard breaks, flasks, lock-on. A **skill** per weapon family (and five of their own)
+  on its own button (`core/Skills.h`): they gather, stun, open wounds, burn or freeze, to set reactions up.
 - **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 24 weapons in 2 slots, 9 modular 4-piece armor & robe sets
   (36 pieces) + 6 shields swappable cross-class, 34 relics that make 8 fusions (two held together become a third), statuses that react (blast, steam, shatter,
   blood burst), chests that temper weapons, 11 consumables (including
@@ -16,7 +17,9 @@
   Abyssal Weaver, Forge Colossus, Hollow Warden).
 - **Floors:** 12, 14, 16 and 18 rooms by stratum; treasure at the end of side branches. Each floor fields its own
   roster (new creatures come in, the weakest leave), rooms hold a threat budget by size, and a creature grows only
-  +4 % health / +2.5 % damage per floor after the first it lives on.
+  +4 % health / +2.5 % damage per floor after the first it lives on. Instead they **learn**: leaps, held blows, spins, bursts
+  and blinks from given floors (`src/game/enemies/README.md`); rooms field packs, lines and ambushes (`world/Encounters.h`);
+  from stratum III half the elites carry two modifiers.
 - **Lore & Audio:** Auto-played first-time Prologue (`Progress` v4), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).

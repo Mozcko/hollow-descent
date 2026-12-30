@@ -95,6 +95,7 @@ namespace hd::app {
     };
 
     struct EnemyView {
+        float warning = 0.0f; // Embers owed to the ring on the ground that warns of an area attack
         hd::Actor actor;
         float runTime = 0.0f; // Locomotion phase, in cycles
         float speed = 0.0f;   // Ground speed over the last steps (smoothed), m/s
@@ -182,7 +183,7 @@ namespace hd::app {
         int carry = -1; // The arms that hold the weapon while moving
         bool carryBoth = false;
         std::array<Swing, 4> combo;
-        Swing roll, run, heavy;
+        Swing roll, run, heavy, skill;
     };
     struct HeroClips {
         int run, backpedal, strafeLeft, strafeRight, roll, hit, blockHit, drink, death, throwing, backstab;
@@ -393,6 +394,8 @@ namespace hd::app {
         // Weapons in the hero's hands follow the rules' weapon slot
         void refreshPlayerGear();
         void pickSwings(GripClips& g, const hd::WeaponDef& weapon) const; // AppSwings.cpp
+        void playSkill(float t);
+        void warnArea(EnemyView& v, const hd::Enemy& e, float dt);
         void playSwing(const Swing& s, float t, const hd::AttackDef& a);
         // The weapon's trail (AppTrails.cpp)
         void updateTrails(float dt);
@@ -834,7 +837,9 @@ namespace hd::app {
         mge::RenderQueue m_queue;
         mge::GpuMesh m_boltMesh, m_playerBoltMesh, m_soulMesh, m_healMesh;
         Screen m_inventoryFrom = Screen::Game;
-        mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon;
+        mge::ParticleEmitter m_fire, m_sparks, m_glint, m_boltTrail, m_dust, m_embers, m_ring, m_beacon,
+            m_warn;
+        std::uint32_t m_warnStep = 0;
         mge::ParticleEmitter m_blood, m_chips, m_wisps; // What a blow throws off flesh, stone and spirits
         mge::ui::Context m_ui;
         Screen m_screen = Screen::Title;
@@ -896,7 +901,7 @@ namespace hd::app {
         float m_fade = 0.0f;
         float m_restFlash = 0.0f;
         float m_emberTick = 0.0f;
-        bool m_triggerHeld = false;
+        bool m_triggerHeld = false, m_skillTriggerHeld = false;
         // UI sizes, times the automatic scale (which already follows the window)
         struct UiSize {
             const char* name;

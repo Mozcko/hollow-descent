@@ -153,6 +153,13 @@ namespace hd::app {
         case EventKind::EnemyCast: play(m_sndCast, e.value == 1 ? 0.3f : 0.4f, e.position); break;
         case EventKind::BoltFizzled: m_sparks.burst(10, e.position); break;
         case EventKind::EnemySlam:
+            if (e.value < 20) { // A leap coming down: dust, not a quake
+                m_dust.burst(12, e.position + glm::vec3(0.0f, 0.15f, 0.0f));
+                m_shake = std::max(m_shake, 0.15f);
+                play(m_sndBoom, 0.22f, e.position, 1.4f);
+                break;
+            }
+            [[fallthrough]];
         case EventKind::Shockwave:
         case EventKind::Nova:
         case EventKind::Explosion:
@@ -161,6 +168,32 @@ namespace hd::app {
             m_shake = std::max(m_shake, e.kind == EventKind::Shockwave ? 0.3f : 0.6f);
             play(m_sndBoom, e.kind == EventKind::Shockwave ? 0.4f : 0.6f, e.position);
             break;
+        case EventKind::EnemyLeapt:
+            m_dust.burst(16, e.position + glm::vec3(0, 0.2f, 0));
+            play(m_sndRoll, 0.5f, e.position, 0.8f);
+            break;
+        case EventKind::EnemyBlinked:
+            m_wisps.burst(40, chest);
+            play(m_sndCast, 0.5f, e.position, 0.7f);
+            break;
+        case EventKind::SkillStruck: {
+            // Skills are felt whether they hit or not: a push of the camera, and a ring for the wide ones
+            const hd::Player& p = m_game->player();
+            m_shake = std::max(m_shake, 0.2f);
+            play(m_sndCharged, 0.35f);
+            if (p.skill().stuns || (p.weaponDef().grip == hd::Grip::Magic && p.skill().cone >= 360.0f)) {
+                const float reach = float(e.value) * 0.1f;
+                for (int k = 0; k < 170; ++k) { // Embers on the ground, out to where it reached
+                    const float angle = float(k) * 2.39996f;
+                    const glm::vec3 out(std::sin(angle), 0.05f, std::cos(angle));
+                    m_warn.burst(1, e.position + out * reach * std::sqrt(float(k + 10) / 180.0f));
+                    if (k % 6 == 0) m_dust.burst(1, e.position + out * reach * 0.8f);
+                }
+                play(m_sndBoom, 0.45f, e.position);
+                m_shake = std::max(m_shake, 0.45f);
+            }
+            break;
+        }
         case EventKind::EnemyDash: m_dust.burst(16, e.position + glm::vec3(0, 0.2f, 0)); break;
         case EventKind::EnemySummoned:
             m_ring.burst(40, e.position);

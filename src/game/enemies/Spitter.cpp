@@ -7,7 +7,9 @@ namespace hd::enemies {
         class Spitter final : public Enemy {
         protected:
             std::optional<Ability> chooseAttack(const AttackContext& context) override {
-                if (context.distance <= context.stats.attackRange && timer > 0.35f) return Ability::Bolt;
+                // From floor 5, every third time it covers the ground around the hero
+                if (context.distance <= context.stats.attackRange && timer > 0.35f)
+                    return context.depth >= 5 && attacks % 3 == 2 ? Ability::Volley : Ability::Bolt;
                 return std::nullopt;
             }
         };

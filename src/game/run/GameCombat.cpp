@@ -120,6 +120,7 @@ namespace hd {
         m_events.push_back({EventKind::PlayerHit, m_player.m_position, int(damage)});
         // Two-handed heavies don't flinch; armour's poise soaks blows until it breaks
         if (m_player.m_action == PlayerAction::HeavyAttack && m_player.weaponDef().superArmor) return;
+        if (m_player.m_action == PlayerAction::Skill && m_player.skill().armoured) return;
         m_player.m_poiseTimer = 0.0f;
         m_player.m_poiseDamage += damage;
         if (m_player.m_poiseDamage < m_player.poise()) {
@@ -312,7 +313,7 @@ namespace hd {
                 const float angleFromFront =
                     std::abs(wrapAngle(yawOf(m_player.m_position - e.position) - e.yaw));
                 float dmg = m_player.attackDamage(a) * charged;
-                if (e.elite == Elite::Armored && angleFromFront < glm::radians(90.0f)) dmg *= 0.5f;
+                if (e.is(Elite::Armored) && angleFromFront < glm::radians(90.0f)) dmg *= 0.5f;
                 landed = true;
                 damageEnemy(i, dmg, heavy || finisher || m_player.m_move == Move::Run, m_player.m_position,
                             false, weight);
@@ -324,15 +325,7 @@ namespace hd {
                 if (m_dungeon.propBroken(int(b))) continue;
                 const glm::vec3 p = m_dungeon.breakables()[b].position;
                 if (!inReach(m_player.m_position, m_player.m_yaw, p, a.reach + 0.9f, a.cone)) continue;
-                m_dungeon.breakProp(int(b));
-                m_events.push_back({EventKind::PropBroken, p, int(b)});
-                mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(b), 0xb4e4u));
-                const float roll = rng.nextFloat01();
-                if (roll < 0.55f)
-                    m_pickups.push_back({p + glm::vec3(0, 0.3f, 0), PickupKind::Souls, 10 + 6 * m_depth});
-                else if (roll < 0.75f)
-                    m_pickups.push_back(
-                        {p + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(m_player.maxHealth() * 0.12f)});
+                breakProp(int(b));
                 landed = true;
             }
             // Something was hit: Stamina Leech refills a little, and the game freezes for a few frames
@@ -445,7 +438,7 @@ namespace hd {
         e.timer = 0.0f;
         e.knockback *= isBoss(e.kind) ? 0.5f : 1.5f; // The last blow throws the body
         float souls = float(rules.scaledSouls(e.kind, m_depth));
-        if (e.elite != Elite::None) souls *= 2.5f;
+        if (e.elite != Elite::None) souls *= e.elite2 != Elite::None ? 4.0f : 2.5f;
         if (e.summoned) souls *= 0.3f;
         souls *= 1.0f + 0.5f * m_player.relicScale(Relic::SoulSiphon);
         if (m_player.hasRelic(Relic::HollowCrown)) souls *= 1.5f;
@@ -457,7 +450,7 @@ namespace hd {
                 std::min(m_player.maxHealth(), m_player.m_health + m_player.maxHealth() * 0.1f);
         m_events.push_back({EventKind::EnemyKilled, e.position, int(souls), int(index)});
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(index), 0xd20bu));
-        if (e.elite == Elite::Explosive) e.fuse = rules.explosionFuse;
+        if (e.is(Elite::Explosive)) e.fuse = rules.explosionFuse;
         if (e.elite != Elite::None && rng.nextFloat01() < 0.35f) {
             if (rng.nextFloat01() < 0.5f)
                 m_armorPickups.push_back({e.position, randomArmor(rng.nextU32()), false});
@@ -478,6 +471,20 @@ namespace hd {
                 m_events.push_back({EventKind::Victory, e.position});
             }
         }
+    }
+
+    // The hero breaks a barrel or a crate: souls or a heal inside, now and then
+    void Game::breakProp(int prop) {
+        const glm::vec3 p = m_dungeon.breakables()[std::size_t(prop)].position;
+        m_dungeon.breakProp(prop);
+        m_events.push_back({EventKind::PropBroken, p, prop});
+        mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, prop, 0xb4e4u));
+        const float roll = rng.nextFloat01();
+        if (roll < 0.55f)
+            m_pickups.push_back({p + glm::vec3(0, 0.3f, 0), PickupKind::Souls, 10 + 6 * m_depth});
+        else if (roll < 0.75f)
+            m_pickups.push_back(
+                {p + glm::vec3(0, 0.3f, 0), PickupKind::Heal, int(m_player.maxHealth() * 0.12f)});
     }
 
     // An explosion: hurts every creature (and maybe the hero) within `radius`, breaks props

@@ -41,14 +41,25 @@ namespace hd {
         Volley, // Three bolts in a fan
         Slam,   // A shockwave around the boss
         Dash,   // A charge across the room
-        Summon  // Raises two minions
+        Summon, // Raises two minions
+        // What the brood learns deeper down (each kind's chooseAttack says from which floor)
+        Held,  // A blow held back longer than the first look says, and harder: for early rolls
+        Spin,  // All around: for whoever circles behind it
+        Leap,  // Jumps to where the hero stands when it takes off
+        Blink, // Vanishes and comes out behind the hero, then strikes
+        Burst  // Bolts all around the caster, for whoever comes close
     };
+
+    // Attacks that hurt an area on the ground: how far, from the creature (or from where it lands)
+    float areaOf(Ability ability, const EnemyStats& stats); // 0 = not one of them
 
     // What a creature weighs when it decides whether (and how) to attack
     struct AttackContext {
         float distance = 0.0f; // To the player, on the ground
         const EnemyStats& stats;
         int livingSummons = 0; // Summoned creatures still alive on the floor
+        int depth = 1;
+        float behind = 0.0f; // How far round from its front the hero stands, 0..pi
     };
 
     // A creature of the abyss. The AI every kind shares lives here: perception, chasing along the navmesh,
@@ -61,7 +72,8 @@ namespace hd {
 
         // The kind (its numbers: rules.stats(kind) in Rules.h) and its elite modifier, if any
         EnemyKind kind = EnemyKind::Minion;
-        Elite elite = Elite::None;
+        Elite elite = Elite::None, elite2 = Elite::None; // Deep elites carry two
+        bool is(Elite e) const { return e != Elite::None && (elite == e || elite2 == e); }
         glm::vec3 position{0.0f};
         glm::vec3 home{0.0f};
         glm::vec3 knockback{0.0f}; // Velocity, decays
@@ -104,6 +116,8 @@ namespace hd {
         bool suffers(Status s) const { return afflictions[std::size_t(s)].time > 0.0f; }
         // The dungeon room it belongs to (doors close while a room's creatures live)
         int room = -1;
+        bool lurking = false; // In ambush: still and unseeing until the hero is well into the room
+        glm::vec3 leapFrom{0.0f}, leapTo{0.0f};
         bool alive() const { return state != EnemyState::Dead; }
         // Fighting: anything but idling, wandering, going home or dead
         bool aggressive() const {
@@ -124,8 +138,16 @@ namespace hd {
 
         // In range of the player (and seeing it): the attack to start, or none to keep closing in
         virtual std::optional<Ability> chooseAttack(const AttackContext& context);
+        // True once every `seconds` (shared with its other special attacks)
+        bool ready(float seconds) {
+            if (abilityCooldown > 0.0f) return false;
+            abilityCooldown = seconds;
+            return true;
+        }
         // Percent chance that a melee swing is followed at once by a second one
         virtual unsigned followUpChance() const { return 0; }
+        // A caster that doesn't back away from a hero this close, for now: it has an answer ready
+        virtual bool standsGround(int /*depth*/) const { return false; }
         // Below half health (bosses): raise creatures as the second phase begins
         virtual bool summonsOnPhaseTwo() const { return false; }
     };

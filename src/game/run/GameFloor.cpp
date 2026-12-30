@@ -22,7 +22,11 @@ namespace hd {
         clearEnemies();
         for (const EnemySpawn& s : m_dungeon.enemies()) {
             addEnemy(s.kind, s.position, s.yaw, s.elite);
-            m_enemies.back().room = s.room;
+            Enemy& e = m_enemies.back();
+            e.elite2 = s.elite2;
+            if (e.elite2 != Elite::None) e.health = e.maxHealth *= rules.secondEliteHealth;
+            e.room = s.room;
+            e.lurking = s.lurking;
         }
         m_bolts.clear();
         m_hazards.clear();

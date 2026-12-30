@@ -188,6 +188,7 @@ namespace hd {
     // The attack in progress: the light combo's current step (0-2), otherwise the heavy.
     const AttackDef& Player::currentAttack() const {
         const WeaponDef& w = weaponDef();
+        if (m_action == PlayerAction::Skill) return w.skill;
         if (m_action != PlayerAction::LightAttack) return w.heavy;
         if (m_move == Move::Roll) return w.roll;
         if (m_move == Move::Run) return w.run;
@@ -211,6 +212,8 @@ namespace hd {
     // the Feather Step relic lengthens it by 0.12 s per copy).
     bool Player::invulnerable() const {
         if (m_action == PlayerAction::Riposte || m_action == PlayerAction::Backstab) return true;
+        if (m_action == PlayerAction::Skill && skill().untouchable)
+            return m_actionTime < weaponDef().skill.hitEnd + 0.05f;
         const float end = rules.player.rollIFrameEnd + 0.12f * relicScale(Relic::FeatherStep);
         return m_action == PlayerAction::Roll && m_actionTime >= rules.player.rollIFrameStart &&
                m_actionTime < end;
@@ -232,7 +235,8 @@ namespace hd {
         const PlayerRules& pr = rules.player;
         const float dt = Game::kStep;
         Input input = pressed;
-        const bool attacking = m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack;
+        const bool attacking = m_action == PlayerAction::LightAttack ||
+                               m_action == PlayerAction::HeavyAttack || m_action == PlayerAction::Skill;
         // Attacks run faster or slower by race; everything else in real time. A heavy held back waits near
         // the top of its wind-up until the button is let go or the charge is full
         const Moveset& moves = movesetDef(weaponDef().family);
@@ -309,7 +313,7 @@ namespace hd {
             std::fill(m_hitThisSwing.begin(), m_hitThisSwing.end(), false);
             faceAttack();
             game.m_events.push_back(
-                {EventKind::Attack, m_position, action == PlayerAction::HeavyAttack ? 1 : 0});
+                {EventKind::Attack, m_position, action == PlayerAction::LightAttack ? 0 : 1});
         };
 
         // Start actions (only from free movement)
@@ -352,6 +356,10 @@ namespace hd {
                 // Heavy attack, if there is stamina for it
             } else if (input.heavy && game.spend(attackCost(weaponDef().heavy))) {
                 beginAttack(PlayerAction::HeavyAttack, 0);
+                // The weapon's skill
+            } else if (input.skill && game.spend(attackCost(weaponDef().skill))) {
+                beginAttack(PlayerAction::Skill, 0);
+                m_skillBlow = -1;
                 // Drink a flask: the heal lands partway through (flaskHealAt), so being hit before it wastes
                 // it
             } else if (input.flask) {
@@ -399,7 +407,8 @@ namespace hd {
                 game.interact();
                 if (game.m_depth != depthBefore) return;
             }
-        } else if (m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack) {
+        } else if (m_action == PlayerAction::LightAttack || m_action == PlayerAction::HeavyAttack ||
+                   m_action == PlayerAction::Skill) {
             const AttackDef& a = currentAttack();
             // Buffer the next light; cancel the recovery into a roll
             if (input.light && m_action == PlayerAction::LightAttack && m_actionTime >= a.hitStart)
@@ -470,6 +479,13 @@ namespace hd {
                 if (!riposte && m_actionTime >= a.hitStart && m_actionTime < a.hitEnd)
                     delta = glm::vec3(std::sin(m_yaw), 0.0f, std::cos(m_yaw)) * a.lunge * dt;
             }
+            break;
+        }
+        case PlayerAction::Skill: {
+            game.updateSkill();
+            const AttackDef& a = weaponDef().skill;
+            if (m_action == PlayerAction::Skill && m_actionTime >= a.hitStart && m_actionTime < a.hitEnd)
+                delta = glm::vec3(std::sin(m_yaw), 0.0f, std::cos(m_yaw)) * a.lunge * dt;
             break;
         }
         // Drinking: walk slowly; heal once at flaskHealAt

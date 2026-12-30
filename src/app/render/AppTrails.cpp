@@ -19,8 +19,8 @@ namespace hd::app {
     // Once per frame, after the poses: adds where the weapon is now while a blow is going through
     void HollowDescentApp::updateTrails(float dt) {
         const hd::Player& p = m_game->player();
-        const bool attack =
-            p.action() == PlayerAction::LightAttack || p.action() == PlayerAction::HeavyAttack;
+        const bool attack = p.action() == PlayerAction::LightAttack ||
+                            p.action() == PlayerAction::HeavyAttack || p.action() == PlayerAction::Skill;
         const hd::AttackDef& a = p.currentAttack();
         const bool cutting = attack && p.weaponDef().grip != hd::Grip::Magic && !p.charging() &&
                              p.actionTime() > a.hitStart - 0.05f && p.actionTime() < a.hitEnd + 0.03f;
@@ -87,8 +87,10 @@ namespace hd::app {
     void HollowDescentApp::drawTrails() {
         if (!m_trailShown) return;
         glm::vec3 colour(0.86f, 0.88f, 0.95f);
-        if (const hd::Status s = m_game->player().weaponDef().status; s != hd::Status::Count)
-            colour = glm::mix(colour, statusColour(s), 0.65f);
+        const hd::Player& p = m_game->player();
+        hd::Status s = p.weaponDef().status;
+        if (p.action() == PlayerAction::Skill && p.skill().status != hd::Status::Count) s = p.skill().status;
+        if (s != hd::Status::Count) colour = glm::mix(colour, statusColour(s), 0.65f);
         if (m_game->player().charge() >= 1.0f) colour = {1.0f, 0.82f, 0.45f};
         mge::MeshMaterial light;
         light.flash = glm::vec4(colour, 1.0f);

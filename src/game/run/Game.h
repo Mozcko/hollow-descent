@@ -40,6 +40,7 @@ namespace hd {
         bool heavy = false;
         bool heavyHeld = false; // The heavy's button still down: holds the blow back to charge it
         bool roll = false;
+        bool skill = false; // The weapon's skill
         bool interact = false;
         bool flask = false;
         bool swap = false;  // Switch weapon slots
@@ -125,16 +126,19 @@ namespace hd {
         Attack,
         Critical, // Backstab or riposte (value 1 = riposte)
         EnemyHit,
-        Afflicted,  // A status took hold (value = Status)
-        BloodBurst, // Its open wounds burst
-        Reacted,    // Statuses met (value = Reaction, subject = the creature)
-        Charged,    // The heavy reached its full charge
+        Afflicted,   // A status took hold (value = Status)
+        BloodBurst,  // Its open wounds burst
+        Reacted,     // Statuses met (value = Reaction, subject = the creature)
+        SkillStruck, // The weapon's skill let go (value = its reach in tenths of a metre)
+        Charged,     // The heavy reached its full charge
         EnemyStaggered,
         EnemyNoticed,
         EnemyKilled,
         EnemyCast,
         EnemySlam,
         EnemyDash,
+        EnemyLeapt,   // It jumps at where the hero stood
+        EnemyBlinked, // Gone from here, behind the hero (position = where it comes out)
         EnemySummoned,
         BossAwake,
         BossPhase,
@@ -348,6 +352,12 @@ namespace hd {
         void relicsOnBlow(std::size_t index, bool closing, bool strong);
         void afflictNear(const glm::vec3& position, float radius, Status status);
         void looseEchoes();
+        // Weapon skills (GameSkills.cpp)
+        void updateSkill();
+        void skillBlow();
+        void gather(float radius);
+        void throwSkillBolts();
+        void breakProp(int prop);
         // GameFloor.cpp: traps, pickups, the boss room, the map
         void updateTraps();
         void updatePickups();
@@ -360,6 +370,7 @@ namespace hd {
         void killEnemy(std::size_t index);
         void explode(const glm::vec3& position, float radius, float damage, bool hurtsPlayer);
         void hitPlayer(float damage, const glm::vec3& from, bool unblockable = false, int attacker = -1);
+        void springAmbush(int room);
         void alertNear(const glm::vec3& position, float radius);
         bool spend(float cost);
         // GameInteraction.cpp: the interact button and collision moves (moveCapsule)

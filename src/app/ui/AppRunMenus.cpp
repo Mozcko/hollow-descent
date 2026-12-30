@@ -217,6 +217,8 @@ namespace hd::app {
         m_ui.endScroll();
         m_ui.endLayout();
         m_ui.endLayout();
+        const hd::SkillDef& skill = g.player().skill();
+        note("Skill: " + std::string(skill.name) + ". " + std::string(skill.description), true);
         note(edit ? "Choose a piece to put it on or take it off" : "Gear can only be changed at a bonfire",
              true);
         if (option("Back") || backPressed()) {
@@ -280,7 +282,8 @@ namespace hd::app {
         case hd::OfferKind::Weapon: {
             const hd::WeaponDef& w = hd::weaponDef(offer.weapon);
             return {std::string(w.name), std::string(hd::movesetDef(w.family).style) + "  ·  " +
-                                             weaponNeeds(*m_game, offer.weapon)};
+                                             std::string(hd::skillDef(offer.weapon, w.family).name) +
+                                             "  ·  " + weaponNeeds(*m_game, offer.weapon)};
         }
         case hd::OfferKind::WeaponUpgrade: {
             const std::string w(m_game->player().weaponDef().name);

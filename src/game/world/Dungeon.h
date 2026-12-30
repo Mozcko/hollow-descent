@@ -90,7 +90,8 @@ namespace hd {
         glm::vec3 position{0.0f};
         float yaw = 0.0f;
         int room = -1;
-        Elite elite = Elite::None;
+        Elite elite = Elite::None, elite2 = Elite::None;
+        bool lurking = false; // Part of an ambush
     };
 
     enum class ChestKind : std::uint8_t {

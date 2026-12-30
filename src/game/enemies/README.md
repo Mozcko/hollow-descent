@@ -85,3 +85,18 @@ Bosses sleep until the hero enters their room, always see it, and at half health
    in `threatOf`, or make it the boss of a depth (`bossOfDepth`). Its first floor (`debutDepth`) meets it at its own
    numbers; each floor after adds a little (`healthPerFloorSeen`, `damagePerFloorSeen`).
 4. Give it a look and animations in `app/`, and tests in `tests/test_game.cpp`.
+
+## What they learn deeper down
+
+`AttackContext::depth` is the floor; each kind's `chooseAttack` says from which one it uses each of these.
+
+| Attack | Who (from floor) | The answer |
+|---|---|---|
+| `Leap` | Crawler (2), Skitterer (3), Warden (4), Golem (7) | It lands where the hero stood at take-off: keep moving |
+| `Dash` | Lancer, Shade, Stalker (3), Carapace (6) | Step aside: it locks its direction before it goes |
+| `Held` | Stalker, Lancer (4), Husk, Warden (6) | Don't roll at the first twitch |
+| `Spin` | Carapace, Lancer (3), Husk, Warden (7) | The ring of embers shows its reach |
+| `Volley`, `Burst` | Echo (4, 5), Spitter (5) | Strafe; don't stand on a caster |
+| `Blink` | Echo (5), a wounded Shade | It strikes from behind, with its whole tell |
+
+Area attacks (`areaOf`) draw a ring of embers on the ground while they wind up.

@@ -432,6 +432,10 @@ namespace hd {
         float spikePeriod = 3.0f, spikeWarn = 1.6f, spikeUp = 2.1f, spikeDamage = 18.0f,
               spikeEnemyDamage = 30.0f;
         float fireDps = 14.0f;
+        // Creatures
+        float leapTime = 0.45f;         // In the air
+        float ambushMargin = 3.0f;      // Metres into the room before an ambush springs
+        float secondEliteHealth = 1.2f; // × for an elite with two modifiers
         float explosionRadius = 3.2f, explosionDamage = 35.0f, explosionFuse = 1.4f;
 
         const EnemyStats& stats(EnemyKind kind) const { return enemies[std::size_t(kind)]; }

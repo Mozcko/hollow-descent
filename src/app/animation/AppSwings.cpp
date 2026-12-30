@@ -30,6 +30,26 @@ namespace hd::app {
             default: return {{"SlashL", "SlashR", "Over"}, "Thrust", "Over", "Over"};
             }
         }
+        const char* skillClip(hd::WeaponId weapon, hd::MovesetId family) {
+            using M = hd::MovesetId;
+            if (weapon == hd::WeaponId::TwinClaws) return "DualCross";
+            if (weapon == hd::WeaponId::Flail) return "Spin";
+            if (weapon == hd::WeaponId::Glaive) return "SlashL";
+            switch (family) {
+            case M::StraightSword: return "SlashR";
+            case M::ShortSword: return "SlashL";
+            case M::LongSword:
+            case M::Rapier:
+            case M::Spear: return "Thrust";
+            case M::Greatsword:
+            case M::Axe:
+            case M::Blunt:
+            case M::GreatHammer: return "Over";
+            case M::Paired: return "DualL";
+            case M::Fists: return "FistR";
+            default: return "Spin";
+            }
+        }
         // Where every one of our swings lands and has gone through, in seconds (IMPACT, FOLLOW in the script)
         constexpr float kImpact = 10.0f / 24.0f, kFollow = 13.0f / 24.0f;
     } // namespace
@@ -40,6 +60,7 @@ namespace hd::app {
             const Swing cast{p.clip("Spell_Simple_Shoot")};
             g.combo.fill(cast);
             g.roll = g.run = cast;
+            g.skill = Swing{p.clip("Spell_Simple_Enter")};
             g.heavy = weapon.magicHeavy == hd::MagicHeavy::Nova ? Swing{p.clip("Spell_Simple_Enter")} : cast;
             return;
         }
@@ -55,6 +76,31 @@ namespace hd::app {
         g.roll = swing(names.roll);
         g.run = swing(names.run);
         g.heavy = swing(names.heavy);
+        g.skill = swing(skillClip(m_gearWeapon, weapon.family));
+    }
+
+    // A skill of one blow is a swing like the others; one of several winds up once and then strikes again and
+    // again, from one side and the other where the family has both
+    void HollowDescentApp::playSkill(float t) {
+        const hd::Player& hero = m_game->player();
+        const hd::AttackDef& a = hero.weaponDef().skill;
+        const int blows = hero.skill().blows;
+        if (blows == 1 || m_gripClips.skill.impact < 0.0f || t < a.hitStart) {
+            playSwing(m_gripClips.skill, t, a);
+            return;
+        }
+        const float each = (a.hitEnd - a.hitStart) / float(blows);
+        const int blow = std::min(blows - 1, int((t - a.hitStart) / each));
+        const bool flurry = hero.skill().cone < 360.0f;
+        const Swing& s = flurry && blow % 2 == 1 ? m_gripClips.combo[1] : m_gripClips.skill;
+        const float into = t - a.hitStart - each * float(blow);
+        // The whole turn of a spin, only the stroke of a cut
+        const float from = flurry ? s.impact - 0.1f : s.impact - 0.12f, to = s.follow + 0.12f;
+        if (t < a.hitEnd)
+            m_player.play(s.clip, glm::mix(from, to, std::clamp(into / each, 0.0f, 1.0f)), false, 0.04f);
+        else
+            m_player.play(s.clip, glm::mix(to, s.end, std::min(1.0f, (t - a.hitEnd) / (a.time - a.hitEnd))),
+                          false, 0.07f);
     }
 
     // Three stretches: the wind-up ends at the rules' hitStart, the blow goes through until hitEnd, and the

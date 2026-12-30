@@ -43,6 +43,9 @@ Odds and sizes live in `DungeonSettings` (`Dungeon.h`) and constants like `kAlta
   floor's roster (`rosterOfDepth` in `core/Rules.h`) among the kinds that still fit (`threatOf`: a crawler costs 2,
   a golem 5); the first creature always comes, at most five. Deeper rooms therefore hold fewer, harder creatures,
   not more of them.
-- At most one elite per room, from the second stratum on; a lone crawler in a few corridors from floor 2.
+- `Encounters.h` decides who comes and how they stand: loose, a **pack** of the weakest, a **line** (the toughest by the
+  door, a caster far behind) or an **ambush** (one in the open; the others lurk along the walls until the hero is
+  `Rules::ambushMargin` inside).
+- At most one elite per room, from the second stratum on (from the third, half of them carry two modifiers); a lone crawler in a few corridors from floor 2.
 - Rooms with a single link are dead ends, side branches off the way through: the treasure room goes to one, and
   their wooden chests are about three times as likely.

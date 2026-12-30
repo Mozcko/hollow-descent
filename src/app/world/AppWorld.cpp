@@ -388,7 +388,11 @@ namespace hd::app {
             aura.capacity = 96;
             aura.seed = std::uint64_t(m_enemyViews.size() + 100);
             const glm::vec4 c = colors[std::size_t(e.elite)];
-            aura.colorOverLife = mge::ParticleGradient::fade(c, glm::vec4(glm::vec3(c) * 0.5f, 0.0f));
+            // One with two modifiers turns from the colour of one into the other's
+            const bool two = e.elite2 != hd::Elite::None;
+            const glm::vec3 last = two ? glm::vec3(colors[std::size_t(e.elite2)]) : glm::vec3(c) * 0.5f;
+            aura.colorOverLife = mge::ParticleGradient::fade(c, glm::vec4(last, two ? 0.5f : 0.0f));
+            if (two) aura.rate = 40.0f;
             v.auraEmitter = mge::ParticleEmitter(aura);
             v.aura = true;
         }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/core/Skills.h"
 #include "game/core/Types.h"
 
 #include <array>
@@ -41,6 +42,7 @@ namespace hd {
         MovesetId family = MovesetId::StraightSword;
         Status status = Status::Count; // What its blows leave on a creature (Count = nothing)
         AttackDef roll{}, run{};       // The light out of a roll, and at the end of a run
+        AttackDef skill{};             // Its skill as a blow (core/Skills.h has the rest)
     };
 
     // A family of weapons: how it is fought with. Damage and reach stay each weapon's own; the family says
@@ -440,7 +442,8 @@ namespace hd {
             claws.combo[3] = claws.combo[2];
             claws.combo[2] = claws.combo[0];
             claws.comboLength = 4;
-            for (WeaponDef& w : all) {
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                WeaponDef& w = all[i];
                 const Moveset& m = movesetDef(w.family);
                 const auto attack = [&](const ContextAttack& c) {
                     const AttackDef& first = w.combo[0];
@@ -450,6 +453,10 @@ namespace hd {
                 };
                 w.roll = attack(m.roll);
                 w.run = attack(m.run);
+                const SkillDef& s = skillDef(WeaponId(i), w.family);
+                w.skill = {
+                    s.cost, s.time, s.hitStart, s.hitEnd, w.heavy.damage * s.damage, w.heavy.reach + s.reach,
+                    s.cone, s.lunge};
             }
             return all;
         }();

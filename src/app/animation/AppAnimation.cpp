@@ -82,6 +82,11 @@ namespace hd::app {
         case Ability::Summon: return clipOr("Spell_Simple_Enter");
         case Ability::Slam: return clipOr("Sword_Heavy_Combo");
         case Ability::Dash: return clipOr("Sword_Dash");
+        case Ability::Leap: return clipOr("HD_2H_Over");
+        case Ability::Spin: return clipOr("HD_2H_Spin");
+        case Ability::Blink:
+        case Ability::Burst: return clipOr("Spell_Simple_Enter");
+        case Ability::Held:
         case Ability::Melee: break;
         }
         if (zombie) return clipOr("Zombie_Scratch");
@@ -97,6 +102,23 @@ namespace hd::app {
         case EnemyKind::Golem:
         case EnemyKind::ForgeColossus: return clipOr("Sword_Heavy_Combo");
         default: return clipOr("Sword_Regular_A");
+        }
+    }
+
+    // A ring of embers on the ground shows how far a blow about to land will reach: around the creature, or
+    // where its leap comes down
+    void HollowDescentApp::warnArea(EnemyView& v, const hd::Enemy& e, float dt) {
+        const bool leaping = e.ability == Ability::Leap && e.state == EnemyState::Strike;
+        const float radius = hd::areaOf(e.ability, m_game->rules.stats(e.kind));
+        if (radius <= 0.0f || !(leaping || (e.state == EnemyState::Windup && e.ability != Ability::Leap))) {
+            v.warning = 0.0f;
+            return;
+        }
+        glm::vec3 centre = leaping ? e.leapTo : e.position;
+        if (e.ability == Ability::Slam) centre += e.forward() * 1.2f;
+        for (v.warning += dt * 40.0f * radius; v.warning >= 1.0f; v.warning -= 1.0f) {
+            const float angle = float(m_warnStep++) * 2.39996f; // The golden angle: evenly spread
+            m_warn.burst(1, centre + glm::vec3(std::sin(angle), 0.03f, std::cos(angle)) * radius);
         }
     }
 
@@ -196,6 +218,7 @@ namespace hd::app {
                       t, m_game->player().currentAttack());
             break;
         case PlayerAction::HeavyAttack: playSwing(g.heavy, t, m_game->player().currentAttack()); break;
+        case PlayerAction::Skill: playSkill(t); break;
         case PlayerAction::Parry: p.play(g.parry, std::min(t, pr.parryTime), false, 0.04f); break;
         case PlayerAction::ParrySuccess: p.play(g.parryHit, t, false, 0.03f); break;
         case PlayerAction::Riposte: normalized(g.riposte, t, pr.riposteTime); break;
@@ -265,8 +288,10 @@ namespace hd::app {
             auto named = [&](const char* clip) { return a.clip(clip); };
             switch (e.state) {
             case EnemyState::Idle:
-                a.play(named(v.zombie ? "Zombie_Idle_Loop" : "Idle_Loop"), m_clock + v.idleOffset, true,
-                       0.3f);
+                a.play(named(e.lurking  ? "Crouch_Idle_Loop"
+                             : v.zombie ? "Zombie_Idle_Loop"
+                                        : "Idle_Loop"),
+                       m_clock + v.idleOffset, true, 0.3f);
                 break;
             case EnemyState::Notice:
                 a.play(named(v.zombie ? "Zombie_Idle_Loop" : "Sword_Idle"), m_clock, true, 0.15f);
@@ -304,7 +329,10 @@ namespace hd::app {
                 break;
             }
             case EnemyState::Strike:
-                segment(dash ? 0.45f : stats.active, h, h + (dash ? 0.3f : 0.15f));
+                segment(dash                         ? 0.45f
+                        : e.ability == Ability::Leap ? rules.leapTime
+                                                     : stats.active,
+                        h, h + (dash ? 0.3f : 0.15f));
                 break;
             case EnemyState::Recover: segment(stats.recover, h + 0.15f, 1.0f); break;
             case EnemyState::Stagger:
@@ -332,7 +360,11 @@ namespace hd::app {
             case EnemyState::Dead: a.play(named("Death01"), e.timer, false, 0.1f); break;
             }
             creatureSounds(v, e, dt);
-            const Pose drawn = enemyPose(i);
+            Pose drawn = enemyPose(i);
+            if (e.ability == Ability::Leap && e.state == EnemyState::Strike) // The arc of the jump
+                drawn.position.y +=
+                    1.7f * std::sin(std::clamp(e.timer / rules.leapTime, 0.0f, 1.0f) * glm::pi<float>());
+            warnArea(v, e, dt);
             // Out of view its pose is never seen: only its place, crossfades, sounds and timers go on
             if (nearView(boundsOf(drawn.position, stats.scale)))
                 a.update(m_registry, dt, drawn.position, drawn.yaw, stats.scale);

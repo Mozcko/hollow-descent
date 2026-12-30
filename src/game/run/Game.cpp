@@ -174,9 +174,14 @@ namespace hd {
         case Ability::Slam: t *= 1.15f; break;
         case Ability::Dash: t = 0.55f; break;
         case Ability::Summon: t = 1.2f; break;
+        case Ability::Held: t *= 1.75f; break;
+        case Ability::Spin: t *= 1.25f; break;
+        case Ability::Leap: t = std::max(t, 0.6f); break;
+        case Ability::Blink: t = 0.55f; break;
+        case Ability::Burst: t = 0.9f; break;
         default: break;
         }
-        if (e.elite == Elite::Swift) t *= 0.7f;
+        if (e.is(Elite::Swift)) t *= 0.7f;
         if (e.combo > 0) t *= 0.6f;
         if (e.phase2) t *= 0.8f;
         return t;

@@ -18,6 +18,8 @@ namespace hd::app {
         actions.bind("Heavy", mge::MouseButton::Right);
         actions.bind("Heavy", mge::Key::K);
         actions.bindAxis("HeavyTrigger", mge::GamepadAxis::RightTrigger);
+        actions.bind("Skill", mge::Key::V);
+        actions.bindAxis("SkillTrigger", mge::GamepadAxis::LeftTrigger);
         actions.bind("Block", mge::Key::LeftShift);
         actions.bind("Block", mge::Key::L);
         actions.bind("Block", mge::GamepadButton::LeftShoulder);
@@ -168,6 +170,7 @@ namespace hd::app {
             input.lockYaw = std::atan2(t.x, t.z);
             input.light = m_demoTick % 20 == 0;
             input.heavy = m_demoTick % 170 == 0;
+            input.skill = m_demoTick % 130 == 60;
             input.roll = m_demoTick % 230 == 0;
             input.block = m_demoTick % 90 > 70;
             // Parry (block + light) a blow about to land

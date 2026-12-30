@@ -346,6 +346,7 @@ namespace hd::app {
                 if (v.aura) m_particles->add(v.auraEmitter, eye, right, up);
             m_particles->add(m_beacon, eye, right, up);
             m_particles->add(m_embers, eye, right, up);
+            m_particles->add(m_warn, eye, right, up);
             m_particles->add(m_boltTrail, eye, right, up);
             m_particles->add(m_dust, eye, right, up);
             m_particles->add(m_ring, eye, right, up);

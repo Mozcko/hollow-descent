@@ -467,7 +467,9 @@ namespace hd::app {
         slot("prop_hand_flask", std::to_string(p.flasks()), "Flask", p.flasks() == 0);
         if (const hd::Consumable c = p.selectedConsumable(); c != hd::Consumable::Count)
             slot(consumableModel(c), std::to_string(p.consumables(c)), "Item", false);
-        slot(ownWeapon(p.weapon()), level(p.weaponLevel()), nullptr, false);
+        // The weapon under its skill's key, dim while there is no stamina for it
+        slot(ownWeapon(p.weapon()), level(p.weaponLevel()), "Skill",
+             p.stamina() < p.attackCost(p.weaponDef().skill));
         if (p.otherWeapon() != hd::WeaponId::Count)
             slot(ownWeapon(p.otherWeapon()), level(p.otherWeaponLevel()), "Swap", true);
     }

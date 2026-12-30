@@ -156,8 +156,12 @@ namespace hd::app {
     void HollowDescentApp::keyGlyph(const glm::vec2& centre, float height, const char* action, float alpha) {
         const glm::vec4 panel = m_ui.style().panel;
         m_ui.style().panel = {0.10f, 0.10f, 0.12f, 1.0f}; // The face of the key
-        m_ui.drawGlyph(centre, height, mge::inputGlyph(m_platform->actions(), m_platform->input(), action),
-                       alpha);
+        mge::InputGlyph glyph = mge::inputGlyph(m_platform->actions(), m_platform->input(), action);
+        // The triggers are axes, which no binding names
+        if (const std::string_view name(action);
+            (name == "Skill") && m_platform->input().lastUsedDevice() == mge::InputDevice::Gamepad)
+            glyph = {mge::InputGlyph::Shape::Shoulder, mge::InputGlyph::Symbol::None, "LT"};
+        m_ui.drawGlyph(centre, height, glyph, alpha);
         m_ui.style().panel = panel;
     }
 

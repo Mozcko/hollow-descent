@@ -16,13 +16,28 @@ namespace hd {
     // Wakes every calm creature (not bosses) within `radius`: they turn and come for the hero
     void Game::alertNear(const glm::vec3& position, float radius) {
         for (Enemy& o : m_enemies) {
-            if (!o.alive() || o.aggressive() || isBoss(o.kind) || flatDistance(o.position, position) > radius)
+            if (!o.alive() || o.aggressive() || o.lurking || isBoss(o.kind) ||
+                flatDistance(o.position, position) > radius)
                 continue;
             o.state = EnemyState::Notice;
             o.timer = 0.0f;
             o.memory = 6.0f;
             o.lastSeen = m_player.m_position;
             m_events.push_back({EventKind::EnemyNoticed, o.position + glm::vec3(0, 2.4f, 0)});
+        }
+    }
+
+    // Those who wait in a room for the hero all come at once
+    void Game::springAmbush(int room) {
+        for (Enemy& e : m_enemies) {
+            if (!e.lurking || e.room != room) continue;
+            e.lurking = false;
+            if (!e.alive() || e.aggressive()) continue;
+            e.state = EnemyState::Notice;
+            e.timer = 0.0f;
+            e.memory = 6.0f;
+            e.lastSeen = m_player.m_position;
+            m_events.push_back({EventKind::EnemyNoticed, e.position + glm::vec3(0, 2.4f, 0)});
         }
     }
 
