@@ -494,6 +494,9 @@ namespace hd {
             return int(float(base) * (1.0f + kShopPricePerDepth * float(depth - 1)) + 0.5f);
         }
         // How often a chest's second offer is a few consumables (2..3)
+        // What a run can offer, by rarity (common, rare, cursed), and the fusions it always makes possible
+        static constexpr int kRunRelics[3] = {8, 9, 4};
+        static constexpr int kRunFusions = 2;
         static constexpr float kFusionOfferChance = 0.25f; // A relic slot shows the other half of a fusion
         static constexpr float kPactChance = 0.7f;         // Of a shrine offering a pact
         static constexpr float kChestConsumableChance = 0.35f;

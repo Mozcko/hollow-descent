@@ -17,6 +17,7 @@ namespace hd {
     // of the chosen act. Everything random in the run comes from `runSeed`, so the same seed plays the same.
     Game::Game(std::uint32_t runSeed, RunConfig config)
         : m_runSeed(runSeed), m_config(config), m_player(config.playerClass, config.race) {
+        drawRunRelics();
         m_player.m_weapons = {m_player.classDef().weapon, WeaponId::Count};
         m_player.m_armor = m_player.classDef().armor;
         m_player.m_fewerFlasks = descends(Descent::DrySeason) ? 1 : 0;

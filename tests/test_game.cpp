@@ -680,6 +680,45 @@ TEST_CASE("Relic kinds: stacks add up, softcapped relics approach their cap, uni
     CHECK(g.player().relics().size() == 3);
 }
 
+TEST_CASE(
+    "Each run offers only some of the relics, always enough for two fusions, the same for the same seed") {
+    int differ = 0;
+    for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+        Game g(seed), again(seed), next(seed + 1);
+        std::array<int, 3> count{};
+        bool same = true;
+        for (int i = 0; i < kRelicCount; ++i) {
+            const Relic r = Relic(i);
+            CHECK(g.offered(r) == again.offered(r));
+            same = same && g.offered(r) == next.offered(r);
+            if (!g.offered(r)) continue;
+            REQUIRE(relicInfo(r).rarity != Rarity::Fusion);
+            ++count[std::size_t(relicInfo(r).rarity)];
+        }
+        differ += same ? 0 : 1;
+        for (std::size_t k = 0; k < count.size(); ++k) CHECK(count[k] == Rules::kRunRelics[k]);
+        int fusions = 0;
+        for (const RelicFusion& f : kFusions) fusions += g.offered(f.a) && g.offered(f.b) ? 1 : 0;
+        CHECK(fusions >= Rules::kRunFusions);
+        // Nothing gives what this run doesn't have
+        for (const RelicSource source : {RelicSource::Chest, RelicSource::Treasure, RelicSource::Boss,
+                                         RelicSource::Shrine, RelicSource::StartBoon})
+            for (int k = 0; k < 10; ++k) {
+                g.offerRelicChoice(source);
+                for (const Offer& o : g.relicChoice())
+                    if (o.kind == OfferKind::Relic) CHECK(g.offered(o.relic));
+                g.chooseRelic(k % 3);
+            }
+        for (int depth = 1; depth <= kFinalDepth; ++depth) {
+            g.startFloor(depth);
+            for (const Shop shop : {Shop::Altar, Shop::Merchant})
+                for (const ShopItem& s : g.stock(shop))
+                    if (s.offer.kind == OfferKind::Relic) CHECK(g.offered(s.offer.relic));
+        }
+    }
+    CHECK(differ >= 39);
+}
+
 TEST_CASE("Relic choices never run dry: only unique relics run out, and never twice in one choice") {
     Game g = quiet();
     for (int i = 0; i < kRelicCount; ++i) // Every unique relic already taken

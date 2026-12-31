@@ -344,6 +344,8 @@ namespace hd {
         void setHealth(float health) { m_player.m_health = health; }
         void setSouls(int souls) { m_player.m_souls = souls; }
         void giveRelic(Relic r) { addRelic(r); }
+        // Each run has only some of the relics to offer, so that runs differ (GameRelics.cpp)
+        bool offered(Relic r) const { return m_runRelics[std::size_t(r)]; }
         void giveConsumable(Consumable c, int count = 1) { addConsumable(c, count); }
         void offerRelicChoice(RelicSource source) { offerRelics(source, 0); }
         void giveWeapon(WeaponId w) { m_player.m_weapons[std::size_t(m_player.m_slot)] = w; }
@@ -395,6 +397,7 @@ namespace hd {
         // GameRisk.cpp: challenge rooms, curses, pacts
         void startChallenge(int room);
         void useRoomEvent(int index);
+        void drawRunRelics();
         void brood(const glm::vec3& centre, int count);
         void learn(Lesson l); // Done against a creature, while it was the goal
         void updateChallenge();
@@ -462,7 +465,8 @@ namespace hd {
         std::string m_lastHurt;
         Lesson m_lesson = Lesson::Count;
         std::array<bool, kLessonCount> m_learnt{};
-        std::vector<int> m_eventUses; // Of each of the floor's events
+        std::array<bool, kRelicCount> m_runRelics{}; // What this run can offer
+        std::vector<int> m_eventUses;                // Of each of the floor's events
         int m_challengeRoom = -1, m_challengeWave = 0;
         float m_challengeTimer = 0.0f;
         int m_secondWindsUsed = 0;                    // This floor

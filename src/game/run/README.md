@@ -17,7 +17,7 @@ shops. It is one class split over several files by area, so no file grows too lo
 | `GameFusions.cpp` | Two relics held together make a third (`kFusions`); what relics add to a blow. |
 | `GameEnemies.cpp` | Waking nearby creatures, summons, bodies pushing apart. |
 | `GameInteraction.cpp` | Capsule movement through the collision, and the interact button. |
-| `GameRelics.cpp` | Relic choices (chests, shrines, bosses) and giving relics. |
+| `GameRelics.cpp` | Relic choices (chests, shrines, bosses) and giving relics. Which relics a run can offer at all is drawn from its seed (`drawRunRelics`, `offered`). |
 | `GameItems.cpp` | Consumables and the shops (soul altar, the Peddler). |
 
 ## One step

@@ -33,7 +33,7 @@ namespace hd {
                 const bool listed = std::any_of(already.begin(), already.end(), [&](const ShopItem& s) {
                     return s.offer.kind == OfferKind::Relic && s.offer.relic == r;
                 });
-                if (relicInfo(r).rarity == rarity && !listed &&
+                if (offered(r) && relicInfo(r).rarity == rarity && !listed &&
                     !(relicInfo(r).kind == RelicKind::Unique && m_player.hasRelic(r)))
                     pool.push_back(r);
             }
