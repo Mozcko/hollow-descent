@@ -5,6 +5,7 @@ Header-only. Everything else in `game/` and `app/` includes these.
 | File | What's in it |
 |---|---|
 | `Types.h` | The enums that name things: `EnemyKind`, `Elite`, `PlayerClass`, `Race`, `WeaponId`, `ArmorId` / `ArmorSlot`, `Relic`, `Consumable`, `Stat`, `Rarity`, `Offer`... and the run's shape: 4 acts (strata) of 2, 2, 2 and 1 floors (`kFloorsInAct`, `actOf`, `kFinalDepth`). |
+| `Relics.h` | The relics as data: one row each (name, rarity, how copies add up, up to three `RelicEffect`s) and the fusions (`kFusions`). An effect is a `Bonus` that holds under a condition (`When`), or an act (`Do`) set off by something (`On`). |
 | `Skills.h` | The weapon skills (`SkillDef`): one per family and five weapons with their own; cost, blows, reach, statuses, bolts. |
 | `Risk.h` | The danger the player asks for: `Curse` (cursed chests), `Pact` (shrines), the descent levels (`Descent`, `descentInfo`) and their numbers (`RiskRules`). |
 | `RoomEvents.h` | The eight things to try in ordinary rooms (`RoomEvent`): their model, prompt, uses and what they say. |
@@ -27,7 +28,7 @@ flowchart TD
     A["armorDef(id)"] --> AR["defence, poise, weight"]
     C["classDef(class)"] --> CL["starting stats, weapon, armour, modifiers"]
     RC["raceDef(race)"] --> RA["health, speed, damage multipliers"]
-    RI["relicInfo(relic)"] --> RL["rarity and kind: Softcap, Linear, Unique"]
+    RI["relicInfo(relic)"] --> RL["rarity, kind (Softcap, Stack, Unique), effects"]
 ```
 
 ## Tuning tips
@@ -37,6 +38,8 @@ flowchart TD
 - Fights too hard to read? Raise the creature's `windup` in its `EnemyStats` (the tell before each blow).
 - An attack's active frames are `hitStart..hitEnd` in its `AttackDef` (seconds into the swing); the
   animation follows them.
+- A new relic: a name in `Relic` (`Types.h`), a row in `kRelics` in the same order, and a model with its name
+  (`assets-src/custom/relics/`), then `ui_kit.py` for the icon. The first 34 have effects written in the rules instead.
 - Stacking relics: `relicScale` turns copies into an effect (Softcap: diminishing; Linear: one per copy;
   Unique: only once).
 - Tests pin many of these numbers' consequences: run `./build/hd_tests` after changing them.

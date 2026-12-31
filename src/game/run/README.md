@@ -14,6 +14,7 @@ shops. It is one class split over several files by area, so no file grows too lo
 | `GameEvents.cpp` | What each room event does (`useRoomEvent`), the brood some wake, and the champion that keeps the golden chest shut (`guarded`). |
 | `GameRisk.cpp` | Challenge rooms (the gates shut, waves come, a rare relic is the prize), curses until the next floor, pacts for the run. |
 | `Bot.h/.cpp` | A player that plays by itself on the rules alone: `HD_DEMO` shows it, `tools/bot` plays hundreds of runs with it. |
+| `GameTriggers.cpp` | The relics that are data (`core/Relics.h`): `Player::bonus` / `foeBonus` add up what they give, `trigger(On)` plays what they do (heal, afflict, shock, bolts...). |
 | `GameFusions.cpp` | Two relics held together make a third (`kFusions`); what relics add to a blow. |
 | `GameEnemies.cpp` | Waking nearby creatures, summons, bodies pushing apart. |
 | `GameInteraction.cpp` | Capsule movement through the collision, and the interact button. |

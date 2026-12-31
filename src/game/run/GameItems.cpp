@@ -142,6 +142,7 @@ namespace hd {
             list[index].offer.kind == OfferKind::WeaponUpgrade ? upgradeCost() * 5 / 4 : list[index].price;
         float mult = 1.0f - 0.15f * m_player.relicScale(Relic::MiserCoin);
         if (m_pactSignet) mult *= 0.8f;
+        mult *= 1.0f + m_player.bonus(Bonus::Price);
         // The tempering already carries it, from the forge's price
         if (descends(Descent::DearSouls) && list[index].offer.kind != OfferKind::WeaponUpgrade) mult *= 1.35f;
         return std::max(1, int(float(base) * std::max(0.35f, mult) + 0.5f));

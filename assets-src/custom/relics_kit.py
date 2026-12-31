@@ -1,6 +1,8 @@
 """relics_kit - the relics (assets/game/props/prop_relic_<name>.glb): small objects, base at z = 0, centred on the
 origin, 0.2-0.45 m tall, that float over the spot while the relic choice is open.
 
+The first relics are here; those that are data in the game are in the package relics/, by rarity.
+
 Rarity accent on a ring, base or trim: common bronze / iron, rare gold, cursed `curse` and bone_old.
 
     blender -b --python assets-src/custom/relics_kit.py -- OUT_DIR [NAME ...] [--lineup PNG]
@@ -15,6 +17,10 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "blender"))
 import bpy  # noqa: E402
 import hd_build as hb  # noqa: E402
 
+sys.path.insert(0, HERE)
+from relics import common, cursed, fusions, rare  # noqa: E402
+from relics.shapes import base, ring_of, wreath as _wreath  # noqa: E402
+
 args = sys.argv[sys.argv.index("--") + 1:]
 LINEUP = None
 if "--lineup" in args:
@@ -23,17 +29,6 @@ if "--lineup" in args:
     del args[i:i + 2]
 OUT = args[0]
 ONLY = set(args[1:])
-
-
-def base(p, colour, r=0.07, h=0.02):
-    p.tube((0, 0, 0), (0, 0, h), r, r * 0.92, colour, sides=10)
-
-
-def ring_of(p, z, r, colour, n=10, thick=0.008):
-    for k in range(n):
-        a0, a1 = k * 2 * math.pi / n, (k + 1) * 2 * math.pi / n
-        p.tube((math.cos(a0) * r, math.sin(a0) * r, z), (math.cos(a1) * r, math.sin(a1) * r, z), thick, thick,
-               colour, sides=4)
 
 
 # --- Common -------------------------------------------------------------------------------------------------------
@@ -362,11 +357,6 @@ def frost_shard(p):
         p.tube((x + lean * 0.6, y, h * 0.7), (x + lean, y, h), r, 0.0, "soul", sides=5)
 
 
-def _wreath(p):
-    base(p, "gold", 0.085, 0.022)
-    ring_of(p, 0.03, 0.082, "gold_light", n=10, thick=0.007)
-
-
 def venom_blade(p):
     _wreath(p)
     p.prism([(-0.03, 0.05), (0.03, 0.05), (0.022, 0.26), (0, 0.33), (-0.022, 0.26)], 0.018, "steel")
@@ -444,6 +434,9 @@ RELICS = {
     "shadow_cloak": shadow_cloak, "phoenix_ash": phoenix_ash, "soul_forge": soul_forge,
     "blood_oath": blood_oath, "abyssal_eye": abyssal_eye, "lead_shackles": lead_shackles,
 }
+
+for module in (common, rare, cursed, fusions):
+    RELICS.update(module.RELICS)
 
 built = []
 for name, build in RELICS.items():

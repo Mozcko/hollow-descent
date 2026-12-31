@@ -6,6 +6,8 @@
 #include "game/player/Player.h"
 #include "game/core/Rules.h"
 
+#include <mge/core/Random.h>
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -387,7 +389,10 @@ namespace hd {
         void fuseRelics();
         void relicsOnBlow(std::size_t index, bool closing, bool strong);
         void afflictNear(const glm::vec3& position, float radius, Status status);
-        void looseEchoes();
+        // GameTriggers.cpp: the relics that are data
+        void trigger(On on, int target = -1);
+        void act(const RelicEffect& e, float amount, int target);
+        void looseBolts(const glm::vec3& position, int count, bool aimed = false);
         // Weapon skills (GameSkills.cpp)
         void updateSkill();
         void skillBlow();
@@ -466,7 +471,9 @@ namespace hd {
         Lesson m_lesson = Lesson::Count;
         std::array<bool, kLessonCount> m_learnt{};
         std::array<bool, kRelicCount> m_runRelics{}; // What this run can offer
-        std::vector<int> m_eventUses;                // Of each of the floor's events
+        mge::Pcg32 m_relicRng{1};
+        std::vector<Bolt> m_newBolts; // Loosed by relics this step
+        std::vector<int> m_eventUses; // Of each of the floor's events
         int m_challengeRoom = -1, m_challengeWave = 0;
         float m_challengeTimer = 0.0f;
         int m_secondWindsUsed = 0;                    // This floor

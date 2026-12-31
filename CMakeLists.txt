@@ -42,6 +42,7 @@ add_library(hd_logic STATIC
     src/game/run/GameRelics.cpp
     src/game/run/GameStatus.cpp
     src/game/run/GameFusions.cpp
+    src/game/run/GameTriggers.cpp
     src/game/run/GameSkills.cpp
     src/game/run/GameRisk.cpp
     src/game/run/GameEvents.cpp
@@ -165,7 +166,7 @@ if(HD_BUILD_TESTS)
     endif()
     enable_testing()
     add_executable(hd_tests tests/test_main.cpp tests/test_dungeon.cpp tests/test_game.cpp tests/test_risk.cpp
-                   tests/test_events.cpp
+                   tests/test_events.cpp tests/test_relics.cpp
                    tests/test_progress.cpp
                             tests/test_lore.cpp)
     target_link_libraries(hd_tests PRIVATE hd_logic hd_doctest)

@@ -24,7 +24,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - Every folder under `src/` has a `README.md` (what it holds, how its parts talk, Mermaid diagrams): read the
   folder's README before changing it, and keep it true when the code changes.
 - `src/game/` – the rules, headless and deterministic at 60 Hz (no GPU, fully tested), by system:
-  `core/` (`Types.h` enums, `Rules.h` all the numbers, `Weapons.h` the weapons and their 16 families (movesets), `Skills.h` the weapon skills, `Risk.h` curses, pacts and descent levels, `RoomEvents.h` things to try in rooms, `Lessons.h` the first floor's lessons, `Lore.h` in-game text, `GameMath.h`), `run/` (`Game`: the
+  `core/` (`Types.h` enums, `Rules.h` all the numbers, `Weapons.h` the weapons and their 16 families (movesets), `Skills.h` the weapon skills, `Relics.h` the relics as data (a new one is an enum name, a row and a model), `Risk.h` curses, pacts and descent levels, `RoomEvents.h` things to try in rooms, `Lessons.h` the first floor's lessons, `Lore.h` in-game text, `GameMath.h`), `run/` (`Game`: the
   run, coordinates the hero and the world; split by area in `Game*.cpp`: floors, relics, items and shops,
   interaction, combat, enemies), `player/` (`Player`: stats, gear, inventory, its state machine), `enemies/`
   (`Enemy`, the shared AI, and one subclass per creature: its attack choice, follow-ups, summons), `world/`
@@ -35,7 +35,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   (`AppWorld` building models, `Kit` model loading), `animation/` (`AppAnimation`, `AppSwings` each family's blows, `Actor`: body + outfit layers +
   attachments, crossfades; `AnimLibrary`: shared clips retargeted by joint name), `render/` (`AppRender`, `AppTrails` the weapon's ribbon, `AppAtmosphere` mist / rim light / cutaway walls), `ui/`
   (`UiSkin` fonts / slabs / icons, `AppWidgets`, `AppHud`, `AppMenus`, `AppSettingsMenu`, `AppRunMenus` bonfire / inventory / forge / shops), `audio/` (`Music`, `Voice` Animalese typewriter blips).
-- `assets/` – `game/` (236 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
+- `assets/` – `game/` (323 code-generated GLBs: everything the game draws), `anim/` (Universal Animation Library clips + `hd_clips.glb`).
 - `assets-src/custom/` – Blender generator scripts for every model and SFX. `tools/` – `blender/` (`universal_rig.glb`, `body_metrics.py`, `hd_build.py`, `flesh.py` (sculpted bodies), `palette.py`, `rig_helper.py`, `qpreview.py`), `check_rig.py`, `audit_models.py`. KayKit, Quaternius placeholders, and `qwen-art/` have been removed.
 
 ## Rules of the project
@@ -47,7 +47,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
 - **Follow `docs/ART_DIRECTION.md`**: low poly, flat shading, the 64-colour palette (`tools/blender/palette.py`),
   realistic proportions, the 4 m grid, front = −Y in Blender, pivots on the ground.
 - **Models are made from scratch** (packs are reference only) – Blender via MCP or scripts in `assets-src/custom/`.
-- Humanoids are skinned to the standalone 65-bone universal rig (`tools/blender/universal_rig.glb`, imported via `tools/blender/rig_helper.py`; never edit, rename or re-orient bones). Check with `python3 tools/check_rig.py <file> --ref tools/blender/universal_rig.glb` and audit all 236 GLBs with `blender -b --python tools/audit_models.py`.
+- Humanoids are skinned to the standalone 65-bone universal rig (`tools/blender/universal_rig.glb`, imported via `tools/blender/rig_helper.py`; never edit, rename or re-orient bones). Check with `python3 tools/check_rig.py <file> --ref tools/blender/universal_rig.glb` and audit all 323 GLBs with `blender -b --python tools/audit_models.py`.
 - The game picks our models by name: heroes are `body_<race>_<sex>` + modular `armor_<piece>` + `hair_*`,
   weapons `assets/game/weapons/wpn_<weapon>.glb` (24 weapons + 6 shields).
 - Dungeon pieces: `assets-src/custom/env_kit.py` builds `assets/game/env/env_<piece>_a<act>.glb` (floor, floor_alt,
@@ -56,7 +56,7 @@ by the same author. Read `README.md`, then `docs/ROADMAP.md` (state, decisions, 
   assets/game/env`.
 - Props: `assets-src/custom/props_kit.py` builds `assets/game/props/prop_*.glb` (candles, barrel, crate, coin pile,
   wall torch, banners a/b/c, bonfire, floor items, souls, 11 consumables, `prop_hand_flask` (held while drinking), `prop_lore_tablet`, the 8 room events (`prop_event_*`), chests skinned with clips, forge and store-room
-  pieces, the soul altar and the Peddler's stall). `assets-src/custom/relics_kit.py` builds the 42 `prop_relic_*.glb` (34 relics and 8 fusions). `assets-src/custom/strata_decor.py` builds each stratum's corner decoration (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds all 30 `wpn_*.glb` (24 weapons + 6 shields, grip at the origin).
+  pieces, the soul altar and the Peddler's stall). `assets-src/custom/relics_kit.py` builds the 129 `prop_relic_*.glb` (105 relics and 24 fusions; those that are data are in the package `relics/`, by rarity). `assets-src/custom/strata_decor.py` builds each stratum's corner decoration (`prop_<logs|stone_chunks|textiles|parts>_a2..a4`; `Kit::decor` falls back to the common prop). `assets-src/custom/weapons_kit.py` builds all 30 `wpn_*.glb` (24 weapons + 6 shields, grip at the origin).
 - Enemies are the abyss's creatures, never people: `assets-src/custom/creatures.py` (from the package `brood/`: `common.py` limbs, claws, rocks and cloth, `beasts.py`, `brutes.py`, `spirits.py`) builds all 16
   `assets/game/characters/crt_*.glb` (10 ordinary: crawler, skitterer, carapace, stalker, lancer, echo, spitter, husk, golem, shade; 6 bosses: shellback, matron, gilded, weaver, colossus, warden) on the universal rig; `lookFor()` in `src/app/core/App.h` picks them. Never name a mesh node like a bone.
 - Heroes: `assets-src/custom/body_base.py` builds the 6 `body_*.glb`, `hair_kit.py` builds 4 `hair_*.glb`, and `armor_kit.py` builds all 9 modular 4-piece armor & robe sets (36 `armor_*.glb`s) derived from `tools/blender/body_metrics.py` so every combination works cross-class on every race/sex with zero clipping. See `spawnHero` in `AppWorld.cpp`.

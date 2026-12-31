@@ -18,6 +18,7 @@ namespace hd {
     Game::Game(std::uint32_t runSeed, RunConfig config)
         : m_runSeed(runSeed), m_config(config), m_player(config.playerClass, config.race) {
         drawRunRelics();
+        m_relicRng = mge::Pcg32(mge::hash3i(int(m_runSeed), 1, 0, 0x9e11c5u), 23);
         m_player.m_weapons = {m_player.classDef().weapon, WeaponId::Count};
         m_player.m_armor = m_player.classDef().armor;
         m_player.m_fewerFlasks = descends(Descent::DrySeason) ? 1 : 0;
@@ -274,6 +275,9 @@ namespace hd {
         m_buffered = {};
         m_time += kStep;
         m_reactions = 0;
+        m_player.m_foesNear = int(std::count_if(m_enemies.begin(), m_enemies.end(), [&](const Enemy& e) {
+            return e.alive() && flatDistance(e.position, m_player.m_position) < rules.relics.near;
+        }));
         const int depthBefore = m_depth;
         m_player.update(*this, input);
         if (m_depth != depthBefore) return; // A new floor starts next step

@@ -11,7 +11,7 @@
   roll with i-frames and roll-cancel, guard breaks, flasks, lock-on. A **skill** per weapon family (and five of their own)
   on its own button (`core/Skills.h`): they gather, stun, open wounds, burn or freeze, to set reactions up.
 - **Content:** 4 classes (Knight, Barbarian, Rogue, Mage), 24 weapons in 2 slots, 9 modular 4-piece armor & robe sets
-  (36 pieces) + 6 shields swappable cross-class, 34 relics (a run offers 21 of them) that make 8 fusions (two held together become a third), statuses that react (blast, steam, shatter,
+  (36 pieces) + 6 shields swappable cross-class, 105 relics (a run offers 38 of them, `core/Relics.h`) that make 24 fusions (two held together become a third), statuses that react (blast, steam, shatter,
   blood burst), chests that temper weapons, 11 consumables (including
   Frost Flask, Iron Elixir, Arcane Tonic, Soul Shard, Venom Dart), 5 floor items (Map, Compass, Lantern, Wayfinder
   Bell, Pact Signet), 10 ordinary native abyss creatures + elites + 6 bosses (Shellback, Echo Matron, Gilded Stalker,
@@ -24,7 +24,7 @@
 - **Lore & Audio:** Auto-played first-time Prologue (`Progress`), 3D NPCs (Archivist Lyra, Forgemaster Krag, the
   Peddler) with race- and depth-reactive dialogues, carved Lore Tablets, persistent 10-entry Codex, Custodian boss
   entry lines, and Animal Crossing-style procedural voice blips (`src/app/audio/Voice.*`).
-- **Look:** 236 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
+- **Look:** 323 code-generated GLBs audited clean via `tools/audit_models.py` (KayKit, Quaternius placeholders, and
   `qwen-art/` removed); standalone `tools/blender/universal_rig.glb` + `body_metrics.py` single source of truth; live
   rotating 3D hero preview in `Screen::Inventory`.
 - **Atmosphere (2026-12-29):** the owner's choice, on top of the flat low poly: mist lit by the torches, contact shadows, a
@@ -95,8 +95,8 @@
   game. Animations and the juice of all of them still need work. **No words for special blows** (riposte, backstab, broken
   poise or guard): the animation, the camera, the sound and the damage have to tell; done the same day.
   **Too many fusions**: a good run ends with all of them (measured: 84 % of the bot's 189 wins held the 8, 6 by floor 4, with
-  34 relic copies). **Decided with the owner:** each run offers only part of the relics (done: 21 of 34, always two fusions
-  possible; winning runs now end with 3.7 fusions on average), more fusions (over 20) and more than 100 relics, in deliveries.
+  34 relic copies). **Decided with the owner:** each run offers only part of the relics (38 of 105, always two fusions
+  possible), 24 fusions and 105 relics. **Done**: a bot that hunts for fusions ends the runs it wins with 4.1. To judge in play: how they feel.
 - What the bot says (2026-12-30, `hd_bot 120`, a middling player that never shops or forges): 30 % of runs won on the first
   level, 16 % on level 4 and 6 % on level 8. Nearly every death is on floors 1 to 3, the floor 2 boss above all (more than half of
   those who reach it); nobody who reaches floor 5 dies after it. The builds outgrow the deep floors: ask the owner before

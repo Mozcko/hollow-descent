@@ -92,17 +92,20 @@ namespace hd {
 
     void Game::applyWeaponStatus(std::size_t index, Status status) {
         const StatusRules& sr = rules.status;
-        const float deeper = 1.0f + sr.perDepth * float(m_depth - 1);
+        const float deeper =
+            (1.0f + sr.perDepth * float(m_depth - 1)) * (1.0f + m_player.bonus(Bonus::StatusPower));
+        const float longer = 1.0f + m_player.bonus(Bonus::StatusTime);
         switch (status) {
         case Status::Burning:
-            applyStatus(index, status, sr.burnTime,
+            applyStatus(index, status, sr.burnTime * longer,
                         sr.burnDps * deeper * m_player.damageMultiplier(DamageType::Magic));
             break;
         case Status::Poison:
-            applyStatus(index, status, sr.poisonTime, sr.poisonDps * deeper * m_player.damageMultiplier());
+            applyStatus(index, status, sr.poisonTime * longer,
+                        sr.poisonDps * deeper * m_player.damageMultiplier());
             break;
-        case Status::Frost: applyStatus(index, status, sr.frostTime, 1.0f); break;
-        case Status::Bleed: applyStatus(index, status, sr.bleedTime, 1.0f); break;
+        case Status::Frost: applyStatus(index, status, sr.frostTime * longer, 1.0f); break;
+        case Status::Bleed: applyStatus(index, status, sr.bleedTime * longer, 1.0f); break;
         case Status::Count: break;
         }
     }

@@ -26,6 +26,7 @@ namespace hd {
             learn(Lesson::Dodge);
             if (m_player.hasRelic(Relic::StillWinter))
                 afflictNear(m_player.m_position, rules.status.relicRadius, Status::Frost);
+            trigger(On::Dodge, attacker);
         }
         if (m_player.invulnerable() || m_player.dead()) return;
         if (attacker >= 0) m_lastHurt = rules.stats(m_enemies[std::size_t(attacker)].kind).name;
@@ -69,6 +70,7 @@ namespace hd {
             thorns(damage);
             if (m_player.hasRelic(Relic::CrimsonRiposte))
                 for (int k = 0; k < 3; ++k) applyWeaponStatus(std::size_t(attacker), Status::Bleed);
+            trigger(On::Parry, attacker);
             return;
         }
         // Blocking: each point of damage costs the shield's stamina (scaled by the class); with too little
@@ -86,6 +88,7 @@ namespace hd {
                 m_events.push_back({EventKind::Blocked, m_player.m_position, int(damage)});
                 learn(Lesson::Block);
                 thorns(damage);
+                trigger(On::Block, attacker);
                 return;
             }
             damage -= m_player.m_stamina / perDamage; // Guard break: the rest goes through
@@ -123,6 +126,7 @@ namespace hd {
             return;
         }
         m_events.push_back({EventKind::PlayerHit, m_player.m_position, int(damage)});
+        trigger(On::Hurt, attacker);
         // Two-handed heavies don't flinch; armour's poise soaks blows until it breaks
         if (m_player.m_action == PlayerAction::HeavyAttack && m_player.weaponDef().superArmor) return;
         if (m_player.m_action == PlayerAction::Skill && m_player.skill().armoured) return;
@@ -177,6 +181,7 @@ namespace hd {
         m_player.m_actionTime = 0.0f;
         m_player.m_riposteTarget = target;
         m_player.m_projectileFired = false;
+        m_player.m_relicsClosed = m_player.m_relicsStrong = false;
         m_player.m_comboStep = 0;
         m_player.m_yaw = e.yaw; // Facing its back
         // Held from now on: whether it had noticed the hero is kept for the damage
@@ -214,7 +219,7 @@ namespace hd {
             m_player.attackDamage(m_player.weaponDef().heavy) * weaponScaling(m_player.weapon()).backstab *
             (m_player.classDef().backstab + m_player.armorBackstabBonus()) * (e.caughtUnaware ? 1.5f : 1.0f);
         dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark) +
-               (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f);
+               (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f) + m_player.bonus(Bonus::Critical);
         m_hitstop = std::max(m_hitstop, 0.16f);
         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 0});
         damageEnemy(std::size_t(target), dmg, true, m_player.m_position, true);
@@ -238,7 +243,8 @@ namespace hd {
                                     (weaponScaling(m_player.weapon()).backstab / 2.0f) *
                                     (m_player.classDef().backstab + m_player.armorBackstabBonus());
                         dmg *= 1.0f + 0.5f * m_player.relicScale(Relic::AssassinMark) +
-                               (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f);
+                               (m_player.hasRelic(Relic::AbyssalEye) ? 0.5f : 0.0f) +
+                               m_player.bonus(Bonus::Critical);
                         m_hitstop = std::max(m_hitstop, 0.16f);
                         m_events.push_back({EventKind::Critical, e.position + glm::vec3(0, 1.2f, 0), 1});
                         damageEnemy(std::size_t(m_player.m_riposteTarget), dmg, true, m_player.m_position,
@@ -360,7 +366,7 @@ namespace hd {
                         flatDistance(m_enemies[i].position, m_player.m_position) < 3.5f)
                         damageEnemy(i, 25.0f * m_player.damageMultiplier(), true, m_player.m_position);
                 m_events.push_back({EventKind::Shockwave, m_player.m_position});
-                if (m_player.hasRelic(Relic::EchoStorm)) looseEchoes();
+                if (m_player.hasRelic(Relic::EchoStorm)) looseBolts(m_player.m_position, 5);
             }
         }
         // The attack is over: continue the combo if the next light was pressed in time and there is stamina
@@ -374,6 +380,7 @@ namespace hd {
                 m_player.m_actionTime = 0.0f;
                 m_player.m_comboQueued = false;
                 m_player.m_projectileFired = false;
+                m_player.m_relicsClosed = m_player.m_relicsStrong = false;
                 std::fill(m_player.m_hitThisSwing.begin(), m_player.m_hitThisSwing.end(), false);
                 if (m_player.m_lockOn) {
                     // Keep facing the target through the combo (set by the view's lockYaw last step)
@@ -395,6 +402,8 @@ namespace hd {
         Enemy& e = m_enemies[index];
         if (!e.alive()) return;
         const EnemyStats& stats = rules.stats(e.kind);
+        // A wound that bursts comes from the creature itself: relics don't add to it
+        if (from != e.position) damage *= 1.0f + m_player.foeBonus(e);
         damage = reactToBlow(index, damage, heavy, critical);
         e.health -= damage;
         if (heavy && from == m_player.m_position && m_player.hasRelic(Relic::Executioner) &&
@@ -459,6 +468,7 @@ namespace hd {
         if (e.summoned) souls *= 0.3f;
         souls *= 1.0f + 0.5f * m_player.relicScale(Relic::SoulSiphon);
         if (m_player.hasRelic(Relic::HollowCrown)) souls *= 1.5f;
+        souls *= 1.0f + m_player.bonus(Bonus::Souls);
         if (m_player.m_soulLure) souls *= rules.items.lureSouls;
         m_player.m_souls += int(souls);
         ++m_kills;
@@ -466,6 +476,7 @@ namespace hd {
             m_player.m_health =
                 std::min(m_player.maxHealth(), m_player.m_health + m_player.maxHealth() * 0.1f);
         m_events.push_back({EventKind::EnemyKilled, e.position, int(souls), int(index)});
+        trigger(On::Kill, int(index));
         mge::Pcg32 rng(mge::hash3i(int(m_runSeed), m_depth, int(index), 0xd20bu));
         if (e.is(Elite::Explosive)) e.fuse = rules.explosionFuse;
         if (e.elite != Elite::None && rng.nextFloat01() < 0.35f) {
@@ -530,6 +541,8 @@ namespace hd {
     // Moves every projectile: bolts fly straight, firebombs arc under gravity and burst on landing. They stop
     // at walls; the hero's hit creatures, the creatures' hit the hero (rolling through them dodges)
     void Game::updateBolts() {
+        m_bolts.insert(m_bolts.end(), m_newBolts.begin(), m_newBolts.end());
+        m_newBolts.clear();
         const float dt = kStep;
         std::vector<Bolt>
             bursts; // Firebombs / frost flasks / acid bombs that landed (burst() may add hazards)

@@ -11,6 +11,7 @@
 
 namespace hd {
 
+    class Enemy;
     class Game;
     struct Input;
 
@@ -95,6 +96,9 @@ namespace hd {
         int relicCopies(Relic r) const { return m_relicCopies[std::size_t(r)]; }
         // The relic's effect for the copies owned (relicScale in Rules.h: softcapped, linear or once)
         float relicScale(Relic r) const { return hd::relicScale(relicInfo(r), relicCopies(r)); }
+        // Relics that are data (GameTriggers.cpp)
+        float bonus(Bonus b) const;
+        float foeBonus(const Enemy& foe) const;
         std::vector<Relic> relics() const; // The relics owned, each once (relicCopies says how many)
 
         // Danger taken on (core/Risk.h)
@@ -159,6 +163,8 @@ namespace hd {
         PlayerClass m_class;
         Race m_race;
 
+        bool holds(When when) const;
+
         // Souls carried: the currency for levels, forging and shops
         int m_souls = 0;
         // Levels bought per attribute, on top of the class's starting stats
@@ -206,7 +212,10 @@ namespace hd {
         float m_runTimer = 0.0f;   // Seconds running without stopping
         bool m_dodged = false;     // This roll already went through a blow
         float m_sinceRoll = 10.0f; // Seconds since the last roll ended
-        bool m_charging = false;   // The heavy held back
+        float m_sinceKill = 100.0f, m_sinceParry = 100.0f, m_sinceHurt = 100.0f;
+        bool m_relicsClosed = false, m_relicsStrong = false; // This attack already set those relics off
+        int m_foesNear = 0;                                  // Within RelicRules::near
+        bool m_charging = false;                             // The heavy held back
         float m_charge = 0.0f;
         int m_skillBlow = 0; // Which of the skill's blows is landing
         // A spell's bolt leaves once per cast

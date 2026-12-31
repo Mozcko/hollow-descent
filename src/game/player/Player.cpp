@@ -22,13 +22,16 @@ namespace hd {
         float h = raceDef().health * (pr.baseHealth + pr.healthPerVigor * float(level(Stat::Vigor))) +
                   30.0f * relicScale(Relic::EmberHeart);
         if (hasRelic(Relic::BloodOath)) h *= 0.7f;
+        h *= std::max(0.2f, 1.0f + bonus(Bonus::HealthShare));
         if (sworn(Pact::Blood)) h *= rules.risk.bloodHealth;
         return std::max(1.0f, h);
     }
 
     // Stamina: base plus a fixed amount per Endurance level (PlayerRules).
     float Player::maxStamina() const {
-        return (rules.player.baseStamina + rules.player.staminaPerEndurance * float(level(Stat::Endurance))) *
+        return std::max(30.0f, rules.player.baseStamina +
+                                   rules.player.staminaPerEndurance * float(level(Stat::Endurance)) +
+                                   bonus(Bonus::Stamina)) *
                (sworn(Pact::Thirst) ? rules.risk.thirstStamina : 1.0f);
     }
 
@@ -36,8 +39,8 @@ namespace hd {
     // one.
     int Player::maxFlasks() const {
         if (hasRelic(Relic::VampirePact)) return 0;
-        return std::max(1, rules.player.flasks + relicCopies(Relic::DeepFlask) - m_fewerFlasks -
-                               (sworn(Pact::Ash) ? 1 : 0));
+        return std::max(1, rules.player.flasks + relicCopies(Relic::DeepFlask) + int(bonus(Bonus::Flasks)) -
+                               m_fewerFlasks - (sworn(Pact::Ash) ? 1 : 0));
     }
 
     // Everything that scales the hero's damage, multiplied together: the race (physical or magic), relics,
@@ -59,7 +62,7 @@ namespace hd {
         if (hasRelic(Relic::BerserkerBrand))
             m *= 1.0f + 0.5f * relicScale(Relic::BerserkerBrand) *
                             (1.0f - std::clamp(m_health / maxHealth(), 0.0f, 1.0f));
-        return m;
+        return m * std::max(0.1f, 1.0f + bonus(Bonus::Damage));
     }
 
     // Running speed in m/s: PlayerRules::runSpeed, scaled by the race, by armour weight (lightSpeed with no
@@ -67,7 +70,7 @@ namespace hd {
     float Player::moveSpeed() const {
         const PlayerRules& pr = rules.player;
         return pr.runSpeed * raceDef().speed * (pr.lightSpeed - pr.loadSpeedLoss * loadFactor()) *
-               (1.0f + 0.1f * relicScale(Relic::SwiftBoots));
+               (1.0f + 0.1f * relicScale(Relic::SwiftBoots)) * std::max(0.4f, 1.0f + bonus(Bonus::Speed));
     }
 
     // How many attribute levels the hero has bought this run (the next level's price grows with it).
@@ -119,6 +122,7 @@ namespace hd {
         if (m_ironTimer > 0.0f) d += rules.items.ironDefence;
         if (hasRelic(Relic::LeadShackles)) d += 0.20f;
         if (hasRelic(Relic::AbyssalEye)) d -= 0.15f;
+        d += bonus(Bonus::Defence);
         return d;
     }
 
@@ -130,6 +134,7 @@ namespace hd {
         p += 12.0f * relicScale(Relic::StoneHeart);
         if (m_ironTimer > 0.0f) p += rules.items.ironPoise;
         if (hasRelic(Relic::LeadShackles)) p += 40.0f;
+        p = std::max(0.0f, p + bonus(Bonus::Poise));
         return p * classDef().poise;
     }
 
@@ -180,17 +185,24 @@ namespace hd {
         float forgeMult = Rules::forgeDamage(weaponLevel());
         if (weaponLevel() > 0 && hasRelic(Relic::SoulForge))
             forgeMult = 1.0f + (forgeMult - 1.0f) * (1.0f + 0.20f * relicScale(Relic::SoulForge));
-        return a.damage * damageMultiplier(weaponDamageType()) * attributeFactor(weapon()) * forgeMult;
+        // Skills, heavies (criticals strike with them) and lights have relics of their own
+        const WeaponDef& w = weaponDef();
+        const float own = 1.0f + bonus(&a == &w.skill   ? Bonus::Skill
+                                       : &a == &w.heavy ? Bonus::Heavy
+                                                        : Bonus::Light);
+        return a.damage * damageMultiplier(weaponDamageType()) * attributeFactor(weapon()) * forgeMult * own;
     }
 
     // Stamina an attack costs; spells cost more or less by class (ClassDef::spellCost).
     float Player::attackCost(const AttackDef& a) const {
         if (hasRelic(Relic::EndlessFury) && m_health < maxHealth() * 0.5f) return 0.0f;
-        return a.cost * (weaponDef().grip == Grip::Magic ? classDef().spellCost : 1.0f);
+        return a.cost * (weaponDef().grip == Grip::Magic ? classDef().spellCost : 1.0f) *
+               std::max(0.2f, 1.0f + bonus(Bonus::AttackCost));
     }
 
     float Player::skillCost() const {
-        return attackCost(weaponDef().skill) * (sworn(Pact::Thirst) ? rules.risk.thirstSkill : 1.0f);
+        return attackCost(weaponDef().skill) * std::max(0.2f, 1.0f + bonus(Bonus::SkillCost)) *
+               (sworn(Pact::Thirst) ? rules.risk.thirstSkill : 1.0f);
     }
 
     // The attack in progress: the light combo's current step (0-2), otherwise the heavy.
@@ -231,7 +243,8 @@ namespace hd {
     // without a shield). An enemy blow landing now is parried instead of hitting.
     bool Player::parrying() const {
         const PlayerRules& pr = rules.player;
-        const float window = pr.parryWindow + (canBlock() ? 0.0f : pr.bareParryBonus);
+        const float window =
+            pr.parryWindow + (canBlock() ? 0.0f : pr.bareParryBonus) + bonus(Bonus::ParryWindow);
         return m_action == PlayerAction::Parry && m_actionTime >= pr.parryStart &&
                m_actionTime < pr.parryStart + window;
     }
@@ -258,6 +271,9 @@ namespace hd {
             m_actionTime += attacking ? dt * raceDef().attackSpeed : dt;
         }
         m_sinceRoll += dt;
+        m_sinceKill += dt;
+        m_sinceParry += dt;
+        m_sinceHurt += dt;
         m_staminaCooldown = std::max(0.0f, m_staminaCooldown - dt);
         m_poiseTimer += dt;
         if (m_poiseTimer >= pr.poiseRecovery) m_poiseDamage = 0.0f;
@@ -296,6 +312,7 @@ namespace hd {
             if (hasRelic(Relic::ShadowCloak)) m_shadowBonusTimer = 3.0f;
             m_dodged = false;
             game.m_events.push_back({EventKind::Rolled, m_position});
+            game.trigger(On::Roll);
         };
         // Attacks face the locked enemy, else the stick's direction, else stay as they are
         auto faceAttack = [&] {
@@ -308,6 +325,7 @@ namespace hd {
         auto beginAttack = [&](PlayerAction action, int step) {
             m_action = action;
             m_actionTime = 0.0f;
+            m_relicsClosed = m_relicsStrong = false;
             m_comboStep = step;
             m_comboQueued = false;
             m_projectileFired = false;
@@ -346,6 +364,7 @@ namespace hd {
                     m_action = PlayerAction::Riposte;
                     m_actionTime = 0.0f;
                     m_riposteTarget = target;
+                    m_relicsClosed = m_relicsStrong = false;
                     m_yaw = yawOf(game.m_enemies[std::size_t(target)].position - m_position);
                     game.m_events.push_back({EventKind::Attack, m_position, 2});
                 } else if (behind >= 0) {
@@ -431,7 +450,8 @@ namespace hd {
             m_staminaCooldown <= 0.0f) {
             const float regenMult = (m_blocking ? pr.blockRegenFactor : 1.0f) *
                                     (m_draughtTimer > 0.0f ? rules.items.draughtRegen : 1.0f) *
-                                    (1.0f + armorStaminaRegen() + 0.20f * relicScale(Relic::QuickHand)) *
+                                    (1.0f + armorStaminaRegen() + 0.20f * relicScale(Relic::QuickHand) +
+                                     bonus(Bonus::StaminaRegen)) *
                                     (m_curse == Curse::Leaden ? rules.risk.leadenRegen : 1.0f);
             m_stamina = std::min(maxStamina(), m_stamina + pr.staminaRegen * regenMult * dt);
         }
@@ -506,7 +526,9 @@ namespace hd {
                 m_health = std::min(
                     maxHealth(), m_health + maxHealth() * pr.flaskHeal *
                                                 (sworn(Pact::Ash) ? rules.risk.ashHeal : 1.0f) *
-                                                (m_curse == Curse::Parched ? rules.risk.parchedHeal : 1.0f));
+                                                (m_curse == Curse::Parched ? rules.risk.parchedHeal : 1.0f) *
+                                                std::max(0.1f, 1.0f + bonus(Bonus::FlaskHeal)));
+                game.trigger(On::Flask);
             }
             if (m_actionTime >= pr.flaskTime) m_action = PlayerAction::Move;
             break;

@@ -1427,7 +1427,7 @@ TEST_CASE("Modular cross-class armour, new weapons, relics and consumables") {
     CHECK(kArmorSetCount == 9);
     CHECK(kShieldCount == 6);
     CHECK(kWeaponCount == 24);
-    CHECK(kRelicCount == 42);
+    CHECK(kRelicCount == 129);
     CHECK(kConsumableCount == 11);
 
     // Any class can equip robes or plate across any slot at a bonfire

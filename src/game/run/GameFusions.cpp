@@ -2,8 +2,6 @@
 #include "game/run/Game.h"
 #include "game/core/GameMath.h"
 
-#include <cmath>
-
 namespace hd {
 
     using namespace detail;
@@ -34,6 +32,11 @@ namespace hd {
             (m_player.hasRelic(Relic::VenomGland) && m_player.m_sinceRoll < rules.status.venomAfterRoll))
             applyWeaponStatus(index, Status::Poison);
         if (closing && m_player.hasRelic(Relic::FrostShard)) applyWeaponStatus(index, Status::Frost);
+        trigger(On::Hit, int(index));
+        if (closing && !m_player.m_relicsClosed) trigger(On::Finisher, int(index));
+        if (closing) m_player.m_relicsClosed = true; // Once a blow, however many it hits
+        if (strong && !m_player.m_relicsStrong) trigger(On::Strong, int(index));
+        if (strong) m_player.m_relicsStrong = true;
     }
 
     void Game::afflictNear(const glm::vec3& position, float radius, Status status) {
@@ -41,18 +44,6 @@ namespace hd {
             if (m_enemies[i].alive() && flatDistance(m_enemies[i].position, position) <
                                             radius + rules.stats(m_enemies[i].kind).radius)
                 applyWeaponStatus(i, status);
-    }
-
-    // Echo Storm: bolts in a fan from the last blow of a chain
-    void Game::looseEchoes() {
-        const glm::vec3 from = m_player.m_position + glm::vec3(0.0f, 1.3f, 0.0f);
-        const float damage = 14.0f * m_player.damageMultiplier(DamageType::Magic);
-        for (int k = -2; k <= 2; ++k) {
-            const float yaw = m_player.m_yaw + 0.3f * float(k);
-            m_bolts.push_back({from, glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw)) * 15.0f, damage, 1.2f,
-                               true, BoltKind::Magic, m_player.weaponDef().status});
-        }
-        m_events.push_back({EventKind::EnemyCast, from, 1});
     }
 
 } // namespace hd

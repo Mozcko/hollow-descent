@@ -46,6 +46,8 @@ namespace hd {
             }
         }
         m_bolts.clear();
+        m_newBolts.clear();
+        if (depth > 1) trigger(On::Floor);
         m_hazards.clear();
         m_pickups.clear();
         m_chests.clear();

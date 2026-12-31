@@ -26,6 +26,7 @@ namespace hd {
             m_player.m_projectileFired = true;
             m_events.push_back({EventKind::SkillStruck, m_player.m_position, int(a.reach * 10.0f)});
             if (skill.bolts > 0) throwSkillBolts();
+            trigger(On::Skill);
         }
         if (t >= a.hitEnd) return;
         // Its window split in blows: each one may hit everybody again

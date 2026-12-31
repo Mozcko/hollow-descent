@@ -141,12 +141,16 @@ namespace hd {
     // Flask's flask, the Vampire Pact taking the flasks away
     void Game::addRelic(Relic r) {
         if (relicInfo(r).kind == RelicKind::Unique && m_player.hasRelic(r)) return;
+        const float healthBefore = m_player.maxHealth();
+        const int flasksBefore = m_player.maxFlasks();
         std::uint8_t& copies = m_player.m_relicCopies[std::size_t(r)];
         if (copies < 255) ++copies;
-        if (r == Relic::EmberHeart) m_player.m_health += 30.0f;
-        if (r == Relic::DeepFlask) ++m_player.m_flasks;
-        if (r == Relic::VampirePact) m_player.m_flasks = 0;
         fuseRelics();
+        // More health or flasks come full; less takes away what no longer fits
+        const float health = m_player.maxHealth();
+        const int flasks = m_player.maxFlasks();
+        m_player.m_health = std::min(health, m_player.m_health + std::max(0.0f, health - healthBefore));
+        m_player.m_flasks = std::min(flasks, m_player.m_flasks + std::max(0, flasks - flasksBefore));
     }
 
 } // namespace hd
