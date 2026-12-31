@@ -91,6 +91,11 @@
 - Room events and champions (2026-12-30): one or two of eight things to try on most floors (spring, blood basin, urns, fallen
   delver, cracked anvil, scales, nest, caged echo), and a champion on floors 2, 4, 6 and 7: a creature of the floor, 1.3 times
   the size, marked (twice from stratum III), whose death opens the golden chest and offers a rare relic. To judge in play.
+- The owner's play-test of 2026-12-30 (a whole run, to the end): it feels good, the parry above all, but it is far from a finished
+  game. Animations and the juice of all of them still need work. **No words for special blows** (riposte, backstab, broken
+  poise or guard): the animation, the camera, the sound and the damage have to tell; done the same day.
+  **Too many fusions**: a good run ends with all of them (measured: 84 % of the bot's 189 wins held the 8, 6 by floor 4, with
+  34 relic copies). How to fix it is the owner's call.
 - What the bot says (2026-12-30, `hd_bot 120`, a middling player that never shops or forges): 30 % of runs won on the first
   level, 16 % on level 4 and 6 % on level 8. Nearly every death is on floors 1 to 3, the floor 2 boss above all (more than half of
   those who reach it); nobody who reaches floor 5 dies after it. The builds outgrow the deep floors: ask the owner before

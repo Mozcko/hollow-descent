@@ -418,7 +418,7 @@ namespace hd {
         }
         alertNear(e.position, 8.0f);
         if (e.state == EnemyState::Parried || e.state == EnemyState::Backstabbed) return; // Still open / held
-        bool stagger = false;
+        bool stagger = false, broken = false;
         if (stats.poise <= 0.0f) {
             stagger = heavy || critical || !e.aggressive();
         } else {
@@ -427,7 +427,7 @@ namespace hd {
                                       (1.0f + 0.5f * m_player.relicScale(Relic::PoiseBreaker));
             e.poiseDamage += damage * (critical ? 2.0f : 1.0f) * staggerMult;
             if (e.poiseDamage >= stats.poise) {
-                stagger = true;
+                stagger = broken = true;
                 e.poiseDamage = 0.0f;
             }
         }
@@ -436,7 +436,7 @@ namespace hd {
             e.timer = 0.0f;
             e.combo = 0;
             e.path.clear();
-            m_events.push_back({EventKind::EnemyStaggered, e.position});
+            m_events.push_back({EventKind::EnemyStaggered, e.position, broken ? 1 : 0});
         } else if (!e.attacking() && e.state != EnemyState::Recover) {
             e.state = EnemyState::Chase;
             e.timer = 0.0f;

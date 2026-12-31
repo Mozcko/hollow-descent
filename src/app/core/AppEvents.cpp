@@ -28,7 +28,16 @@ namespace hd::app {
             m_dust.burst(10, e.position + glm::vec3(0.0f, 0.2f, 0.0f));
             break;
         case EventKind::EnemyHit: blowLands(e); break;
-        case EventKind::EnemyStaggered: m_sparks.burst(24, chest); break;
+        case EventKind::EnemyStaggered:
+            m_sparks.burst(e.value == 1 ? 60 : 24, chest);
+            if (e.value == 1) { // Its poise broke: no words, it has to be felt
+                m_ring.burst(40, e.position + glm::vec3(0.0f, 0.3f, 0.0f));
+                m_dust.burst(12, e.position + glm::vec3(0.0f, 0.2f, 0.0f));
+                m_shake = std::max(m_shake, 0.4f);
+                m_punch = std::max(m_punch, 0.6f);
+                play(m_sndGuardBreak, 0.6f, e.position, 0.8f);
+            }
+            break;
         case EventKind::Afflicted: {
             const auto status = hd::Status(e.value);
             if (status == hd::Status::Burning) m_embers.burst(10, chest);
@@ -92,7 +101,14 @@ namespace hd::app {
             m_glint.burst(20, e.position);
             m_shake = std::max(m_shake, 0.55f);
             play(m_sndCrit, 0.7f, e.position);
-            showMessage(e.value == 1 ? "RIPOSTE" : "BACKSTAB", 1.0f);
+            // No words: the view closes in, time drags and it bleeds. A riposte rings, a backstab is a dull
+            // thud
+            slowMotion(0.3f, 0.28f);
+            m_punch = 1.0f;
+            if (e.value == 1)
+                m_ring.burst(30, e.position);
+            else
+                play(m_sndBloodBurst, 0.45f, e.position, 0.85f);
             break;
         case EventKind::Parried:
             slowMotion(0.3f, 0.35f);
@@ -110,7 +126,10 @@ namespace hd::app {
             m_shake = std::max(m_shake, 0.2f);
             break;
         case EventKind::GuardBroken:
-            showMessage("Guard broken", 1.5f);
+            m_sparks.burst(60, chest + glm::vec3(0.0f, 0.2f, 0.0f));
+            m_dust.burst(12, e.position + glm::vec3(0.0f, 0.2f, 0.0f));
+            slowMotion(0.4f, 0.25f);
+            m_punch = std::max(m_punch, 0.7f);
             m_shake = 0.6f;
             play(m_sndGuardBreak, 0.6f);
             break;

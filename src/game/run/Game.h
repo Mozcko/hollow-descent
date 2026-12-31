@@ -131,12 +131,12 @@ namespace hd {
         Attack,
         Critical, // Backstab or riposte (value 1 = riposte)
         EnemyHit,
-        Afflicted,   // A status took hold (value = Status)
-        BloodBurst,  // Its open wounds burst
-        Reacted,     // Statuses met (value = Reaction, subject = the creature)
-        SkillStruck, // The weapon's skill let go (value = its reach in tenths of a metre)
-        Charged,     // The heavy reached its full charge
-        EnemyStaggered,
+        Afflicted,      // A status took hold (value = Status)
+        BloodBurst,     // Its open wounds burst
+        Reacted,        // Statuses met (value = Reaction, subject = the creature)
+        SkillStruck,    // The weapon's skill let go (value = its reach in tenths of a metre)
+        Charged,        // The heavy reached its full charge
+        EnemyStaggered, // value = 1 when its poise broke
         EnemyNoticed,
         EnemyKilled,
         EnemyCast,
